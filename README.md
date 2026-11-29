@@ -1,0 +1,106 @@
+# Legal Integrity System — KISP × GDSAI 2026
+
+An AI-assisted case-management prototype for the Advocates Complaints Commission challenge. This repository builds on the existing ACC-01 public complaint experience and adds a Node.js/Express API, PostgreSQL case records, Groq-powered intake classification, public tracking/statistics, and a protected staff workspace.
+
+> **Prototype notice:** This is a hackathon prototype, not an official Commission deployment. Confirm institutional authority, approved branding, legal workflow, retention periods and operational procedures before production use.
+
+## Product capabilities
+
+### Public access
+- Existing guided ACC-01 complaint form and browser-side draft saving.
+- Server-side complaint submission and generated ACC reference.
+- Public case tracking by reference (status and public-safe events only).
+- Aggregated public statistics; no personal identities are exposed.
+
+### Case management
+- Staff authentication using bcrypt password hashes and signed JWTs.
+- Roles: admin, officer, investigator and reviewer.
+- Case register with search, status/priority filters and priority ordering.
+- Case detail view, encrypted complaint payload, case history and internal notes.
+- Status progression: Received → Under review → Awaiting response → Investigation → ADR review / Tribunal referral → Resolved / Closed.
+- Audit log for sign-in, case views, updates and AI brief generation.
+- Admin API for creating staff users.
+
+### Groq AI
+- Groq Chat Completions API for complaint category and priority recommendations.
+- Officer-facing AI case brief with allegations, supplied facts, investigation issues, evidence gaps, fair-process checks and suggested next administrative steps.
+- AI outputs are recommendations. The system does not determine liability, decide ADR suitability, issue sanctions or file tribunal charges.
+- If GROQ_API_KEY is absent, complaint intake uses a rules-based fallback and the AI brief endpoint returns 503.
+
+## Technology
+- Node.js 20+
+- Express
+- PostgreSQL
+- Groq API (OpenAI-compatible Chat Completions endpoint)
+- JWT + bcryptjs
+- AES-256-GCM encryption for the full complaint payload at rest
+
+## Run locally
+
+1. Install Node.js 20 or newer and PostgreSQL.
+2. Clone the repository.
+3. Install dependencies with: npm install
+4. Create a PostgreSQL database.
+5. Copy .env.example to .env and set:
+   - DATABASE_URL
+   - JWT_SECRET (at least 32 characters; use a cryptographically random value)
+   - APP_ENCRYPTION_KEY (64 hexadecimal characters; generate with: openssl rand -hex 32)
+   - ADMIN_EMAIL and a strong ADMIN_PASSWORD
+   - GROQ_API_KEY and optionally GROQ_MODEL
+6. Start with: npm start
+
+The server runs on port 3000 by default. The database schema is applied automatically at startup. The initial admin user is created once if the configured email does not already exist.
+
+- Public portal: http://localhost:3000
+- Staff workspace: http://localhost:3000/staff
+- Health check: http://localhost:3000/api/health
+
+## Deploy on Render
+
+1. Create a managed PostgreSQL database in Render.
+2. Create a Web Service from this repository.
+3. Runtime: Node.
+4. Build command: npm install
+5. Start command: npm start
+6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
+7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, and GROQ_API_KEY.
+8. Deploy and confirm /api/health returns database connected and AI enabled.
+
+Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
+
+## API overview
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| GET | /api/health | Public | Service and database health |
+| POST | /api/public/complaints | Public, rate limited | Submit a complaint |
+| GET | /api/public/track/:reference | Public, rate limited | Track public-safe case status |
+| GET | /api/public/statistics | Public | Aggregated statistics |
+| POST | /api/auth/login | Public, rate limited | Staff login |
+| GET | /api/auth/me | Staff | Current token identity |
+| GET | /api/staff/overview | Staff | Dashboard metrics |
+| GET | /api/staff/cases | Staff | Search/filter case register |
+| GET | /api/staff/cases/:id | Staff | Case record and internal history |
+| PATCH | /api/staff/cases/:id | Staff | Update status, priority, assignment or due date |
+| POST | /api/staff/cases/:id/events | Staff | Add internal note |
+| POST | /api/staff/cases/:id/ai-brief | Staff + Groq | Generate AI case brief |
+| GET/POST | /api/staff/users | Admin | List/create staff users |
+
+Staff endpoints require Authorization: Bearer <token>.
+
+## Important implementation notes / next increments
+
+This is a working foundation, not yet a production-ready case-management deployment:
+- Email notification records are queued in the database; SMTP delivery and advocate response portal are not implemented yet.
+- File upload and evidence object storage are not yet connected. The existing ID image/OCR interaction should remain client-side until a privacy-preserving verification provider and legal basis are agreed.
+- Assignment field is supported by the API/database; a staff assignment selector and workload routing UI should be added.
+- Public dashboard uses aggregated totals and category/month series; suppress small groups before publication to reduce re-identification risk.
+- ADR and tribunal are workflow statuses only; approved templates, statutory timelines and authorised human decisions must be validated with ACC/legal subject-matter experts.
+- No public advocate rankings or guilt scores. Complaint volume is not proof of misconduct.
+- Add integration tests, CSRF strategy if cookie sessions are adopted, backup/restore drills, monitoring, retention/deletion policies, DPIA, access reviews and security testing before real personal data is processed.
+
+## Privacy and AI governance
+
+Complaint data can contain sensitive personal and legal information. The server encrypts the full submitted form payload with AES-256-GCM before persistence. Staff access is authenticated and audited. Do not send identity numbers, identity scans or unnecessary personal details to Groq. Current intake AI receives the complaint narrative, respondent name/firm, matter type and remedies to classify the allegation. Review this data minimisation policy with counsel and the data protection lead before production.
+
+AI recommendations are not legal determinations. An authorised officer must verify source documents, procedural fairness, jurisdiction, applicable law and any proposed action.
