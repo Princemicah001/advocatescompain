@@ -66,6 +66,75 @@ th{font-size:12px;letter-spacing:.07em}td{font-size:14px}
 .narrative{font-size:15px;line-height:1.8}.ai{font-size:14px;line-height:1.75}
 @media(max-width:850px){.wrap{padding:24px 16px}.mast{padding:13px 16px}.brand b{font-size:15px}.brand small{font-size:9px}}
 @media(max-width:480px){.wrap{padding:20px 12px}.grid{gap:9px}.stat{padding:13px}.stat strong{font-size:27px}.stat span{font-size:12px}.filters input{min-width:100%}.drawer{padding:18px}.mast button{font-size:12px}.crest-image{height:46px;width:42px}.brand{gap:10px}}
+
+/* Mobile-first responsive hardening */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;max-width:100%;overflow-x:hidden}
+button,input,select,textarea{font:inherit;max-width:100%;touch-action:manipulation}
+.mast,.brand,.heading,.panel-head,.filters,.actions{min-width:0}
+.brand b,.brand small,.heading p{overflow-wrap:anywhere}
+.table-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+table{min-width:720px}
+.panel{min-width:0}
+.drawer{max-width:100vw;overscroll-behavior:contain}
+.data>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:768px){
+.mast{padding:12px 14px;gap:10px}
+.brand{gap:10px;min-width:0}
+.brand b{font-size:14px;line-height:1.25}
+.brand small{font-size:9px;line-height:1.4}
+.crest-image{width:44px;height:48px}
+.wrap{width:100%;padding:22px 14px}
+.heading{align-items:stretch;gap:12px}
+.heading>button{align-self:flex-start}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.charts{grid-template-columns:minmax(0,1fr)}
+.panel-head{align-items:stretch;flex-direction:column}
+.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.filters input,.filters select{width:100%;min-width:0}
+.filters input{grid-column:1/-1}
+.chart{min-width:0;overflow:hidden}
+.barrow{grid-template-columns:minmax(85px,1fr) minmax(50px,1.5fr) 28px;gap:7px}
+.login{width:calc(100% - 28px);max-width:470px;margin:32px auto;padding:24px 18px}
+.drawer{width:100%;padding:18px 16px}
+.drawer-head{align-items:flex-start}
+.drawer h2{font-size:22px;overflow-wrap:anywhere}
+.data{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:480px){
+.wrap{padding:18px 11px}
+.mast{padding:11px 10px}
+.brand{gap:8px}
+.brand b{font-size:12px}
+.brand small{font-size:8px;letter-spacing:.06em}
+.crest-image{width:38px;height:42px}
+.mast>button{padding:7px 9px;font-size:11px}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stat{padding:12px 10px;min-width:0}
+.stat strong{font-size:25px;overflow-wrap:anywhere}
+.stat span{font-size:11px;line-height:1.35}
+.stat em{font-size:10px;line-height:1.35}
+.panel{margin-top:13px}
+.panel-head{padding:14px 12px}
+.panel-head h2{font-size:18px}
+.filters{grid-template-columns:minmax(0,1fr)}
+.filters input{grid-column:auto}
+.filters input,.filters select{min-height:46px;font-size:16px}
+.chart{padding:14px 11px}
+.barrow{grid-template-columns:minmax(75px,1fr) minmax(35px,1fr) 25px;font-size:10px}
+.login{margin:24px auto;padding:22px 15px}
+.login h1{font-size:25px}
+.drawer{padding:14px 12px}
+.drawer-head{gap:8px}
+.close{flex:0 0 auto}
+.data{grid-template-columns:minmax(0,1fr)}
+.section{padding:14px 0}
+.section .field{min-width:0}
+.section .field select,.section .field textarea{width:100%;min-width:0}
+.section button{min-height:44px}
+.timeline,.ai,.narrative{overflow-wrap:anywhere}
+}
+
 </style></head><body>
 <header class="mast"><div class="brand"><img class="crest-image" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya" referrerpolicy="no-referrer" decoding="async" onerror="this.hidden=true"><div><b>ADVOCATES COMPLAINTS COMMISSION</b><small>STAFF CASE MANAGEMENT · DEMONSTRATION ENVIRONMENT</small></div></div><button id="logout" class="hidden" onclick="logout()">Sign out</button></header>
 <section id="loginView" class="login"><div class="eyebrow">Authorised personnel only</div><h1>Staff sign in</h1><p style="color:#657386;font-size:13px">Access the Commission case-management workspace.</p><form id="loginForm"><div class="field"><label>Email address</label><input name="email" type="email" autocomplete="username" required></div><div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div><button class="btn" style="width:100%">Sign in securely</button><div id="loginError" class="error"></div></form><p class="notice">Access is restricted. All case access and administrative actions are recorded.</p></section>
