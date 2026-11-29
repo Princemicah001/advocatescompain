@@ -329,6 +329,8 @@ function renderCase(data){
  if(data.latest_ai_evaluation)renderEvaluation(data.latest_ai_evaluation);
  $('recipientScope').querySelector('option[value="advocate"]').disabled=!c.advocate_contact_available;
  $('recipientScope').querySelector('option[value="both"]').disabled=!c.advocate_contact_available;
+ const pendingWithdrawal=(data.requests||[]).some(r=>r.request_type==='withdrawal'&&['Submitted','Acknowledged','Under review'].includes(r.status));
+ $('requestType').querySelector('option[value="withdrawal"]').disabled=pendingWithdrawal||['Resolved','Closed','Withdrawn'].includes(c.status);
  $('portal').classList.remove('hidden');
  $('lookupMessage').textContent='';
 }
@@ -382,7 +384,7 @@ $('requestForm').addEventListener('submit',async event=>{
 });
 $('evaluateButton').addEventListener('click',async()=>{
  if(!currentReference)return;
- if(!$('aiConsent').checked){setMessage('lookupMessage','Confirm AI processing consent before requesting an evaluation.');return;}
+ if(!$('aiConsent').checked){$('aiResult').classList.remove('hidden');$('aiResult').textContent='Confirm AI processing consent before requesting an evaluation.';return;}
  const button=$('evaluateButton');button.disabled=true;button.innerHTML='<span class="spinner"></span>Evaluating visible progress…';
  $('aiResult').classList.remove('hidden');$('aiResult').textContent='The AI is reviewing the status and published activity for this case.';
  try{
