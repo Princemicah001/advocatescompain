@@ -163,3 +163,90 @@ CREATE INDEX IF NOT EXISTS case_progress_evaluations_case_idx
 
 -- Protect request-specific email content in the transactional outbox.
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body_enc TEXT;
+
+-- Structured case-processing workflow, auditable transitions and operational scoring.
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS max_active_cases INTEGER NOT NULL DEFAULT 25;
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS speciality TEXT;
+CREATE TABLE IF NOT EXISTS case_tasks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT,
+  task_type TEXT NOT NULL DEFAULT 'review',
+  stage TEXT NOT NULL DEFAULT 'Intake',
+  status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','In progress','Blocked','Completed','Cancelled')),
+  priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low','Normal','High','Urgent')),
+  assigned_to UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  due_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_tasks_queue_idx ON case_tasks(status, due_at, priority);
+CREATE INDEX IF NOT EXISTS case_tasks_case_idx ON case_tasks(case_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS case_tasks_assignee_idx ON case_tasks(assigned_to, status, due_at);
+
+CREATE TABLE IF NOT EXISTS case_workflow_transitions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  from_status TEXT NOT NULL,
+  to_status TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_workflow_transitions_case_idx
+  ON case_workflow_transitions(case_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS case_scores (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  urgency_score INTEGER NOT NULL CHECK (urgency_score BETWEEN 0 AND 100),
+  complexity_score INTEGER NOT NULL CHECK (complexity_score BETWEEN 0 AND 100),
+  completeness_score INTEGER NOT NULL CHECK (completeness_score BETWEEN 0 AND 100),
+  evidence_readiness_score INTEGER NOT NULL CHECK (evidence_readiness_score BETWEEN 0 AND 100),
+  processing_risk_score INTEGER NOT NULL CHECK (processing_risk_score BETWEEN 0 AND 100),
+  overall_score INTEGER NOT NULL CHECK (overall_score BETWEEN 0 AND 100),
+  rationale JSONB NOT NULL DEFAULT '{}'::jsonb,
+  calculated_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_scores_latest_idx ON case_scores(case_id, created_at DESC);
+
+-- Legal authorities are ingested and verified by authorised human reviewers before AI retrieval.
+CREATE TABLE IF NOT EXISTS legal_sources (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  citation TEXT NOT NULL,
+  source_type TEXT NOT NULL CHECK (source_type IN ('Constitution','Act','Regulation','Judgment','Practice direction','Other')),
+  authority_level TEXT NOT NULL CHECK (authority_level IN ('Binding','Persuasive','Primary legislation','Secondary legislation','Reference')),
+  court TEXT,
+  jurisdiction TEXT NOT NULL DEFAULT 'Kenya',
+  source_url TEXT NOT NULL,
+  source_text TEXT NOT NULL,
+  search_text TEXT NOT NULL,
+  version_label TEXT,
+  effective_from DATE,
+  effective_to DATE,
+  verification_status TEXT NOT NULL DEFAULT 'Pending' CHECK (verification_status IN ('Pending','Verified','Superseded','Rejected')),
+  verified_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  verified_at TIMESTAMPTZ,
+  created_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS legal_sources_status_idx ON legal_sources(verification_status, source_type);
+CREATE INDEX IF NOT EXISTS legal_sources_search_idx ON legal_sources USING GIN (to_tsvector('english', search_text));
+
+CREATE TABLE IF NOT EXISTS legal_research_runs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  case_id UUID REFERENCES cases(id) ON DELETE SET NULL,
+  query TEXT NOT NULL,
+  source_manifest JSONB NOT NULL DEFAULT '[]'::jsonb,
+  result_enc TEXT,
+  provider_consent BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS legal_research_runs_created_idx ON legal_research_runs(created_at DESC);
