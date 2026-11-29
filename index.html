@@ -1572,6 +1572,8 @@ header.sticky>div:first-child{gap:8px}
                     video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
                 });
                 activeCameraStream=stream;
+                const cameraTrack=stream.getVideoTracks()[0],cameraCaps=cameraTrack&&cameraTrack.getCapabilities?cameraTrack.getCapabilities():{};
+                if(cameraCaps.focusMode&&cameraCaps.focusMode.includes('continuous')){try{await cameraTrack.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch{}}
                 const video=document.getElementById('idCameraVideo');
                 video.srcObject=stream;
                 document.getElementById('cameraScannerBox').classList.remove('hidden');
