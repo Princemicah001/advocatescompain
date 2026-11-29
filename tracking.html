@@ -231,7 +231,7 @@ input{min-height:46px}
      <div class="panel-head"><h3>Send a follow-up or escalate</h3><p>Ask the Commission to review progress, contact the advocate, or notify both.</p></div>
      <form id="requestForm" class="request-fields">
       <div class="field"><label for="requestType">What would you like to do?</label><select id="requestType"><option value="concern">Raise a concern / request action</option><option value="withdrawal">Request withdrawal of this complaint</option></select></div>
-      <div class="field" id="recipientField"><label for="recipientScope">Who should receive your message?</label><select id="recipientScope"><option value="committee">Commission / Committee</option><option value="both">Commission and advocate</option><option value="advocate">Advocate only</option></select></div>
+      <div class="field" id="recipientField"><label for="recipientScope">Who should receive your message?</label><select id="recipientScope"><option value="committee">Commission / Committee</option><option value="both">Commission and advocate</option><option value="advocate">Advocate only</option></select></div><p id="advocateUnavailable" class="help hidden">No advocate email address was supplied with the original complaint. You can still send your message to the Commission.</p>
       <div id="advocateConsentWrap" class="hidden"><label class="checkbox-line"><input type="checkbox" id="shareWithAdvocate"> I consent to sharing the message below with the advocate named in this complaint.</label></div>
       <div id="withdrawalWarning" class="withdraw-note hidden">A withdrawal request is sent to the Commission for review. Your complaint remains open until an authorised officer approves it. Do not use this form if you only want to send a progress enquiry.</div>
       <div id="withdrawalConfirmWrap" class="hidden"><label class="checkbox-line"><input type="checkbox" id="confirmWithdrawal"> I confirm that I am formally requesting withdrawal of this complaint.</label></div>
@@ -329,6 +329,7 @@ function renderCase(data){
  if(data.latest_ai_evaluation)renderEvaluation(data.latest_ai_evaluation);
  $('recipientScope').querySelector('option[value="advocate"]').disabled=!c.advocate_contact_available;
  $('recipientScope').querySelector('option[value="both"]').disabled=!c.advocate_contact_available;
+ $('advocateUnavailable').classList.toggle('hidden',c.advocate_contact_available);
  const pendingWithdrawal=(data.requests||[]).some(r=>r.request_type==='withdrawal'&&['Submitted','Acknowledged','Under review'].includes(r.status));
  $('requestType').querySelector('option[value="withdrawal"]').disabled=pendingWithdrawal||['Resolved','Closed','Withdrawn'].includes(c.status);
  $('portal').classList.remove('hidden');
