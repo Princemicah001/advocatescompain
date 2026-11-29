@@ -17,6 +17,9 @@
 
 
     <style>
+        .submit-spinner,.mini-spinner{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:acc-spin .7s linear infinite}
+        @keyframes acc-spin{to{transform:rotate(360deg)}}
+        @media(prefers-reduced-motion:reduce){.submit-spinner,.mini-spinner{animation-duration:1.8s}}
         /* Block letter enforcement */
         .block-input {
             text-transform: uppercase;
@@ -1314,8 +1317,9 @@ header.sticky>div:first-child{gap:8px}
                             </ul>
                             <div class="mt-4 p-3 border border-ink-200 bg-white space-y-2">
                                 <label for="evidenceFiles" class="block text-xs font-semibold text-ink-900">Upload supporting evidence (optional)</label>
-                                <input id="evidenceFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" class="block w-full text-xs text-ink-700">
-                                <p class="text-[11px] text-ink-500">Up to 5 files (8 MB each): PDF, JPG, PNG or DOCX. Do not upload identity documents. Evidence files are encrypted before storage.</p>
+                                <input id="evidenceFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" class="block w-full text-xs text-ink-700" onchange="updateEvidenceSelection()">
+                                <p class="text-[11px] text-ink-500">Up to 5 files (8 MB each). PDFs are text-extracted in the background after submission.</p>
+                                <p id="evidenceUploadStatus" class="text-xs text-ink-600" role="status" aria-live="polite">No files selected.</p>
                             </div>
                         </div>
                     </section>
@@ -1412,8 +1416,8 @@ header.sticky>div:first-child{gap:8px}
                             <button type="button" onclick="window.print()" class="w-full sm:w-auto px-4 py-2.5 rounded-md border border-ink-300 bg-white hover:bg-ink-50 text-ink-950 font-medium text-sm transition">
                                 Print / Save PDF
                             </button>
-                            <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-md bg-ink-950 hover:bg-ink-700 text-white font-medium text-sm transition">
-                                Generate Submission Dossier
+                            <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-md bg-ink-950 hover:bg-ink-700 text-white font-medium text-sm transition inline-flex items-center justify-center gap-2">
+                                <span class="submit-spinner hidden" aria-hidden="true"></span><span class="submit-label">Submit complaint</span>
                             </button>
                         </div>
                     </section>
@@ -1675,9 +1679,9 @@ header.sticky>div:first-child{gap:8px}
             const status=document.getElementById('idExtractionStatus'),button=document.getElementById('extractIdButton');
             if(!document.getElementById('idQwenConsent').checked){showToast('Please agree to Qwen image processing first.');return;}
             if(!scanImages.front||!scanImages.back){showToast('Capture or upload both sides first.');return;}
-            button.disabled=true;button.textContent='Extracting securely…';
+            button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="mini-spinner mr-2" aria-hidden="true"></span>Reading both sides…';
             status.classList.remove('hidden');
-            status.textContent='Compressing complete. Sending both sides to Qwen for text extraction…';
+            status.textContent='Sending compressed ID images for AI-assisted text extraction…';
             const body=new FormData();body.append('front',scanImages.front,'id-front.jpg');body.append('back',scanImages.back,'id-back.jpg');body.append('consent','true');
             try{
                 const response=await fetch('/api/public/id-extract',{method:'POST',body});
@@ -1699,6 +1703,7 @@ header.sticky>div:first-child{gap:8px}
                 scanImages.front=null;scanImages.back=null;scanSide='front';
                 ['front','back'].forEach(side=>{document.getElementById(side+'CaptureLabel').textContent='Not captured';const box=document.getElementById(side+'CaptureStatus');box.classList.add('border-dashed','border-ink-300');box.classList.remove('border-emerald-600','bg-emerald-50');});
                 button.textContent='Extract details from both sides';
+                button.removeAttribute('aria-busy');
                 button.disabled=true;
             }
         }
@@ -2045,6 +2050,15 @@ header.sticky>div:first-child{gap:8px}
             );
         }
 
+        function updateEvidenceSelection() {
+            const files=Array.from(document.getElementById('evidenceFiles')?.files||[]);
+            const status=document.getElementById('evidenceUploadStatus');
+            if(!status)return;
+            const invalid=files.length>5||files.some(f=>f.size>8*1024*1024);
+            status.textContent=invalid?'Maximum 5 files; each file must be 8 MB or smaller.':files.length?files.length+' file(s) selected.':'No files selected.';
+            status.classList.toggle('text-amber-700',invalid);
+        }
+
         // Form Submission Handler
         async function handleFormSubmit(e) {
             e.preventDefault();
@@ -2053,7 +2067,8 @@ header.sticky>div:first-child{gap:8px}
             if (remedies.length === 0) { showToast('Please select at least one desired outcome.'); return; }
             if (!document.getElementById('declarationConfirm').checked) { showToast('Please confirm the declaration checkbox.'); return; }
             const submitButton = document.querySelector('#accForm button[type="submit"]');
-            if (submitButton) { submitButton.disabled = true; submitButton.dataset.originalText = submitButton.textContent; submitButton.textContent = 'Submitting securely…'; }
+            const submitSpinner=submitButton?.querySelector('.submit-spinner'),submitLabel=submitButton?.querySelector('.submit-label');
+            if (submitButton) { submitButton.disabled=true; submitButton.setAttribute('aria-busy','true'); if(submitSpinner)submitSpinner.classList.remove('hidden'); if(submitLabel)submitLabel.textContent='Submitting securely…'; }
             try {
                 const data = {};
                 new FormData(document.getElementById('accForm')).forEach((value, key) => {
@@ -2082,7 +2097,7 @@ header.sticky>div:first-child{gap:8px}
                 const respondentSent=!!(result.email&&result.email.respondent&&result.email.respondent.sent);
                 openModal(
                     'Successfully submitted',
-                    '<div class="space-y-4 text-sm"><div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-700"><i data-lucide="check" class="h-7 w-7"></i></div><p class="text-center text-ink-700">Your complaint has been recorded. Keep this reference to follow its progress.</p><div class="rounded-md border border-ink-200 bg-ink-50 p-4 text-center"><div class="text-[10px] uppercase tracking-wider text-ink-500">Tracking reference</div><strong class="mt-1 block break-all font-mono text-lg text-ink-950">'+escapeHtml(result.case.reference)+'</strong></div><p class="text-xs '+(complainantSent?'text-emerald-700':'text-amber-700')+'">'+(complainantSent?'Receipt sent to your email.':'Your case is saved; receipt email is pending or could not be delivered.')+'</p>'+(respondentSent?'<p class="text-xs text-ink-600">A pending-notice email was sent to the advocate address provided.</p>':'')+'<p class="text-xs text-ink-500">AI intake: '+escapeHtml(result.ai&&result.ai.ai_available?'AI-assisted':'Initial triage')+' · '+escapeHtml(result.ai&&result.ai.category||'Pending review')+'. AI is not a finding of misconduct.</p></div>',
+                    '<div class="space-y-4 text-sm"><div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-700"><i data-lucide="check" class="h-7 w-7"></i></div><p class="text-center text-ink-700">Your complaint has been recorded. Keep this reference to follow its progress.</p><div class="rounded-md border border-ink-200 bg-ink-50 p-4 text-center"><div class="text-[10px] uppercase tracking-wider text-ink-500">Tracking reference</div><strong class="mt-1 block break-all font-mono text-lg text-ink-950">'+escapeHtml(result.case.reference)+'</strong></div><p class="text-xs '+(complainantSent?'text-emerald-700':'text-amber-700')+'">'+(complainantSent?'Receipt sent to your email.':'Your case is saved; receipt email is pending or could not be delivered.')+'</p>'+(document.getElementById('evidenceFiles')?.files?.length?'<p class="text-xs text-ink-600">Evidence is securely stored. PDF text extraction continues in the background for staff review.</p>':'')+(respondentSent?'<p class="text-xs text-ink-600">A pending-notice email was sent to the advocate address provided.</p>':'')+'<p class="text-xs text-ink-500">AI intake: '+escapeHtml(result.ai&&result.ai.ai_available?'AI-assisted':'Initial triage')+' · '+escapeHtml(result.ai&&result.ai.category||'Pending review')+'. AI is not a finding of misconduct.</p></div>',
                     [
                         { label:'Track complaint', cls:'px-4 py-2.5 rounded-md bg-ink-950 text-white text-sm font-medium', action:()=>showTrackingFor(result.case.reference) },
                         { label:'Print copy', cls:'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700', action:()=>{closeModal();window.print();} }
@@ -2092,7 +2107,7 @@ header.sticky>div:first-child{gap:8px}
             } catch (error) {
                 showToast(error.message || 'Unable to submit. Please try again.');
             } finally {
-                if (submitButton) { submitButton.disabled = false; submitButton.textContent = submitButton.dataset.originalText || 'Submit'; }
+                if (submitButton) { submitButton.disabled=false; submitButton.removeAttribute('aria-busy'); if(submitSpinner)submitSpinner.classList.add('hidden'); if(submitLabel)submitLabel.textContent='Submit complaint'; }
             }
         }
 
