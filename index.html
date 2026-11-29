@@ -546,6 +546,30 @@
                 </div>
             </div>
         </section>
+        <section id="public-intelligence" class="border-y border-ink-200 bg-white">
+            <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
+                <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+                    <div><span class="font-mono text-[11px] uppercase tracking-wider text-ink-500">Public accountability</span>
+                    <h3 class="text-2xl sm:text-3xl font-semibold text-ink-950 mt-2">Transparency through responsible data.</h3>
+                    <p class="text-sm text-ink-600 mt-2 max-w-2xl">View aggregated complaint statistics and follow the public status of a submitted complaint. Personal identities and confidential case material are not published.</p></div>
+                    <a href="/staff" class="text-sm font-semibold text-ink-950 underline underline-offset-4">Staff case management →</a>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Complaints received</span><strong id="publicTotal" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Active matters</span><strong id="publicActive" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Recorded resolutions</span><strong id="publicResolved" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                </div>
+                <div class="max-w-xl border border-ink-200 p-4 sm:p-5">
+                    <h4 class="font-semibold text-ink-950">Track a complaint</h4>
+                    <p class="text-xs text-ink-500 mt-1">Enter the reference issued after successful submission.</p>
+                    <form id="publicTrackForm" class="flex flex-col sm:flex-row gap-2 mt-3">
+                        <input id="publicTrackRef" required placeholder="ACC-2026-ABC123" class="min-w-0 flex-1 border border-ink-300 px-3 py-2.5 text-sm">
+                        <button class="px-4 py-2.5 bg-ink-950 text-white text-sm font-medium">Track case</button>
+                    </form>
+                    <div id="publicTrackResult" class="text-sm mt-3" aria-live="polite"></div>
+                </div>
+            </div>
+        </section>
     </div>
 
     <!-- ===================================================================== -->
@@ -1895,5 +1919,21 @@
                 .replace(/"/g, '&quot;');
         }
     </script>
+<script>
+(async function loadPublicStats(){
+  try { const r=await fetch('/api/public/statistics'); if(!r.ok)return; const d=await r.json();
+    document.getElementById('publicTotal').textContent=Number(d.totals.total||0).toLocaleString();
+    document.getElementById('publicActive').textContent=Number(d.totals.active||0).toLocaleString();
+    document.getElementById('publicResolved').textContent=Number(d.totals.resolved||0).toLocaleString();
+  } catch {}
+})();
+document.getElementById('publicTrackForm')?.addEventListener('submit',async function(e){
+  e.preventDefault(); const out=document.getElementById('publicTrackResult'),ref=document.getElementById('publicTrackRef').value.trim();
+  out.textContent='Checking reference…';
+  try { const r=await fetch('/api/public/track/'+encodeURIComponent(ref)); const d=await r.json(); if(!r.ok)throw Error(d.error||'Unable to find case.');
+    out.innerHTML='<div class="border border-ink-200 bg-ink-50 p-3"><div class="font-mono text-xs">'+escapeHtml(d.case.reference)+'</div><div class="font-semibold text-ink-950 mt-1">Current status: '+escapeHtml(d.case.status)+'</div><div class="text-xs text-ink-500 mt-1">Received '+new Date(d.case.received_at).toLocaleDateString()+'</div></div>';
+  } catch(err) { out.textContent=err.message; }
+});
+</script>
 </body>
 </html>
