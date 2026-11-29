@@ -106,7 +106,7 @@
             max-width: 1200px; margin: 0 auto; padding: 12px 24px;
             min-height: 94px; display: flex; align-items: center; gap: 18px;
         }
-        .gov-masthead-inner > img { width: 66px; height: 66px; object-fit: contain; flex: 0 0 auto; }
+        .gov-masthead-inner > img, .gov-emblem { width: 66px; height: 66px; flex: 0 0 auto; } .gov-emblem { display:grid; place-items:center; border:2px solid var(--gov-navy); border-radius:50%; color:var(--gov-navy); font:700 17px Georgia; }
         .gov-masthead-copy, .gov-masthead-commission { display: flex; flex-direction: column; gap: 3px; }
         .gov-masthead-copy span { color: var(--gov-red); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
         .gov-masthead-copy strong, .gov-masthead-commission strong { color: var(--gov-navy); font-family: Georgia,serif; font-size: 15px; letter-spacing: .025em; }
@@ -247,19 +247,19 @@
     <div id="landingView" class="flex-grow no-print">
         <div class="gov-masthead no-print" role="banner">
             <div class="gov-masthead-inner">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya" onerror="this.style.display='none'">
+                <div class="gov-emblem" aria-label="Legal Integrity System emblem">LIS</div>
                 <div class="gov-masthead-copy">
-                    <span>REPUBLIC OF KENYA</span>
-                    <strong>OFFICE OF THE ATTORNEY-GENERAL</strong>
-                    <small>STATE LAW OFFICE &amp; DEPARTMENT OF JUSTICE</small>
+                    <span>KENYA · LEGAL TECHNOLOGY</span>
+                    <strong>LEGAL INTEGRITY SYSTEM</strong>
+                    <small>KISP × GDSAI 2026 HACKATHON PROTOTYPE</small>
                 </div>
                 <div class="gov-masthead-divider"></div>
                 <div class="gov-masthead-commission">
-                    <span>PUBLIC SERVICE</span>
-                    <strong>ADVOCATES COMPLAINTS COMMISSION</strong>
-                    <small>OFFICIAL COMPLAINTS PORTAL</small>
+                    <span>CASE MANAGEMENT CONCEPT</span>
+                    <strong>ADVOCATES COMPLAINTS WORKFLOW</strong>
+                    <small>AI-ASSISTED · HUMAN-LED</small>
                 </div>
-                <span class="gov-masthead-mark" aria-hidden="true">KENYA</span>
+                <span class="gov-masthead-mark" aria-hidden="true">PROTOTYPE</span>
             </div>
         </div>
 
