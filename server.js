@@ -244,7 +244,9 @@ app.post('/api/public/complaints',upload.array('evidence',5),async(req,res)=>{
    ]);
    try{file.buffer.fill(0);}catch{}
   }
-  const complainantBody='Dear '+name+',\n\nYour complaint has been received. Your tracking reference is: '+ref+'\n\nVisit '+(process.env.PUBLIC_APP_URL||'the complaints portal')+' and enter this reference to follow its progress. We will email you when its status changes.\n\nPlease keep this reference safe. Submission is not a finding that the allegations are established.';
+  const trackingBase=(process.env.PUBLIC_APP_URL||'').replace(/\/+$/,'');
+  const trackingInstruction=trackingBase?'Open your private case-tracking page: '+trackingBase+'/track':'Open the private case-tracking page from the complaints portal.';
+  const complainantBody='Dear '+name+',\n\nYour complaint has been received. Your tracking reference is: '+ref+'\n\n'+trackingInstruction+' and enter this reference to follow its progress. We will email you when its status changes.\n\nPlease keep this reference safe. Submission is not a finding that the allegations are established.';
   const complainantQueue=await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[c.id,email,'Complaint received — '+ref,complainantBody,'email','queued']);
   const respondentBody='Dear Advocate,\n\nA complaint naming you has been lodged with the Advocates Complaints Commission prototype and is recorded as pending initial review. Reference: '+ref+'.\n\nThis notice is not a finding of misconduct or liability. Any formal request for a response and relevant particulars will be communicated through the appropriate Commission process. Please preserve records relevant to the matter.\n\nAdvocates Complaints Commission — Demonstration Environment.';
   let respondentQueue=null;if(advEmail)respondentQueue=await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[c.id,advEmail,'Notice of pending complaint — '+ref,respondentBody,'email','queued']);
