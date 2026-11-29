@@ -65,7 +65,8 @@ The server runs on port 3000 by default. The database schema is applied automati
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
 7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, and GROQ_API_KEY.
-8. Deploy and confirm /api/health returns database connected and AI enabled.
+8. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM and PUBLIC_APP_URL to enable complaint receipt and status-change emails. Without SMTP credentials, notifications are recorded as pending/failed and are not delivered.
+9. Deploy and confirm /api/health returns database connected and AI enabled.
 
 Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
 
