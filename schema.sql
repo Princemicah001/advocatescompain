@@ -79,6 +79,20 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS iv BYTEA;
 ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS auth_tag BYTEA;
 
+-- Background evidence text extraction metadata. Existing documents are not reprocessed automatically.
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS extraction_status TEXT NOT NULL DEFAULT 'not_requested';
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS extraction_progress INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS extraction_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS next_extraction_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS extraction_error TEXT;
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS extraction_method TEXT;
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS extracted_text_enc TEXT;
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS extraction_completed_at TIMESTAMPTZ;
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+CREATE INDEX IF NOT EXISTS case_documents_extraction_queue_idx
+  ON case_documents(next_extraction_at, uploaded_at)
+  WHERE extraction_status IN ('queued','failed');
+
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS submission_key UUID;
 CREATE UNIQUE INDEX IF NOT EXISTS cases_submission_key_unique ON cases(submission_key) WHERE submission_key IS NOT NULL;
 
