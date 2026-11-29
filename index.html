@@ -2407,13 +2407,8 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
 
         function showTrackingFor(reference) {
             closeModal();
-            showLandingView();
-            const field=document.getElementById('publicTrackRef');
-            const form=document.getElementById('publicTrackForm');
-            if(field)field.value=reference;
-            const section=form&&form.closest('section');
-            if(section)section.scrollIntoView({behavior:'smooth',block:'start'});
-            if(form&&form.requestSubmit)form.requestSubmit();
+            try { sessionStorage.setItem('acc_tracking_reference', String(reference || '').toUpperCase()); } catch {}
+            window.location.assign('/track');
         }
 
                 function showToast(msg) {
@@ -2466,12 +2461,10 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
     document.getElementById('publicResolved').textContent=Number(d.totals.resolved||0).toLocaleString();
   } catch {}
 })();
-document.getElementById('publicTrackForm')?.addEventListener('submit',async function(e){
-  e.preventDefault(); const out=document.getElementById('publicTrackResult'),ref=document.getElementById('publicTrackRef').value.trim();
-  out.textContent='Checking reference…';
-  try { const r=await fetch('/api/public/track/'+encodeURIComponent(ref)); const d=await r.json(); if(!r.ok)throw Error(d.error||'Unable to find case.');
-    out.innerHTML='<div class="border border-ink-200 bg-ink-50 p-3"><div class="font-mono text-xs">'+escapeHtml(d.case.reference)+'</div><div class="font-semibold text-ink-950 mt-1">Current status: '+escapeHtml(d.case.status)+'</div><div class="text-xs text-ink-500 mt-1">Received '+new Date(d.case.received_at).toLocaleDateString()+'</div><div class="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-600">Case updates</div><ol class="mt-2 space-y-3">'+(d.events||[]).map(ev=>'<li class="border-l-2 border-ink-300 pl-3"><div class="font-medium text-ink-900">'+escapeHtml(ev.event_type)+'</div><p class="text-xs text-ink-600">'+escapeHtml(ev.description)+'</p><time class="text-[11px] text-ink-500">'+new Date(ev.created_at).toLocaleString()+'</time></li>').join('')+'</ol><p class="text-[11px] text-ink-500 mt-3">Only public-safe updates are shown. Internal notes and evidence remain confidential.</p></div>';
-  } catch(err) { out.textContent=err.message; }
+document.getElementById('publicTrackForm')?.addEventListener('submit',function(e){
+  e.preventDefault(); const ref=document.getElementById('publicTrackRef').value.trim().toUpperCase();
+  try { sessionStorage.setItem('acc_tracking_reference',ref); } catch {}
+  window.location.assign('/track');
 });
 </script>
 </body>
