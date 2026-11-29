@@ -412,9 +412,15 @@ app.post('/api/staff/cases/:id/ai-assistant',auth,rateLimit({windowMs:60000,limi
   };
   const generatedAt=new Date().toISOString(),model=process.env.GROQ_MODEL||'openai/gpt-oss-120b';
   const interaction={question,mode,title:result.title,result,model,generated_at:generatedAt};
-  const saved=await pool.query('INSERT INTO ai_case_interactions(case_id,actor_id,mode,interaction_enc,source_manifest,provider_consent) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at',[c.id,req.user.id,mode,enc(interaction),JSON.stringify(sources),true]);
-  await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'AI casework assistance',config.label+' generated and saved for officer review.',JSON.stringify({interaction_id:saved.rows[0].id,mode,model})]);
-  await audit(req,'case.ai_assist','case',c.id,{mode,interaction_id:saved.rows[0].id});
+  const client=await pool.connect();let saved;
+  try{
+   await client.query('BEGIN');
+   saved=await client.query('INSERT INTO ai_case_interactions(case_id,actor_id,mode,interaction_enc,source_manifest,provider_consent) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at',[c.id,req.user.id,mode,enc(interaction),JSON.stringify(sources),true]);
+   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'AI casework assistance',config.label+' generated and saved for officer review.',JSON.stringify({interaction_id:saved.rows[0].id,mode,model})]);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.ai_assist','case',String(c.id),req.ip,JSON.stringify({mode,interaction_id:saved.rows[0].id})]);
+   await client.query('COMMIT');
+  }catch(storageError){try{await client.query('ROLLBACK');}catch{}throw storageError;}
+  finally{client.release();}
   res.json({interaction_id:saved.rows[0].id,...interaction,sources,disclaimer:'AI-generated casework support only. Verify source material and all proposed actions. An authorised officer remains responsible for decisions and communications.'});
  }catch(error){
   console.error('[AI casework assistant]',error.message);
