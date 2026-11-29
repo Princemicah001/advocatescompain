@@ -86,6 +86,102 @@
                 box-shadow: none !important;
             }
         }
+    
+        /* Kenyan public-service portal design system */
+        :root {
+            --gov-navy: #092b50;
+            --gov-blue: #123f70;
+            --gov-blue-deep: #071f3b;
+            --gov-red: #9d1c2b;
+            --gov-green: #17613b;
+            --gov-gold: #b58a36;
+            --gov-ink: #172536;
+            --gov-muted: #5b6877;
+            --gov-border: #d6dee7;
+            --gov-surface: #f3f6f9;
+        }
+        body { color: var(--gov-ink); background: #f5f7fa; }
+        .gov-masthead { background: #fff; border-bottom: 4px solid var(--gov-red); }
+        .gov-masthead-inner {
+            max-width: 1200px; margin: 0 auto; padding: 12px 24px;
+            min-height: 94px; display: flex; align-items: center; gap: 18px;
+        }
+        .gov-masthead-inner > img { width: 66px; height: 66px; object-fit: contain; flex: 0 0 auto; }
+        .gov-masthead-copy, .gov-masthead-commission { display: flex; flex-direction: column; gap: 3px; }
+        .gov-masthead-copy span { color: var(--gov-red); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
+        .gov-masthead-copy strong, .gov-masthead-commission strong { color: var(--gov-navy); font-family: Georgia,serif; font-size: 15px; letter-spacing: .025em; }
+        .gov-masthead-copy small, .gov-masthead-commission small { color: #536274; font-size: 10px; letter-spacing: .08em; }
+        .gov-masthead-divider { height: 52px; width: 1px; background: #cbd5df; margin: 0 8px; }
+        .gov-masthead-commission { border-left: 3px solid var(--gov-gold); padding-left: 16px; }
+        .gov-masthead-commission span { color: var(--gov-green); font-size: 9px; font-weight: 800; letter-spacing: .15em; }
+        .gov-masthead-mark { margin-left: auto; color: #8a96a3; border: 1px solid #d7dfe7; padding: 8px 12px; font: 700 10px/1.2 Arial,sans-serif; letter-spacing: .18em; }
+        header.sticky { position: relative !important; top: auto !important; background: var(--gov-navy) !important; border: 0 !important; box-shadow: 0 2px 8px #071f3b20; }
+        header.sticky > div:first-child { max-width: 1200px; min-height: 62px; }
+        header.sticky button, header.sticky h1 { color: #fff !important; }
+        header.sticky img { filter: none; }
+        header.sticky .bg-ink-950 { background: #fff !important; color: var(--gov-navy) !important; }
+        header.sticky .border-ink-200 { border-color: #ffffff35 !important; }
+        header.sticky .text-ink-500, header.sticky .text-ink-700 { color: #dce7f2 !important; }
+        #landingView > section:first-of-type {
+            min-height: 490px; display: flex; align-items: center;
+            background: var(--gov-blue-deep) !important; border: 0 !important;
+        }
+        #landingView > section:first-of-type > img {
+            opacity: .48 !important; filter: saturate(.82) contrast(1.08) !important;
+            object-position: center 42%;
+        }
+        #landingView > section:first-of-type > div.absolute {
+            background: linear-gradient(90deg,rgba(5,25,48,.96) 0%,rgba(7,34,63,.86) 52%,rgba(7,34,63,.46) 100%) !important;
+        }
+        #landingView > section:first-of-type > div.relative { max-width: 1200px; width: 100%; padding-top: 82px; padding-bottom: 82px; }
+        #landingView h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: -.025em; max-width: 760px; }
+        #landingView > section:nth-of-type(2) { background: #fff !important; border-bottom: 1px solid var(--gov-border); }
+        #landingView > section:nth-of-type(2) > div, #filing-guidelines { max-width: 1200px; }
+        #filing-guidelines { padding-top: 64px; padding-bottom: 72px; }
+        #filing-guidelines h3 { font-family: Georgia,serif; color: var(--gov-navy); }
+        #filing-guidelines .rounded-md { border-radius: 3px; }
+        #filing-guidelines .border-ink-200 { border-color: var(--gov-border); }
+        #filing-guidelines .bg-ink-50\/40 { background: #f7f9fb; }
+        #formView { max-width: 1200px; }
+        #formView h2, #formView h3, #formView h4 { color: var(--gov-navy); }
+        #formView .form-step { background: #fff; border: 1px solid var(--gov-border); border-top: 4px solid var(--gov-blue); padding: clamp(16px,3vw,30px); border-radius: 3px; }
+        #formView input:not([type=checkbox]):not([type=radio]), #formView select, #formView textarea {
+            width: 100%; min-height: 44px; border: 1px solid #b9c6d3; border-radius: 3px;
+            background: #fff; color: #172536; padding: 10px 12px; font-size: 14px;
+        }
+        #formView input:focus, #formView select:focus, #formView textarea:focus {
+            outline: 3px solid #1b5b9630; border-color: var(--gov-blue) !important; box-shadow: none !important;
+        }
+        #formView label { color: #24364a; font-weight: 600; }
+        #formView button { border-radius: 3px; }
+        #formView .bg-ink-950 { background: var(--gov-navy) !important; }
+        #formView .text-ink-950 { color: var(--gov-navy) !important; }
+        #formView .border-ink-200 { border-color: var(--gov-border); }
+        #formView .bg-ink-50\/70 { background: #f4f7fa; }
+        #progressBar { background: var(--gov-gold) !important; }
+        button, a { -webkit-tap-highlight-color: transparent; }
+        @media (max-width: 640px) {
+            .gov-masthead-inner { min-height: 76px; padding: 9px 14px; gap: 10px; }
+            .gov-masthead-inner > img { width: 48px; height: 48px; }
+            .gov-masthead-copy strong, .gov-masthead-commission strong { font-size: 11px; line-height: 1.25; }
+            .gov-masthead-copy small, .gov-masthead-commission small { font-size: 8px; line-height: 1.25; }
+            .gov-masthead-copy span, .gov-masthead-commission span { font-size: 8px; }
+            .gov-masthead-divider { height: 42px; margin: 0 1px; }
+            .gov-masthead-commission { padding-left: 10px; }
+            .gov-masthead-mark { display: none; }
+            #landingView > section:first-of-type { min-height: 520px; }
+            #landingView > section:first-of-type > div.relative { padding: 58px 20px; }
+            #landingView h2 { font-size: clamp(2rem,9vw,2.8rem); line-height: 1.12; }
+            #landingView > section:nth-of-type(2) > div { padding-top: 18px; padding-bottom: 18px; }
+            #filing-guidelines { padding: 42px 18px; gap: 42px; }
+            #formView { padding: 22px 14px 40px; }
+            #formView .form-step { padding: 17px 14px; }
+            #formView button, #formView a { min-height: 42px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+        }
+
     </style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
@@ -149,6 +245,24 @@
     <!-- LANDING PAGE & HERO SECTION                                           -->
     <!-- ===================================================================== -->
     <div id="landingView" class="flex-grow no-print">
+        <div class="gov-masthead no-print" role="banner">
+            <div class="gov-masthead-inner">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya" onerror="this.style.display='none'">
+                <div class="gov-masthead-copy">
+                    <span>REPUBLIC OF KENYA</span>
+                    <strong>OFFICE OF THE ATTORNEY-GENERAL</strong>
+                    <small>STATE LAW OFFICE &amp; DEPARTMENT OF JUSTICE</small>
+                </div>
+                <div class="gov-masthead-divider"></div>
+                <div class="gov-masthead-commission">
+                    <span>PUBLIC SERVICE</span>
+                    <strong>ADVOCATES COMPLAINTS COMMISSION</strong>
+                    <small>OFFICIAL COMPLAINTS PORTAL</small>
+                </div>
+                <span class="gov-masthead-mark" aria-hidden="true">KENYA</span>
+            </div>
+        </div>
+
         <!-- Hero Section with Judiciary of Kenya (Supreme Court Building, Nairobi) Background -->
         <section class="relative bg-ink-950 text-white overflow-hidden border-b border-ink-800">
             <img
