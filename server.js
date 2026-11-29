@@ -648,12 +648,21 @@ app.get('/api/staff/notifications',auth,roles('admin'),async(req,res)=>{
  res.json({notifications:r.rows});
 });
 app.post('/api/staff/notifications/:id/retry',auth,roles('admin'),async(req,res)=>{
- const r=await pool.query("UPDATE notifications SET status='queued',attempts=0,next_attempt_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1 AND channel='email' AND status='failed' RETURNING id,case_id,recipient,subject,body,body_enc",[req.params.id]);
- if(!r.rowCount)return res.status(409).json({error:'Only failed email notifications can be manually retried.'});
+ // Claim in one atomic statement. This safely handles races with the background worker
+ // and allows an administrator to expedite an already-queued retry without double sending.
+ const r=await pool.query("UPDATE notifications SET status='sending',attempts=1,next_attempt_at=NULL,last_error=NULL,updated_at=NOW() WHERE id=$1 AND channel='email' AND status IN ('failed','queued') RETURNING id,case_id,recipient,subject,body,body_enc,attempts",[req.params.id]);
+ if(!r.rowCount){
+  const current=await pool.query('SELECT status,attempts,next_attempt_at,sent_at FROM notifications WHERE id=$1 AND channel=\'email\'',[req.params.id]);
+  if(!current.rowCount)return res.status(404).json({error:'Email notification not found.'});
+  const n=current.rows[0];
+  if(n.status==='sent')return res.status(409).json({error:'This email has already been sent.',status:n.status,sent_at:n.sent_at});
+  if(n.status==='sending')return res.status(409).json({error:'This email is already being processed. Refresh the queue shortly.',status:n.status});
+  return res.status(409).json({error:'This email cannot be retried in its current state: '+n.status+'.',status:n.status,next_attempt_at:n.next_attempt_at});
+ }
  const n=r.rows[0];
  await audit(req,'notification.retry','notification',n.id);
- const result=await sendCaseEmail(n.case_id,n.recipient,n.subject,n.body,n.id);
- res.status(202).json({notification:{id:n.id,status:result.sent?'sent':'queued'},delivery:result});
+ const result=await deliverClaimedNotification(n);
+ res.status(202).json({notification:{id:n.id,status:result.sent?'sent':'failed',attempts:n.attempts},delivery:result});
 });
 app.get('/api/staff/directory',auth,async(req,res)=>{const r=await pool.query('SELECT id,full_name,role FROM staff_users WHERE active=TRUE ORDER BY full_name');res.json({users:r.rows});});
 app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{const r=await pool.query('SELECT id,full_name,email,role,active,created_at FROM staff_users ORDER BY full_name');res.json({users:r.rows});});
