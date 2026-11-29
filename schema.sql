@@ -253,3 +253,7 @@ CREATE INDEX IF NOT EXISTS legal_research_runs_created_idx ON legal_research_run
 
 ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
 ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS overdue_notice_sent_at TIMESTAMPTZ;
+
+ALTER TABLE ai_case_interactions DROP CONSTRAINT IF EXISTS ai_case_interactions_mode_check;
+ALTER TABLE ai_case_interactions ADD CONSTRAINT ai_case_interactions_mode_check
+  CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'));
