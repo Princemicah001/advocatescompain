@@ -1099,10 +1099,7 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
                                     <label class="block text-xs font-medium text-ink-700 mb-1">ID  Passport Number <span class="text-red-600">*</span></label>
                                     <input type="text" name="s1_id_number" id="s1_id_number" required placeholder="12345678" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm font-mono bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
                                 </div>
-                                <div>
-                                    <label class="block text-xs font-medium text-ink-700 mb-1">Postal Address <span class="text-red-600">*</span></label>
-                                    <div class="space-y-1"><input type="text" id="poBoxNumber" required placeholder="Enter P.O. Box number" class="block-input w-full rounded-md border border-ink-300 px-3 py-3 text-base bg-white" oninput="syncPostalAddress()"><p id="postalAddressPreview" class="text-xs text-ink-500">Select your county to set its matching post office code.</p><input type="hidden" name="s1_postal_address" id="s1_postal_address"></div>
-                                </div>
+                                <input type="hidden" name="s1_postal_address" id="s1_postal_address" value="">
                             </div>
 
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -1731,9 +1728,7 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
             document.getElementById('accForm').addEventListener('submit', handleFormSubmit);
         });
 
-        const countyPostOffice = {"Mombasa":["80100","Mombasa"],"Kwale":["80403","Kwale"],"Kilifi":["80108","Kilifi"],"Tana River":["70101","Hola"],"Lamu":["80500","Lamu"],"Taita Taveta":["80300","Voi"],"Garissa":["70100","Garissa"],"Wajir":["70200","Wajir"],"Mandera":["70300","Mandera"],"Marsabit":["60500","Marsabit"],"Isiolo":["60300","Isiolo"],"Meru":["60200","Meru"],"Tharaka Nithi":["60215","Kathwana"],"Embu":["60100","Embu"],"Kitui":["90200","Kitui"],"Machakos":["90100","Machakos"],"Makueni":["90300","Wote"],"Nyandarua":["20301","Ol Kalou"],"Nyeri":["10100","Nyeri"],"Kirinyaga":["10304","Kerugoya"],"Murang’a":["10200","Murang’a"],"Kiambu":["00900","Kiambu"],"Turkana":["30500","Lodwar"],"West Pokot":["30600","Kapenguria"],"Samburu":["20600","Maralal"],"Trans Nzoia":["30200","Kitale"],"Uasin Gishu":["30100","Eldoret"],"Elgeyo Marakwet":["30700","Iten"],"Nandi":["30300","Kapsabet"],"Baringo":["30400","Kabarnet"],"Laikipia":["10400","Nanyuki"],"Nakuru":["20100","Nakuru"],"Narok":["20500","Narok"],"Kajiado":["01100","Kajiado"],"Kericho":["20200","Kericho"],"Bomet":["20400","Bomet"],"Kakamega":["50100","Kakamega"],"Vihiga":["50300","Mbale"],"Bungoma":["50200","Bungoma"],"Busia":["50400","Busia"],"Siaya":["40600","Siaya"],"Kisumu":["40100","Kisumu"],"Homa Bay":["40300","Homa Bay"],"Migori":["40400","Migori"],"Kisii":["40200","Kisii"],"Nyamira":["40500","Nyamira"],"Nairobi":["00100","Nairobi"]};
-        function syncPostalAddress(){const c=document.getElementById('s1_county').value,b=document.getElementById('poBoxNumber').value.trim(),m=countyPostOffice[c],h=document.getElementById('s1_postal_address'),p=document.getElementById('postalAddressPreview');if(!m){h.value='';p.textContent='Select your county to set its matching post office code.';return;}h.value=b?'P.O. BOX '+b+' - '+m[0]+', '+m[1]:'';p.textContent=b?h.value:'Postal code: '+m[0]+' · '+m[1]+' Post Office';}
-        function syncCountyAddress(){const c=document.getElementById('s1_county').value;document.getElementById('s1_town').value=c.toUpperCase();syncPostalAddress();saveDraft(false);}
+        function syncCountyAddress(){const c=document.getElementById('s1_county').value;document.getElementById('s1_town').value=c.toUpperCase();saveDraft(false);}
         function idFileDragOver(e){e.preventDefault();e.currentTarget.classList.add('is-dragging');}
         function idFileDragLeave(e){e.currentTarget.classList.remove('is-dragging');}
         function dropIdFile(e,side){e.preventDefault();e.currentTarget.classList.remove('is-dragging');const file=e.dataTransfer.files&&e.dataTransfer.files[0];if(!file)return;const input=document.getElementById(side==='front'?'idFrontFile':'idBackFile');const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;handleIdSideUpload({target:input},side);}
