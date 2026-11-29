@@ -38,8 +38,36 @@ th{font-size:12px;padding:14px 16px}td{padding:15px 16px;font-size:14px}
 .notice{font-size:12px}
 @media(max-width:850px){.wrap{padding:24px 16px}.mast{padding:13px 16px}.brand b{font-size:15px}.brand small{font-size:9px}}
 @media(max-width:480px){.grid{gap:9px}.stat{padding:13px}.stat strong{font-size:26px}.stat span{font-size:12px}.filters input{min-width:100%}.drawer{padding:18px}.mast button{font-size:12px}.crest-image{height:46px;width:42px}.brand{gap:10px}}
+
+/* Align staff operations with the public portal's restrained government-service system */
+:root{--navy:#142b3b;--blue:#29465c;--red:#9b2432;--gold:#a98342;--ink:#202a32;--muted:#5b6670;--line:#d7d5cf;--bg:#f5f3ed}
+body{font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;background:#f5f3ed;color:#202a32}
+.mast{background:#142b3b;border-bottom:4px solid #9b2432}
+.brand b{font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;letter-spacing:0}
+.brand small{font-size:11px;letter-spacing:.08em}
+.crest-image{background:#fff;padding:3px;width:54px;height:58px;object-fit:contain}
+.wrap{max-width:1500px;padding:34px 30px}
+.eyebrow{font-size:12px;letter-spacing:.1em}
+.heading h1{font-size:clamp(30px,3vw,40px)}
+.heading p{font-size:15px}
+.stat,.panel{border-radius:2px;border-color:#d7d5cf;box-shadow:none}
+.stat{padding:21px}.stat span{font-size:14px}.stat strong{font-family:Georgia,'Times New Roman',serif;font-size:34px}
+.panel-head{padding:18px 21px}.panel-head h2{font-size:20px}
+th{font-size:12px;letter-spacing:.07em}td{font-size:14px}
+.filters input,.filters select,.field input,.field select,.field textarea{min-height:46px;border-radius:2px;font-size:15px}
+.btn{border-radius:2px;font-size:14px}
+.login{border-radius:2px;box-shadow:none}
+.login h1{font-size:29px}
+.field label{font-size:14px}
+.field input,.field select,.field textarea{min-height:48px;font-size:16px;border-radius:2px}
+.drawer{width:min(760px,100%);padding:28px}
+.drawer h2{font-size:27px}
+.data div{border-radius:2px}.data small{font-size:11px}.data b{font-size:14px}
+.narrative{font-size:15px;line-height:1.8}.ai{font-size:14px;line-height:1.75}
+@media(max-width:850px){.wrap{padding:24px 16px}.mast{padding:13px 16px}.brand b{font-size:15px}.brand small{font-size:9px}}
+@media(max-width:480px){.wrap{padding:20px 12px}.grid{gap:9px}.stat{padding:13px}.stat strong{font-size:27px}.stat span{font-size:12px}.filters input{min-width:100%}.drawer{padding:18px}.mast button{font-size:12px}.crest-image{height:46px;width:42px}.brand{gap:10px}}
 </style></head><body>
-<header class="mast"><div class="brand"><img class="crest-image" src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya"><div><b>ADVOCATES COMPLAINTS COMMISSION</b><small>CASE MANAGEMENT · STAFF WORKSPACE · HACKATHON PROTOTYPE</small></div></div><button id="logout" class="hidden" onclick="logout()">Sign out</button></header>
+<header class="mast"><div class="brand"><img class="crest-image" src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya"><div><b>ADVOCATES COMPLAINTS COMMISSION</b><small>STAFF CASE MANAGEMENT · DEMONSTRATION ENVIRONMENT</small></div></div><button id="logout" class="hidden" onclick="logout()">Sign out</button></header>
 <section id="loginView" class="login"><div class="eyebrow">Authorised personnel only</div><h1>Staff sign in</h1><p style="color:#657386;font-size:13px">Access the Commission case-management workspace.</p><form id="loginForm"><div class="field"><label>Email address</label><input name="email" type="email" autocomplete="username" required></div><div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div><button class="btn" style="width:100%">Sign in securely</button><div id="loginError" class="error"></div></form><p class="notice">Access is restricted. All case access and administrative actions are recorded.</p></section>
 <main id="appView" class="wrap hidden"><div class="heading"><div><div class="eyebrow">Commission operations</div><h1>Case management overview</h1><p>Review incoming complaints, monitor workload and manage case progression.</p></div><button class="btn secondary" onclick="loadAll()">↻ Refresh data</button></div>
 <div class="grid"><div class="stat"><span>Total complaints</span><strong id="total">0</strong><em>All received cases</em></div><div class="stat"><span>Active cases</span><strong id="active">0</strong><em>Not yet closed</em></div><div class="stat"><span>New submissions</span><strong id="received">0</strong><em>Awaiting initial review</em></div><div class="stat"><span>Priority attention</span><strong id="priority">0</strong><em>High or urgent</em></div><div class="stat"><span>Resolved</span><strong id="resolved">0</strong><em>Recorded resolutions</em></div></div>
