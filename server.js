@@ -7,20 +7,55 @@ app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public'
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
 const idUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:2},fileFilter:(req,file,cb)=>['image/jpeg','image/png','image/webp'].includes(file.mimetype)?cb(null,true):cb(new Error('ID scans must be JPEG, PNG or WebP images.'))});
 
-async function sendCaseEmail(caseId,to,subject,textBody,notificationId){
- if(!to)return{sent:false,reason:'No recipient email address on record.'};
- const q=notificationId?{rows:[{id:notificationId}]}:await pool.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[caseId,to,subject,textBody,'email','queued']);
- if(!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)return{sent:false,queued:true,reason:'Brevo is not fully configured; notification retained.'};
+const EMAIL_MAX_ATTEMPTS=Math.max(1,Math.min(12,Number.parseInt(process.env.EMAIL_MAX_ATTEMPTS||'8',10)||8));
+const EMAIL_QUEUE_POLL_MS=Math.max(10000,Math.min(300000,Number.parseInt(process.env.EMAIL_QUEUE_POLL_MS||'30000',10)||30000));
+const EMAIL_RETRY_DELAYS_MINUTES=[1,5,15,60,180,360,720];
+
+async function deliverClaimedNotification(notification){
  try{
-  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({sender:{name:process.env.BREVO_SENDER_NAME||'Advocates Complaints Commission',email:process.env.BREVO_SENDER_EMAIL},to:[{email:to}],subject,textContent:textBody}),signal:AbortSignal.timeout(8000)});
-  if(!response.ok)throw Error('Brevo API '+response.status+': '+(await response.text()).slice(0,500));
-  await pool.query("UPDATE notifications SET status='sent' WHERE id=$1",[q.rows[0].id]);
+  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({sender:{name:process.env.BREVO_SENDER_NAME||'Advocates Complaints Commission',email:process.env.BREVO_SENDER_EMAIL},to:[{email:notification.recipient}],subject:notification.subject,textContent:notification.body}),signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error('Brevo API returned HTTP '+response.status);
+  await pool.query("UPDATE notifications SET status='sent',sent_at=NOW(),next_attempt_at=NULL,last_error=NULL,updated_at=NOW() WHERE id=$1 AND status='sending'",[notification.id]);
   return{sent:true};
  }catch(e){
-  console.error('[Brevo email delivery]',e.message);
-  await pool.query("UPDATE notifications SET status='failed' WHERE id=$1",[q.rows[0].id]);
-  return{sent:false,queued:true,reason:'Email delivery failed; notification retained for administrative retry.'};
+  const attempt=Number(notification.attempts)||1;
+  const delay=EMAIL_RETRY_DELAYS_MINUTES[Math.min(attempt-1,EMAIL_RETRY_DELAYS_MINUTES.length-1)];
+  const message=clean(e.message||'Email delivery failed.',300);
+  console.error('[Brevo email delivery]',message);
+  await pool.query("UPDATE notifications SET status='failed',last_error=$2,next_attempt_at=CASE WHEN $3 >= $4 THEN NULL ELSE NOW()+($5 * INTERVAL '1 minute') END,updated_at=NOW() WHERE id=$1 AND status='sending'",[notification.id,message,attempt,EMAIL_MAX_ATTEMPTS,delay]);
+  return{sent:false,queued:attempt<EMAIL_MAX_ATTEMPTS,reason:attempt<EMAIL_MAX_ATTEMPTS?'Email delivery failed; it is scheduled for automatic retry.':'Email delivery failed after the maximum automatic attempts.'};
  }
+}
+
+async function sendCaseEmail(caseId,to,subject,textBody,notificationId){
+ if(!to)return{sent:false,reason:'No recipient email address on record.'};
+ let id=notificationId;
+ if(!id){
+  const q=await pool.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[caseId,to,subject,textBody,'email','queued']);
+  id=q.rows[0].id;
+ }
+ if(!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)return{sent:false,queued:true,reason:'Brevo is not fully configured; notification retained.'};
+ const claimed=await pool.query("UPDATE notifications SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND channel='email' AND status IN ('queued','failed') AND attempts < $2 AND next_attempt_at IS NOT NULL AND next_attempt_at <= NOW() RETURNING *",[id,EMAIL_MAX_ATTEMPTS]);
+ if(!claimed.rowCount)return{sent:false,queued:true,reason:'Notification is already being processed or is not yet due for retry.'};
+ return deliverClaimedNotification(claimed.rows[0]);
+}
+
+let emailQueueRunning=false;
+async function processEmailQueue(){
+ if(emailQueueRunning||!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)return;
+ emailQueueRunning=true;
+ try{
+  await pool.query("UPDATE notifications SET status=CASE WHEN attempts >= $1 THEN 'failed' ELSE 'queued' END,next_attempt_at=CASE WHEN attempts >= $1 THEN NULL ELSE NOW() END,last_error=COALESCE(last_error,'Previous delivery was interrupted.'),updated_at=NOW() WHERE channel='email' AND status='sending' AND updated_at < NOW()-INTERVAL '10 minutes'",[EMAIL_MAX_ATTEMPTS]);
+  const claimed=await pool.query("WITH candidates AS (SELECT id FROM notifications WHERE channel='email' AND status IN ('queued','failed') AND attempts < $1 AND next_attempt_at IS NOT NULL AND next_attempt_at <= NOW() ORDER BY next_attempt_at,created_at LIMIT 5 FOR UPDATE SKIP LOCKED) UPDATE notifications n SET status='sending',attempts=n.attempts+1,updated_at=NOW() FROM candidates c WHERE n.id=c.id RETURNING n.*",[EMAIL_MAX_ATTEMPTS]);
+  for(const notification of claimed.rows)await deliverClaimedNotification(notification);
+ }catch(e){console.error('[email queue worker]',e.message);}
+ finally{emailQueueRunning=false;}
+}
+function startEmailQueueWorker(){
+ processEmailQueue().catch(e=>console.error('[email queue startup]',e.message));
+ const timer=setInterval(()=>processEmailQueue().catch(e=>console.error('[email queue poll]',e.message)),EMAIL_QUEUE_POLL_MS);
+ if(typeof timer.unref==='function')timer.unref();
+ return timer;
 }
 
 async function extractIdentityWithQwen(front,back){
@@ -158,10 +193,23 @@ app.post('/api/staff/cases/:id/ai-brief',auth,async(req,res)=>{
  await audit(req,'case.ai_brief','case',c.id);
  res.json({brief,model,disclaimer:'AI working aid only. Not a finding, legal opinion or determination; officer verification is required.'});
 });
+app.get('/api/staff/notifications',auth,roles('admin'),async(req,res)=>{
+ const allowed=['queued','sending','failed','sent'],status=allowed.includes(req.query.status)?req.query.status:'failed';
+ const r=await pool.query('SELECT id,case_id,recipient,subject,status,attempts,next_attempt_at,last_error,created_at,sent_at FROM notifications WHERE channel=$1 AND status=$2 ORDER BY created_at DESC LIMIT 100',['email',status]);
+ res.json({notifications:r.rows});
+});
+app.post('/api/staff/notifications/:id/retry',auth,roles('admin'),async(req,res)=>{
+ const r=await pool.query("UPDATE notifications SET status='queued',attempts=0,next_attempt_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1 AND channel='email' AND status='failed' RETURNING id,case_id,recipient,subject,body",[req.params.id]);
+ if(!r.rowCount)return res.status(409).json({error:'Only failed email notifications can be manually retried.'});
+ const n=r.rows[0];
+ await audit(req,'notification.retry','notification',n.id);
+ const result=await sendCaseEmail(n.case_id,n.recipient,n.subject,n.body,n.id);
+ res.status(202).json({notification:{id:n.id,status:result.sent?'sent':'queued'},delivery:result});
+});
 app.get('/api/staff/directory',auth,async(req,res)=>{const r=await pool.query('SELECT id,full_name,role FROM staff_users WHERE active=TRUE ORDER BY full_name');res.json({users:r.rows});});
 app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{const r=await pool.query('SELECT id,full_name,email,role,active,created_at FROM staff_users ORDER BY full_name');res.json({users:r.rows});});
 app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),p=String(req.body.password||''),role=req.body.role;if(!n||!e||p.length<12||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Name, email, role and password (12+ characters) required.'});try{const r=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,full_name,email,role,active',[n,e,await bcrypt.hash(p,12),role]);await audit(req,'staff.create','user',r.rows[0].id);res.status(201).json({user:r.rows[0]});}catch(x){if(x.code==='23505')return res.status(409).json({error:'Email already exists.'});throw x;}});
 app.get('/api/public/statistics',async(req,res)=>{try{const [a,b,c]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Resolved')::int resolved,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed'))::int active FROM cases"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*)>=3 ORDER BY count DESC'),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') month,COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")]);res.json({totals:a.rows[0],categories:b.rows,monthly:c.rows,privacy:'Aggregated statistics only; personal identities are not published.'});}catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}});
 app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{console.error(err);const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');const status=err.code==='LIMIT_FILE_SIZE'?413:err.code==='LIMIT_FILE_COUNT'||invalidFile?400:500;res.status(status).json({error:status===413?'Each evidence or ID image must be within the upload size limit.':status===400?(err.message||'Invalid upload.'): 'Unexpected server error.'});});
-init().then(()=>app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')))).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
+init().then(()=>{startEmailQueueWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; email queue '+(process.env.BREVO_API_KEY&&process.env.BREVO_SENDER_EMAIL?'enabled':'waiting for Brevo configuration')));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
 process.on('SIGTERM',async()=>{await pool.end();process.exit(0);});
