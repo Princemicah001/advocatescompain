@@ -91,6 +91,8 @@ Never commit .env, database credentials, Groq keys, JWT secrets or encryption ke
 | PATCH | /api/staff/cases/:id | Staff | Update status, priority, assignment or due date |
 | POST | /api/staff/cases/:id/events | Staff | Add internal note |
 | POST | /api/staff/cases/:id/ai-brief | Staff + Groq | Generate AI case brief |
+| GET | /api/staff/notifications?status=failed | Admin | Inspect email delivery failures |
+| POST | /api/staff/notifications/:id/retry | Admin | Manually retry a failed email |
 | GET/POST | /api/staff/users | Admin | List/create staff users |
 
 Staff endpoints require Authorization: Bearer <token>.
@@ -98,7 +100,7 @@ Staff endpoints require Authorization: Bearer <token>.
 ## Important implementation notes / next increments
 
 This is a working foundation, not yet a production-ready case-management deployment:
-- Email receipts and status-change notifications use the Brevo HTTPS API. If Brevo is not configured or delivery fails, the notification is recorded as queued/failed; an automated retry worker is not yet implemented. The advocate response portal is also not implemented yet.
+- Email receipts and status-change notifications use the Brevo HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Delivery is at-least-once: a rare timeout after provider acceptance can produce a duplicate. The advocate response portal is not implemented yet.
 - Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage in PostgreSQL. The existing ID image/OCR interaction remains client-side; do not upload identity scans until a privacy-preserving verification provider and legal basis are agreed.
 - Staff assignment is available in the case detail workspace; workload balancing and automatic routing are not implemented yet.
 - Public dashboard uses aggregated totals and category/month series; suppress small groups before publication to reduce re-identification risk.
