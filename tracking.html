@@ -44,6 +44,7 @@ input{min-height:46px}
 .case-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px;background:#fff;border:1px solid var(--line);border-top:3px solid var(--gold)}
 .case-head h2{font:600 clamp(23px,3vw,30px) Georgia,serif;margin:5px 0;color:var(--navy);overflow-wrap:anywhere}
 .case-ref{font:700 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--blue);letter-spacing:.03em}
+.case-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .case-head p{font-size:12px;color:var(--muted);margin:5px 0 0}
 .status-pill{display:inline-block;padding:6px 10px;border:1px solid #d7d5cf;background:#f5f3ed;color:#354b5b;font-size:11px;font-weight:800;white-space:nowrap}
 .status-pill.Resolved,.status-pill.Withdrawn{background:#edf5ef;color:#235c3c;border-color:#d6e7d9}
@@ -182,7 +183,7 @@ input{min-height:46px}
  <section id="portal" class="portal hidden" aria-live="polite">
   <div class="case-head">
    <div><div class="kicker">Your complaint record</div><div class="case-ref" id="caseReference"></div><h2 id="caseTitle">Case status</h2><p id="caseReceived"></p></div>
-   <span class="status-pill" id="caseStatus"></span>
+   <div class="case-head-actions"><span class="status-pill" id="caseStatus"></span><button class="secondary" id="refreshCase" type="button">Refresh updates</button></div>
   </div>
   <div class="metrics">
    <div class="metric"><span>Complaint category</span><strong id="metricCategory">—</strong></div>
@@ -355,6 +356,7 @@ async function openCase(reference){
  finally{button.disabled=false;button.textContent='Open case';}
 }
 $('lookupForm').addEventListener('submit',event=>{event.preventDefault();openCase($('reference').value);});
+$('refreshCase').addEventListener('click',()=>{if(currentReference)openCase(currentReference);});
 $('changeReference').addEventListener('click',()=>{
  currentReference='';currentCase=null;$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
 });
