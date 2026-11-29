@@ -1889,6 +1889,9 @@ header.sticky>div:first-child{gap:8px}
             if (!raw) return;
             try {
                 const data = JSON.parse(raw);
+                // Remove any ID number saved by an earlier version of this form.
+                delete data.s1_id_number;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
                 const form = document.getElementById('accForm');
 
                 Object.keys(data).forEach(key => {
