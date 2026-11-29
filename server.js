@@ -350,6 +350,7 @@ app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,r
    (withdrawal?'You submitted a request to withdraw this complaint.':'You submitted a follow-up message to '+recipientLabel+'.')+' It is awaiting review.',
    JSON.stringify({visibility:'public',request_id:saved.rows[0].id,request_type:type})
   ]);
+  await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[c.id]);
   if(['committee','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,$4,$5,$6,$7)',[c.id,committeeEmail,subject,'Encrypted complainant request',enc({body:committeeBody}),'email','queued']);
   if(['advocate','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,$4,$5,$6,$7)',[c.id,advocateEmail,'Complainant follow-up — '+c.reference,'Encrypted complainant follow-up',enc({body:advocateBody}),'email','queued']);
   await client.query('COMMIT');client.release();client=null;
@@ -477,6 +478,7 @@ app.post('/api/staff/cases/:id/public-updates',auth,async(req,res)=>{
   const c=found.rows[0],form=dec(c.complaint_data_enc)||{},email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   client=await pool.connect();await client.query('BEGIN');
   const event=await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[c.id,req.user.id,'Public update',message,JSON.stringify({visibility:'public'})]);
+  await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[c.id]);
   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
    await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,email,'Public case update — '+c.reference,'A public update has been added to your complaint.\n\n'+message+'\n\nReference: '+c.reference,'email','queued']);
   }
@@ -507,6 +509,7 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
    await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','Status changed from '+row.case_status+' to Withdrawn.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id})]);
   }
   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Public response',response,JSON.stringify({visibility:'public',request_id:row.id,request_status:status})]);
+  await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[row.case_id]);
   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(complainantEmail))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[row.case_id,complainantEmail,'Response to your case request — '+row.reference,'A response has been recorded for your case request.\n\n'+response+'\n\nReference: '+row.reference,'email','queued']);
   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.public_request.respond','case_public_request',String(row.id),req.ip,JSON.stringify({status,case_id:row.case_id})]);
   await client.query('COMMIT');client.release();client=null;
