@@ -192,7 +192,7 @@ function startDocumentExtractionWorker(){
  return timer;
 }
 
-const STATUSES=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed','Withdrawn'],PRIORITIES=['Low','Normal','High','Urgent'],CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
+const STATUSES=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],PRIORITIES=['Low','Normal','High','Urgent'],CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
 const clean=(v,n=4000)=>Array.isArray(v)?v.map(x=>clean(x,500)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).slice(0,120).map(([k,x])=>[String(k).slice(0,80),clean(x,n)])):String(v??'').replace(/\u0000/g,'').trim().slice(0,n);
 function key(){const x=process.env.APP_ENCRYPTION_KEY||'';if(/^[a-f0-9]{64}$/i.test(x))return Buffer.from(x,'hex');if(x.length>=32)return crypto.createHash('sha256').update(x).digest();if(!prod&&process.env.JWT_SECRET)return crypto.createHash('sha256').update(process.env.JWT_SECRET).digest();throw Error('APP_ENCRYPTION_KEY must be 64 hex characters.');}
 function enc(v){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key(),iv),d=Buffer.concat([c.update(JSON.stringify(v)),c.final()]);return [iv.toString('base64'),c.getAuthTag().toString('base64'),d.toString('base64')].join('.');}
