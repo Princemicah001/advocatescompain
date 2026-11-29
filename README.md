@@ -10,7 +10,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Existing guided ACC-01 complaint form and browser-side draft saving.
 - Server-side complaint submission and generated ACC reference.
 - Public case tracking by a high-entropy reference (current status and public-safe event timeline only).
-- Complainant email is required. The system sends an immediate receipt with the tracking reference and sends follow-up emails when staff change the case status, provided SMTP is configured.
+- Complainant email is required. The system sends an immediate receipt with the tracking reference and follow-up emails when staff change the case status, provided Brevo API credentials and a verified sender are configured.
 - Aggregated public statistics; no personal identities are exposed.
 
 ### Case management
@@ -65,7 +65,7 @@ The server runs on port 3000 by default. The database schema is applied automati
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
 7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, and GROQ_API_KEY.
-8. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM and PUBLIC_APP_URL to enable complaint receipt and status-change emails. Without SMTP credentials, notifications are recorded as pending/failed and are not delivered.
+8. Add BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME and PUBLIC_APP_URL in Render. Verify the sender address/domain in Brevo before expecting delivery. The application calls Brevo over HTTPS and does not use SMTP.
 9. Deploy and confirm /api/health returns database connected and AI enabled.
 
 Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
@@ -93,7 +93,7 @@ Staff endpoints require Authorization: Bearer <token>.
 ## Important implementation notes / next increments
 
 This is a working foundation, not yet a production-ready case-management deployment:
-- Email notification records are queued in the database; SMTP delivery and advocate response portal are not implemented yet.
+- Email receipts and status-change notifications use the Brevo HTTPS API. If Brevo is not configured or delivery fails, the notification is recorded as queued/failed; an automated retry worker is not yet implemented. The advocate response portal is also not implemented yet.
 - Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage in PostgreSQL. The existing ID image/OCR interaction remains client-side; do not upload identity scans until a privacy-preserving verification provider and legal basis are agreed.
 - Staff assignment is available in the case detail workspace; workload balancing and automatic routing are not implemented yet.
 - Public dashboard uses aggregated totals and category/month series; suppress small groups before publication to reduce re-identification risk.
