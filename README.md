@@ -106,6 +106,7 @@ Never commit .env, database credentials, Groq keys, JWT secrets or encryption ke
 | GET/POST | /api/staff/legal/sources | Staff/admin/reviewer | List or add legal source records |
 | PATCH | /api/staff/legal/sources/:id/verify | Admin/reviewer | Verify, supersede or reject legal authority |
 | POST | /api/staff/legal/research | Staff + provider consent | Search verified legal library and generate cited analysis |
+| POST | /api/staff/management/ask | Staff + provider consent | Answer management questions from aggregated operational data |
 | GET | /api/staff/legal/research/history | Staff | View research-run metadata |
 | GET | /api/staff/cases | Staff | Search/filter case register |
 | GET | /api/staff/cases/:id | Staff | Case record and internal history |
@@ -139,7 +140,7 @@ This is a working foundation, not yet a production-ready case-management deploym
 
 ## Operations Centre and legal-source governance
 
-The legal library accepts source text and metadata from recognised official HTTPS domains, including Kenya Law, the Judiciary, Parliament and other listed institutions. New records remain Pending until an admin or reviewer verifies the citation, source text, court/authority classification and effective dates. AI legal research and case legal-analysis retrieve only Verified sources; outputs are saved with a source manifest and require human legal review. The application does not automatically scrape or refresh legislation, so reviewers must re-check amendments, current versions, repeals and subsequent judicial treatment. Kenya Law identifies itself as the official source of Law Reports and Consolidated Laws of Kenya: https://new.kenyalaw.org/.
+The legal library accepts source text and metadata from recognised official HTTPS domains, including Kenya Law, the Judiciary, Parliament and other listed institutions. New records remain Pending until an admin or reviewer verifies the citation, source text, court/authority classification and effective dates. AI legal research and case legal-analysis retrieve only Verified sources; outputs are saved with a source manifest and require human legal review. The application does not automatically scrape or refresh legislation, so reviewers must re-check amendments, current versions, repeals and subsequent judicial treatment. A limited Advocates Act Part X extract from a Kenya Law publication dated 31 December 2022 is preloaded as Pending; it is deliberately excluded from AI retrieval until a reviewer confirms the current law. Kenya Law identifies itself as the official source of Law Reports and Consolidated Laws of Kenya: https://new.kenyalaw.org/.
 
 The Operations Centre uses the browser session created by staff sign-in. Open `/operations` from the staff workspace. The county plot uses selected county centroids for orientation; it is not a surveyed boundary map. Email task reminders are based only on due dates entered by staff.
 
