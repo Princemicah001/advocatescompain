@@ -30,6 +30,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Officer-facing AI case brief with allegations, supplied facts, investigation issues, evidence gaps, fair-process checks and suggested next administrative steps.
 - Case-grounded AI casework assistant with five workflows: ask questions about a case, build an administrative action plan, review extracted evidence, build an event chronology, and draft neutral correspondence for officer approval.
 - The assistant uses the encrypted complaint record, recorded case events and available extracted evidence. It redacts contact details and common identity-number patterns before sending context to Groq, labels source references, and says when the file does not contain an answer.
+- Each case-specific AI operation requires an explicit officer confirmation before material is sent to the configured Groq provider; the confirmation is recorded with the encrypted interaction. The existing AI brief action uses the same confirmation.
 - AI prompts and responses are encrypted at rest in `ai_case_interactions`; staff member, mode, timestamp and source manifest are available in the case's AI history and audit trail. AI does not change case status, assign officers or send correspondence automatically.
 - AI outputs are recommendations. The system does not determine liability, decide ADR suitability, issue sanctions or file tribunal charges.
 - If GROQ_API_KEY is absent, complaint intake uses a rules-based fallback and the AI brief endpoint returns 503.
