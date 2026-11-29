@@ -260,6 +260,61 @@
         @media(prefers-reduced-motion:reduce){
             *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}
         }
+
+/* Mobile-first responsive hardening */
+*,*::before,*::after{box-sizing:border-box}
+html,body{width:100%;max-width:100%;overflow-x:hidden}
+img,svg,video,canvas{max-width:100%}
+#landingView,#formView,main,section{min-width:0}
+.gov-masthead-inner,.acc-service-nav-inner,.acc-quick-services-inner,#filing-guidelines,#public-intelligence>div,footer>div{width:100%;min-width:0}
+@media(max-width:768px){
+.acc-service-nav-inner{display:block;padding:0 10px}
+.acc-nav-links{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity}
+.acc-nav-links a{flex:0 0 auto;scroll-snap-align:start}
+.acc-quick-services-inner{padding:38px 16px}
+.acc-service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.acc-service-item{min-width:0;min-height:180px;padding:18px 14px;border-bottom:1px solid var(--acc-line)}
+.acc-service-item:nth-child(2){border-right:0}
+.acc-service-item:nth-last-child(-n+2){border-bottom:0}
+#filing-guidelines{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;padding:38px 16px}
+#filing-guidelines>*{min-width:0;width:100%;max-width:100%}
+#landingView>section:nth-of-type(2)>div{padding-left:16px;padding-right:16px}
+#landingView>section:nth-of-type(2) .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#public-intelligence>div{padding:40px 16px}
+#public-intelligence .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#formView{width:100%;max-width:100%;padding:22px 14px 40px}
+#formView .grid{grid-template-columns:minmax(0,1fr)!important}
+#formView .grid>* ,#formView .form-step{min-width:0}
+#formView .form-step{width:100%;padding:18px 14px}
+#formView input,#formView select,#formView textarea{max-width:100%;min-width:0}
+#complaint-tracking{width:100%;max-width:100%;margin-left:auto;margin-right:auto}
+}
+@media(max-width:480px){
+.acc-hero{min-height:540px}
+.acc-hero>div.relative{padding:54px 17px}
+.acc-hero h2{font-size:clamp(2.15rem,9.2vw,2.8rem);overflow-wrap:break-word}
+.acc-hero p{font-size:16px}
+.acc-service-grid{grid-template-columns:minmax(0,1fr)}
+.acc-service-item,.acc-service-item:nth-child(2){min-height:0;padding:19px 17px;border-right:0;border-bottom:1px solid var(--acc-line)}
+.acc-service-item:last-child{border-bottom:0}
+#landingView>section:nth-of-type(2) .grid,#public-intelligence .grid{grid-template-columns:minmax(0,1fr)}
+#complaint-tracking{padding:16px}
+#formView{padding-left:12px;padding-right:12px}
+#formView .form-step{padding:16px 12px}
+#formView button,#formView a{max-width:100%;white-space:normal}
+header.sticky>div:first-child{gap:8px}
+.utility-brand{max-width:62%;overflow:hidden}
+.utility-brand strong{font-size:11px;line-height:1.2}
+#headerStartBtn{white-space:normal;max-width:118px;line-height:1.2}
+}
+@media(max-width:360px){
+.gov-national-crest{width:44px;height:50px}
+.gov-masthead-inner{gap:9px;padding-left:10px;padding-right:10px}
+.gov-masthead-copy strong{font-size:12px}
+.acc-hero .grid{grid-template-columns:minmax(0,1fr)}
+.acc-hero .grid>div:last-child{grid-column:auto}
+}
+
 </style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
