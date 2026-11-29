@@ -257,3 +257,13 @@ ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS overdue_notice_sent_at TIMESTAMP
 ALTER TABLE ai_case_interactions DROP CONSTRAINT IF EXISTS ai_case_interactions_mode_check;
 ALTER TABLE ai_case_interactions ADD CONSTRAINT ai_case_interactions_mode_check
   CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'));
+
+
+CREATE TABLE IF NOT EXISTS management_ai_runs (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+ question_enc TEXT NOT NULL,
+ answer_enc TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS management_ai_runs_created_idx ON management_ai_runs(created_at DESC);
