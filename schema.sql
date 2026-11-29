@@ -107,3 +107,17 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NU
 CREATE INDEX IF NOT EXISTS notifications_delivery_idx
   ON notifications(next_attempt_at, created_at)
   WHERE channel='email' AND status IN ('queued','failed');
+
+
+-- Encrypted, auditable AI casework interactions. Prompts and responses are never stored in plaintext.
+CREATE TABLE IF NOT EXISTS ai_case_interactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence')),
+  interaction_enc TEXT NOT NULL,
+  source_manifest JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ai_case_interactions_case_idx
+  ON ai_case_interactions(case_id, created_at DESC);
