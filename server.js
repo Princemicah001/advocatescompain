@@ -15,7 +15,7 @@ const EMAIL_RETRY_DELAYS_MINUTES=[1,5,15,60,180,360,720];
 
 async function deliverClaimedNotification(notification){
  try{
-  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({sender:{name:process.env.BREVO_SENDER_NAME||'Advocates Complaints Commission',email:process.env.BREVO_SENDER_EMAIL},to:[{email:notification.recipient}],subject:notification.subject,textContent:notification.body}),signal:AbortSignal.timeout(8000)});
+  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({sender:{name:process.env.BREVO_SENDER_NAME||'Advocates Complaints Commission',email:process.env.BREVO_SENDER_EMAIL},to:[{email:notification.recipient}],subject:notification.subject,textContent:notification.body_enc?(dec(notification.body_enc)?.body||'') : notification.body}),signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('Brevo API returned HTTP '+response.status);
   await pool.query("UPDATE notifications SET status='sent',sent_at=NOW(),next_attempt_at=NULL,last_error=NULL,updated_at=NOW() WHERE id=$1 AND status='sending'",[notification.id]);
   return{sent:true};
@@ -328,9 +328,11 @@ app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,r
   const recipientScope=withdrawal?'committee':scope;
   if(message.length<15)return res.status(400).json({error:'Please provide at least 15 characters so the recipient can understand your request.'});
   if(['advocate','both'].includes(recipientScope)&&req.body.share_with_advocate!==true)return res.status(400).json({error:'Confirm that you consent to sharing this message with the advocate.'});
-  const found=await pool.query('SELECT id,reference,advocate_name,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
+  const found=await pool.query('SELECT id,reference,status,advocate_name,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
   if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
   const c=found.rows[0],form=dec(c.complaint_data_enc)||{};
+  if(withdrawal&&['Resolved','Closed','Withdrawn'].includes(c.status))return res.status(409).json({error:'This case is already '+c.status.toLowerCase()+'. A withdrawal request is not available.'});
+  if(withdrawal){const pending=await pool.query("SELECT 1 FROM case_public_requests WHERE case_id=$1 AND request_type='withdrawal' AND status IN ('Submitted','Acknowledged','Under review') LIMIT 1",[c.id]);if(pending.rowCount)return res.status(409).json({error:'A withdrawal request is already awaiting review.'});}
   const committeeEmail=clean(process.env.COMMISSION_NOTIFICATION_EMAIL||process.env.ADMIN_EMAIL||'',180).toLowerCase();
   const advocateEmail=clean(form.s2_adv_email||'',180).toLowerCase();
   const validEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -346,8 +348,8 @@ app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,r
    (withdrawal?'You submitted a request to withdraw this complaint.':'You submitted a follow-up message to '+recipientLabel+'.')+' It is awaiting review.',
    JSON.stringify({visibility:'public',request_id:saved.rows[0].id,request_type:type})
   ]);
-  if(['committee','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,committeeEmail,subject,committeeBody,'email','queued']);
-  if(['advocate','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,advocateEmail,'Complainant follow-up — '+c.reference,advocateBody,'email','queued']);
+  if(['committee','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,$4,$5,$6,$7)',[c.id,committeeEmail,subject,'Encrypted complainant request',enc({body:committeeBody}),'email','queued']);
+  if(['advocate','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,$4,$5,$6,$7)',[c.id,advocateEmail,'Complainant follow-up — '+c.reference,'Encrypted complainant follow-up',enc({body:advocateBody}),'email','queued']);
   await client.query('COMMIT');client.release();client=null;
   setImmediate(()=>processEmailQueue().catch(error=>console.error('[tracking request email queue]',error.message)));
   res.status(201).json({request:{id:saved.rows[0].id,status:'Submitted',created_at:saved.rows[0].created_at,recipient_scope:recipientScope},message:'Your request has been recorded and placed in the notification queue.',delivery:'Email delivery may be queued if Brevo is unavailable.'});
@@ -632,7 +634,7 @@ app.get('/api/staff/notifications',auth,roles('admin'),async(req,res)=>{
  res.json({notifications:r.rows});
 });
 app.post('/api/staff/notifications/:id/retry',auth,roles('admin'),async(req,res)=>{
- const r=await pool.query("UPDATE notifications SET status='queued',attempts=0,next_attempt_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1 AND channel='email' AND status='failed' RETURNING id,case_id,recipient,subject,body",[req.params.id]);
+ const r=await pool.query("UPDATE notifications SET status='queued',attempts=0,next_attempt_at=NOW(),last_error=NULL,updated_at=NOW() WHERE id=$1 AND channel='email' AND status='failed' RETURNING id,case_id,recipient,subject,body,body_enc",[req.params.id]);
  if(!r.rowCount)return res.status(409).json({error:'Only failed email notifications can be manually retried.'});
  const n=r.rows[0];
  await audit(req,'notification.retry','notification',n.id);
