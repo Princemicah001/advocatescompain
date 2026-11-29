@@ -5,7 +5,7 @@ const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({conn
 app.set('trust proxy',1);
 app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
 app.use(express.static(path.join(__dirname,'public')));
-app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:12}));
+app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:60,standardHeaders:true,legacyHeaders:false}));
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
 const idUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:2},fileFilter:(req,file,cb)=>['image/jpeg','image/png','image/webp'].includes(file.mimetype)?cb(null,true):cb(new Error('ID scans must be JPEG, PNG or WebP images.'))});
 
@@ -192,7 +192,7 @@ function startDocumentExtractionWorker(){
  return timer;
 }
 
-const STATUSES=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],PRIORITIES=['Low','Normal','High','Urgent'],CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
+const STATUSES=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed','Withdrawn'],PRIORITIES=['Low','Normal','High','Urgent'],CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
 const clean=(v,n=4000)=>Array.isArray(v)?v.map(x=>clean(x,500)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).slice(0,120).map(([k,x])=>[String(k).slice(0,80),clean(x,n)])):String(v??'').replace(/\u0000/g,'').trim().slice(0,n);
 function key(){const x=process.env.APP_ENCRYPTION_KEY||'';if(/^[a-f0-9]{64}$/i.test(x))return Buffer.from(x,'hex');if(x.length>=32)return crypto.createHash('sha256').update(x).digest();if(!prod&&process.env.JWT_SECRET)return crypto.createHash('sha256').update(process.env.JWT_SECRET).digest();throw Error('APP_ENCRYPTION_KEY must be 64 hex characters.');}
 function enc(v){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key(),iv),d=Buffer.concat([c.update(JSON.stringify(v)),c.final()]);return [iv.toString('base64'),c.getAuthTag().toString('base64'),d.toString('base64')].join('.');}
@@ -230,7 +230,7 @@ app.post('/api/public/complaints',upload.array('evidence',5),async(req,res)=>{
   if(advEmail&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(advEmail)||advEmail===email))return res.status(400).json({error:'Check the advocate email address. It must be valid and different from your email.'});
   const idempotencyKey=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)?submissionId:null;
   if(idempotencyKey){const prior=await pool.query('SELECT id,reference,status,priority,category,received_at FROM cases WHERE submission_key=$1',[idempotencyKey]);if(prior.rowCount){const notices=await pool.query('SELECT recipient,status FROM notifications WHERE case_id=$1',[prior.rows[0].id]),delivery=(address)=>{const item=notices.rows.find(n=>n.recipient===address);return{sent:!!item&&item.status==='sent',pending:!item||item.status!=='sent'};};return res.status(200).json({message:'This complaint was already received.',case:prior.rows[0],alreadyReceived:true,email:{complainant:delivery(email),respondent:advEmail?delivery(advEmail):{sent:false,pending:false},admin:delivery(clean(process.env.ADMIN_EMAIL,180).toLowerCase())},ai:{ai_available:false},note:'Use the same reference to track the complaint.'});}}
-  const ai=await classify(d),ref='ACC-'+new Date().getFullYear()+'-'+crypto.randomBytes(8).toString('hex').toUpperCase();
+  const ai=await classify(d),ref='ACC-'+new Date().getFullYear()+'-'+crypto.randomBytes(16).toString('hex').toUpperCase();
   client=await pool.connect();await client.query('BEGIN');
   const inserted=await client.query('INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,submission_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,reference,status,priority,category,received_at',[ref,ai.category,clean(d.s1_county,100)||null,adv,clean(d.s2_firm_name,180)||null,'Received',ai.priority,ai.summary,enc(d),JSON.stringify(ai),idempotencyKey]);
   const c=inserted.rows[0];
@@ -264,12 +264,139 @@ app.post('/api/public/complaints',upload.array('evidence',5),async(req,res)=>{
   console.error('[submit]',e);return res.status(500).json({error:'The complaint could not be saved. No success was recorded. Please retry using the same submission session.'});
  }
 });
-app.get('/api/public/track/:reference',async(req,res)=>{const ref=clean(req.params.reference,40).toUpperCase(),r=await pool.query('SELECT reference,status,received_at,updated_at FROM cases WHERE reference=$1',[ref]);if(!r.rowCount)return res.status(404).json({error:'No case found for that reference.'});const e=await pool.query("SELECT event_type,description,created_at FROM case_events WHERE case_id=(SELECT id FROM cases WHERE reference=$1) AND event_type IN ('Complaint received','Status changed','Public update') ORDER BY created_at",[ref]);res.json({case:r.rows[0],events:e.rows});});
+
+const TRACKING_REFERENCE_PATTERN=/^ACC-\d{4}-[A-F0-9]{16,32}$/;
+const trackingAccessLimit=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{error:'Too many tracking attempts. Please try again later.'}});
+const trackingActionLimit=rateLimit({windowMs:60*60*1000,limit:6,standardHeaders:true,legacyHeaders:false,message:{error:'You have reached the case follow-up limit. Please try again later.'}});
+const trackingAiLimit=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:true,legacyHeaders:false,message:{error:'Too many AI progress evaluations. Please try again later.'}});
+const PUBLIC_CASE_EVENTS=['Complaint received','Case assigned','Status changed','Public update','Public request submitted','Public response'];
+function trackingReference(value){const ref=clean(value,48).toUpperCase();return TRACKING_REFERENCE_PATTERN.test(ref)?ref:null;}
+function requestRecipientLabel(scope){return scope==='both'?'the Commission and the advocate':scope==='advocate'?'the advocate':'the Commission';}
+app.get('/api/public/track/:reference',trackingAccessLimit,async(req,res)=>{
+ try{
+  const ref=trackingReference(req.params.reference);
+  if(!ref)return res.status(400).json({error:'Enter a valid tracking reference.'});
+  const found=await pool.query('SELECT id,reference,status,category,county,advocate_name,firm_name,summary,received_at,updated_at,assigned_to,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
+  if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
+  const c=found.rows[0];let form={};
+  try{form=dec(c.complaint_data_enc)||{};}catch{form={};}
+  const [events,documents,requests,evaluation]=await Promise.all([
+   pool.query('SELECT event_type,description,created_at FROM case_events WHERE case_id=$1 AND event_type=ANY($2::text[]) ORDER BY created_at ASC',[c.id,PUBLIC_CASE_EVENTS]),
+   pool.query('SELECT filename,mime_type,byte_size,uploaded_at FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at ASC',[c.id]),
+   pool.query('SELECT id,request_type,recipient_scope,message_enc,status,response_enc,created_at,updated_at,resolved_at FROM case_public_requests WHERE case_id=$1 ORDER BY created_at DESC LIMIT 20',[c.id]),
+   pool.query('SELECT evaluation_enc,created_at FROM case_progress_evaluations WHERE case_id=$1 ORDER BY created_at DESC LIMIT 1',[c.id])
+  ]);
+  const publicRequests=requests.rows.map(row=>{
+   let message='',response='';
+   try{message=dec(row.message_enc)?.message||'';}catch{message='This message is temporarily unavailable.';}
+   try{response=row.response_enc?(dec(row.response_enc)?.response||''):'';}catch{response='A response was recorded but could not be displayed.';}
+   return{id:row.id,request_type:row.request_type,recipient_scope:row.recipient_scope,status:row.status,message,response,created_at:row.created_at,updated_at:row.updated_at,resolved_at:row.resolved_at};
+  });
+  let latestEvaluation=null;
+  if(evaluation.rowCount){try{latestEvaluation={...dec(evaluation.rows[0].evaluation_enc),saved_at:evaluation.rows[0].created_at};}catch{latestEvaluation=null;}}
+  const narrative=clean(form.s5_complaint_details||form.s5_complaint||form.complaint||form.description,7000);
+  const remedies=form.s6_remedy||[];
+  res.setHeader('Cache-Control','no-store, private');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.json({
+   case:{
+    reference:c.reference,status:c.status,category:c.category,county:c.county||'Not recorded',
+    advocate_name:c.advocate_name||'Not recorded',firm_name:c.firm_name||'Not recorded',
+    summary:c.summary||'No summary is available yet.',particulars:narrative,
+    matter_type:clean(form.s3_work_type||'',180),matter_status:clean(form.s3_work_status||'',120),
+    requested_outcomes:Array.isArray(remedies)?remedies.map(x=>clean(x,180)):remedies?[clean(remedies,180)]:[],
+    received_at:c.received_at,updated_at:c.updated_at,
+    handling:{taken_up:!!c.assigned_to||c.status!=='Received',assigned:!!c.assigned_to,status:c.status},
+    advocate_contact_available:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(form.s2_adv_email,180)),
+    evidence:documents.rows.map((d,index)=>({number:index+1,filename:d.filename,mime_type:d.mime_type,byte_size:d.byte_size,uploaded_at:d.uploaded_at}))
+   },
+   events:events.rows,requests:publicRequests,latest_ai_evaluation:latestEvaluation,
+   privacy:'This reference is the access key to this private case-tracking page. Keep it confidential. Internal notes, identity numbers and private contact details are not displayed.'
+  });
+ }catch(error){console.error('[public tracking]',error.message);res.status(503).json({error:'Case tracking is temporarily unavailable. Please retry.'});}
+});
+app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,res)=>{
+ let client;
+ try{
+  const ref=trackingReference(req.params.reference);
+  if(!ref)return res.status(400).json({error:'Enter a valid tracking reference.'});
+  const type=clean(req.body.request_type||'concern',20),scope=clean(req.body.recipient_scope||'committee',20);
+  const message=clean(req.body.message||'',1800),withdrawal=type==='withdrawal';
+  if(!['concern','withdrawal'].includes(type))return res.status(400).json({error:'Choose a valid follow-up request type.'});
+  if(withdrawal&&req.body.confirm_withdrawal!==true)return res.status(400).json({error:'Confirm that you are requesting withdrawal of this complaint.'});
+  if(!withdrawal&&!['committee','advocate','both'].includes(scope))return res.status(400).json({error:'Choose who should receive your message.'});
+  const recipientScope=withdrawal?'committee':scope;
+  if(message.length<15)return res.status(400).json({error:'Please provide at least 15 characters so the recipient can understand your request.'});
+  if(['advocate','both'].includes(recipientScope)&&req.body.share_with_advocate!==true)return res.status(400).json({error:'Confirm that you consent to sharing this message with the advocate.'});
+  const found=await pool.query('SELECT id,reference,advocate_name,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
+  if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
+  const c=found.rows[0],form=dec(c.complaint_data_enc)||{};
+  const committeeEmail=clean(process.env.COMMISSION_NOTIFICATION_EMAIL||process.env.ADMIN_EMAIL||'',180).toLowerCase();
+  const advocateEmail=clean(form.s2_adv_email||'',180).toLowerCase();
+  const validEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  if(['committee','both'].includes(recipientScope)&&!validEmail(committeeEmail))return res.status(503).json({error:'The Commission notification address is not configured. Your message has not been submitted.'});
+  if(['advocate','both'].includes(recipientScope)&&!validEmail(advocateEmail))return res.status(409).json({error:'No valid advocate email address was supplied with this complaint. Choose the Commission instead.'});
+  const recipientLabel=requestRecipientLabel(recipientScope),subject=(withdrawal?'Withdrawal request':'Complainant follow-up')+' — '+c.reference;
+  const committeeBody='A complainant has submitted a '+(withdrawal?'formal request to withdraw':'case follow-up request')+'.\n\nReference: '+c.reference+'\nAdvocate: '+clean(c.advocate_name,180)+'\nRecipient selection: '+recipientLabel+'\n\nMessage:\n'+message+'\n\nThis request is pending review. A withdrawal request does not change the case status until an authorised officer decides it.';
+  const advocateBody='A complainant has sent you a case follow-up message through the case-tracking portal.\n\nReference: '+c.reference+'\n\nMessage:\n'+message+'\n\nPlease respond through the appropriate Commission process. This message does not determine the merits of the complaint.';
+  client=await pool.connect();await client.query('BEGIN');
+  const saved=await client.query('INSERT INTO case_public_requests(case_id,request_type,recipient_scope,message_enc,status) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[c.id,type,recipientScope,enc({message}),'Submitted']);
+  await client.query('INSERT INTO case_events(case_id,event_type,description,metadata) VALUES($1,$2,$3,$4)',[
+   c.id,'Public request submitted',
+   (withdrawal?'You submitted a request to withdraw this complaint.':'You submitted a follow-up message to '+recipientLabel+'.')+' It is awaiting review.',
+   JSON.stringify({visibility:'public',request_id:saved.rows[0].id,request_type:type})
+  ]);
+  if(['committee','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,committeeEmail,subject,committeeBody,'email','queued']);
+  if(['advocate','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,advocateEmail,'Complainant follow-up — '+c.reference,advocateBody,'email','queued']);
+  await client.query('COMMIT');client.release();client=null;
+  setImmediate(()=>processEmailQueue().catch(error=>console.error('[tracking request email queue]',error.message)));
+  res.status(201).json({request:{id:saved.rows[0].id,status:'Submitted',created_at:saved.rows[0].created_at,recipient_scope:recipientScope},message:'Your request has been recorded and placed in the notification queue.',delivery:'Email delivery may be queued if Brevo is unavailable.'});
+ }catch(error){
+  if(client){try{await client.query('ROLLBACK');}catch{}client.release();}
+  console.error('[public tracking request]',error.message);
+  res.status(503).json({error:'Your request could not be saved. No submission was recorded. Please retry.'});
+ }
+});
+app.post('/api/public/track/:reference/ai-progress',trackingAiLimit,async(req,res)=>{
+ try{
+  const ref=trackingReference(req.params.reference);
+  if(!ref)return res.status(400).json({error:'Enter a valid tracking reference.'});
+  if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that you consent to an AI progress evaluation.'});
+  if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI progress evaluation is not configured at the moment.'});
+  const found=await pool.query('SELECT id,reference,status,category,summary,received_at,updated_at,assigned_to,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
+  if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
+  const c=found.rows[0],form=dec(c.complaint_data_enc)||{};
+  const events=await pool.query('SELECT event_type,description,created_at FROM case_events WHERE case_id=$1 AND event_type=ANY($2::text[]) ORDER BY created_at ASC',[c.id,PUBLIC_CASE_EVENTS]);
+  const publicContext={
+   reference:c.reference,status:c.status,category:c.category,summary:redactForAI(c.summary||''),
+   complaint_particulars:redactForAI(clean(form.s5_complaint_details||form.s5_complaint||form.complaint,5000)),
+   matter_type:redactForAI(clean(form.s3_work_type||'',180)),received_at:c.received_at,updated_at:c.updated_at,
+   assigned_for_handling:!!c.assigned_to,elapsed_days:Math.max(0,Math.floor((Date.now()-new Date(c.received_at).getTime())/86400000)),
+   published_updates:events.rows.map(event=>({date:event.created_at,type:event.event_type,description:redactForAI(clean(event.description,900))}))
+  };
+  const raw=await askGroq([
+   {role:'system',content:'You are a neutral case-progress explainer for a public complaints tracking portal in Kenya. Explain only what the supplied case record and public updates support. Distinguish recorded activity from what cannot be seen. Never imply that no public update means no work occurred. Do not invent statutory deadlines, legal duties, promised outcomes, fault, misconduct or internal actions. Do not provide legal advice or decide the complaint. Use plain, respectful language. Return valid JSON only.'},
+   {role:'user',content:'Evaluate the visible progress of this complaint for the complainant. Explain the current recorded stage, what is demonstrably recorded as having happened, what information is not visible to the public, and practical neutral follow-up options. If the case is still at Received, say only that no later status or public handling update is visible in this record; do not claim it has been ignored. Return JSON keys: assessment (paragraph), current_stage (short), recorded_actions (array), not_visible_to_public (array), possible_next_steps (array), limitations (paragraph). Case record: '+JSON.stringify(publicContext)}
+  ],true,{maxTokens:1400,timeoutMs:30000,temperature:.1});
+  const generated=parseModelJson(raw||'{}'),list=value=>Array.isArray(value)?value.slice(0,8).map(item=>clean(item,500)).filter(Boolean):[];
+  const evaluation={
+   assessment:clean(generated.assessment||'The available public record does not contain enough information for a full progress assessment.',3000),
+   current_stage:clean(generated.current_stage||c.status,160),
+   recorded_actions:list(generated.recorded_actions),not_visible_to_public:list(generated.not_visible_to_public),
+   possible_next_steps:list(generated.possible_next_steps),
+   limitations:clean(generated.limitations||'This evaluation uses only public case status and updates. It cannot see confidential internal work.',1200),
+   generated_at:new Date().toISOString(),model:process.env.GROQ_MODEL||'openai/gpt-oss-120b'
+  };
+  await pool.query('INSERT INTO case_progress_evaluations(case_id,evaluation_enc,provider_consent) VALUES($1,$2,$3)',[c.id,enc(evaluation),true]);
+  res.json({evaluation,disclaimer:'AI-generated explanation of the visible tracking record only. It is not a finding about the Commission, advocate or merits of your complaint.'});
+ }catch(error){console.error('[public AI progress]',error.message);res.status(error.name==='TimeoutError'?504:502).json({error:'The AI progress evaluation could not be completed. Please try again.'});}
+});
+
 app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role}});});
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:req.user}));
-app.get('/api/staff/overview',auth,async(req,res)=>{try{const [a,b,c,d,e]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed'))::int active,COUNT(*) FILTER(WHERE status='Received')::int received,COUNT(*) FILTER(WHERE priority IN ('High','Urgent') AND status NOT IN ('Resolved','Closed'))::int priority,COUNT(*) FILTER(WHERE status='Resolved')::int resolved FROM cases"),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '6 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*) >= 5 ORDER BY count DESC LIMIT 8'),pool.query('SELECT priority,COUNT(*)::int count FROM cases GROUP BY priority'),pool.query('SELECT c.reference,e.event_type,e.description,e.created_at FROM case_events e JOIN cases c ON c.id=e.case_id ORDER BY e.created_at DESC LIMIT 8')]);res.json({counts:a.rows[0],monthly:b.rows,categories:c.rows,priority:d.rows,activity:e.rows});}catch(error){console.error('[staff overview]',error.message);res.status(503).json({error:'Staff overview is temporarily unavailable.'});}});
+app.get('/api/staff/overview',auth,async(req,res)=>{try{const [a,b,c,d,e]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active,COUNT(*) FILTER(WHERE status='Received')::int received,COUNT(*) FILTER(WHERE priority IN ('High','Urgent') AND status NOT IN ('Resolved','Closed','Withdrawn'))::int priority,COUNT(*) FILTER(WHERE status='Resolved')::int resolved FROM cases"),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '6 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*) >= 5 ORDER BY count DESC LIMIT 8'),pool.query('SELECT priority,COUNT(*)::int count FROM cases GROUP BY priority'),pool.query('SELECT c.reference,e.event_type,e.description,e.created_at FROM case_events e JOIN cases c ON c.id=e.case_id ORDER BY e.created_at DESC LIMIT 8')]);res.json({counts:a.rows[0],monthly:b.rows,categories:c.rows,priority:d.rows,activity:e.rows});}catch(error){console.error('[staff overview]',error.message);res.status(503).json({error:'Staff overview is temporarily unavailable.'});}});
 
-app.get('/api/staff/reports',auth,async(req,res)=>{try{const [byCounty,byStatus,aging,byCategory]=await Promise.all([pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') label,COUNT(*)::int count FROM cases GROUP BY 1 ORDER BY count DESC LIMIT 12"),pool.query('SELECT status label,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC'),pool.query("SELECT CASE WHEN NOW()-received_at<INTERVAL '7 days' THEN '0–6 days' WHEN NOW()-received_at<INTERVAL '30 days' THEN '7–29 days' WHEN NOW()-received_at<INTERVAL '90 days' THEN '30–89 days' ELSE '90+ days' END label,COUNT(*)::int count FROM cases WHERE status NOT IN ('Resolved','Closed') GROUP BY 1 ORDER BY MIN(received_at)"),pool.query('SELECT category label,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC')]);res.json({byCounty:byCounty.rows,byStatus:byStatus.rows,openCaseAge:aging.rows,byCategory:byCategory.rows,disclaimer:'Operational grouping only. Triage scores are prioritisation aids, not findings of misconduct.'});}catch(e){console.error('[staff reports]',e.message);res.status(503).json({error:'Reports are temporarily unavailable.'});}});
+app.get('/api/staff/reports',auth,async(req,res)=>{try{const [byCounty,byStatus,aging,byCategory]=await Promise.all([pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') label,COUNT(*)::int count FROM cases GROUP BY 1 ORDER BY count DESC LIMIT 12"),pool.query('SELECT status label,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC'),pool.query("SELECT CASE WHEN NOW()-received_at<INTERVAL '7 days' THEN '0–6 days' WHEN NOW()-received_at<INTERVAL '30 days' THEN '7–29 days' WHEN NOW()-received_at<INTERVAL '90 days' THEN '30–89 days' ELSE '90+ days' END label,COUNT(*)::int count FROM cases WHERE status NOT IN ('Resolved','Closed','Withdrawn') GROUP BY 1 ORDER BY MIN(received_at)"),pool.query('SELECT category label,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC')]);res.json({byCounty:byCounty.rows,byStatus:byStatus.rows,openCaseAge:aging.rows,byCategory:byCategory.rows,disclaimer:'Operational grouping only. Triage scores are prioritisation aids, not findings of misconduct.'});}catch(e){console.error('[staff reports]',e.message);res.status(503).json({error:'Reports are temporarily unavailable.'});}});
 
 app.get('/api/staff/cases',auth,async(req,res)=>{
  const page=Math.max(1,Number(req.query.page)||1),limit=Math.min(100,Math.max(1,Number(req.query.limit)||25)),vals=[],w=[];
@@ -321,6 +448,67 @@ app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),async(
  res.status(201).json({documents:docs});
 });
 app.patch('/api/staff/cases/:id',auth,async(req,res)=>{const r=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'Case not found.'});const c=r.rows[0],sets=[],v=[];for(const f of ['status','priority','assigned_to','due_at'])if(req.body[f]!==undefined){if(f==='status'&&!STATUSES.includes(req.body[f]))continue;if(f==='priority'&&!PRIORITIES.includes(req.body[f]))continue;v.push(req.body[f]||null);sets.push(f+'=$'+v.length);}if(!sets.length)return res.status(400).json({error:'No valid updates supplied.'});sets.push('updated_at=NOW()');if(req.body.status==='Resolved'||req.body.status==='Closed')sets.push('resolved_at=NOW()');v.push(c.id);const u=await pool.query('UPDATE cases SET '+sets.join(',')+' WHERE id=$'+v.length+' RETURNING id,reference,status,priority,assigned_to,updated_at,due_at',v);if(req.body.status&&req.body.status!==c.status){await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'Status changed','Status changed from '+c.status+' to '+req.body.status+'.',JSON.stringify({from:c.status,to:req.body.status})]);try{const payload=dec(c.complaint_data_enc),to=clean(payload.s1_email||payload.complainant_email,180).toLowerCase();await sendCaseEmail(c.id,to,'Complaint update — '+c.reference,'Your complaint '+c.reference+' has a status update.\n\nPrevious status: '+c.status+'\nCurrent status: '+req.body.status+'\n\nUse your reference on the complaints portal to follow progress. This is an administrative update, not a determination on the merits.');}catch(e){console.error('[status email]',e.message);}}if(req.body.priority&&req.body.priority!==c.priority)await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'Priority changed','Priority changed from '+c.priority+' to '+req.body.priority+'.',JSON.stringify({from:c.priority,to:req.body.priority})]);await audit(req,'case.update','case',c.id,{fields:Object.keys(req.body)});res.json({case:u.rows[0]});});
+
+app.get('/api/staff/cases/:id/public-requests',auth,async(req,res)=>{
+ try{
+  const c=await pool.query('SELECT id FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);
+  if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
+  const rows=await pool.query('SELECT r.*,u.full_name responded_by_name FROM case_public_requests r LEFT JOIN staff_users u ON u.id=r.responded_by WHERE r.case_id=$1 ORDER BY r.created_at DESC LIMIT 50',[c.rows[0].id]);
+  const requests=rows.rows.map(row=>{
+   let message='',response='';
+   try{message=dec(row.message_enc)?.message||'';}catch{message='Could not decrypt this request.';}
+   try{response=row.response_enc?(dec(row.response_enc)?.response||''):'';}catch{response='Could not decrypt the saved response.';}
+   return{id:row.id,request_type:row.request_type,recipient_scope:row.recipient_scope,message,status:row.status,response,responded_by_name:row.responded_by_name,created_at:row.created_at,updated_at:row.updated_at};
+  });
+  res.json({requests});
+ }catch(error){console.error('[staff public requests]',error.message);res.status(503).json({error:'Public requests are temporarily unavailable.'});}
+});
+app.post('/api/staff/cases/:id/public-updates',auth,async(req,res)=>{
+ let client;
+ try{
+  const message=clean(req.body.message||'',2200);
+  if(message.length<10)return res.status(400).json({error:'A public update must contain at least 10 characters.'});
+  const found=await pool.query('SELECT id,reference,complaint_data_enc FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);
+  if(!found.rowCount)return res.status(404).json({error:'Case not found.'});
+  const c=found.rows[0],form=dec(c.complaint_data_enc)||{},email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
+  client=await pool.connect();await client.query('BEGIN');
+  const event=await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[c.id,req.user.id,'Public update',message,JSON.stringify({visibility:'public'})]);
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+   await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,email,'Public case update — '+c.reference,'A public update has been added to your complaint.\n\n'+message+'\n\nReference: '+c.reference,'email','queued']);
+  }
+  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.public_update','case',String(c.id),req.ip,JSON.stringify({event_id:event.rows[0].id})]);
+  await client.query('COMMIT');client.release();client=null;
+  setImmediate(()=>processEmailQueue().catch(error=>console.error('[public update email queue]',error.message)));
+  res.status(201).json({event:{id:event.rows[0].id,created_at:event.rows[0].created_at},email_queued:!!email});
+ }catch(error){if(client){try{await client.query('ROLLBACK');}catch{}client.release();}console.error('[staff public update]',error.message);res.status(503).json({error:'The public update could not be saved.'});}
+});
+app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
+ let client;
+ try{
+  const status=clean(req.body.status||'',30),response=clean(req.body.response||'',1800);
+  if(!['Acknowledged','Under review','Action taken','Declined','Approved'].includes(status))return res.status(400).json({error:'Choose a valid request outcome.'});
+  if(response.length<10)return res.status(400).json({error:'Provide a public response of at least 10 characters.'});
+  const found=await pool.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1',[req.params.id]);
+  if(!found.rowCount)return res.status(404).json({error:'Public request not found.'});
+  const row=found.rows[0],withdrawal=row.request_type==='withdrawal';
+  if(status==='Approved'&&!withdrawal)return res.status(400).json({error:'Only a withdrawal request can be approved.'});
+  if(withdrawal&&status==='Action taken')return res.status(400).json({error:'Approve or decline a withdrawal request explicitly.'});
+  const form=dec(row.complaint_data_enc)||{},complainantEmail=clean(form.s1_email||form.complainant_email,180).toLowerCase();
+  client=await pool.connect();await client.query('BEGIN');
+  await client.query('UPDATE case_public_requests SET status=$2,response_enc=$3,responded_by=$4,updated_at=NOW(),resolved_at=CASE WHEN $2 = ANY($5::text[]) THEN NOW() ELSE NULL END WHERE id=$1',[row.id,status,enc({response}),req.user.id,['Action taken','Declined','Approved']]);
+  if(withdrawal&&status==='Approved'&&row.case_status!=='Withdrawn'){
+   await client.query("UPDATE cases SET status='Withdrawn',updated_at=NOW() WHERE id=$1",[row.case_id]);
+   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','Status changed from '+row.case_status+' to Withdrawn.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id})]);
+  }
+  await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Public response',response,JSON.stringify({visibility:'public',request_id:row.id,request_status:status})]);
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(complainantEmail))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[row.case_id,complainantEmail,'Response to your case request — '+row.reference,'A response has been recorded for your case request.\n\n'+response+'\n\nReference: '+row.reference,'email','queued']);
+  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.public_request.respond','case_public_request',String(row.id),req.ip,JSON.stringify({status,case_id:row.case_id})]);
+  await client.query('COMMIT');client.release();client=null;
+  setImmediate(()=>processEmailQueue().catch(error=>console.error('[public request response email queue]',error.message)));
+  res.json({request:{id:row.id,status},case_status:withdrawal&&status==='Approved'?'Withdrawn':row.case_status});
+ }catch(error){if(client){try{await client.query('ROLLBACK');}catch{}client.release();}console.error('[staff public request response]',error.message);res.status(503).json({error:'The response could not be saved.'});}
+});
+
 app.post('/api/staff/cases/:id/events',auth,async(req,res)=>{const c=await pool.query('SELECT id FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});const d=clean(req.body.description,1800);if(!d)return res.status(400).json({error:'Description required.'});const e=await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING *',[c.rows[0].id,req.user.id,clean(req.body.event_type||'Officer note',80),d,JSON.stringify({visibility:'internal'})]);await audit(req,'case.event.create','case',c.rows[0].id);res.status(201).json({event:e.rows[0]});});
 app.post('/api/staff/cases/:id/ai-brief',auth,async(req,res)=>{
  if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that you are authorised to submit this case to the configured AI provider.'});
@@ -454,7 +642,7 @@ app.post('/api/staff/notifications/:id/retry',auth,roles('admin'),async(req,res)
 app.get('/api/staff/directory',auth,async(req,res)=>{const r=await pool.query('SELECT id,full_name,role FROM staff_users WHERE active=TRUE ORDER BY full_name');res.json({users:r.rows});});
 app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{const r=await pool.query('SELECT id,full_name,email,role,active,created_at FROM staff_users ORDER BY full_name');res.json({users:r.rows});});
 app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),p=String(req.body.password||''),role=req.body.role;if(!n||!e||p.length<12||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Name, email, role and password (12+ characters) required.'});try{const r=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,full_name,email,role,active',[n,e,await bcrypt.hash(p,12),role]);await audit(req,'staff.create','user',r.rows[0].id);res.status(201).json({user:r.rows[0]});}catch(x){if(x.code==='23505')return res.status(409).json({error:'Email already exists.'});throw x;}});
-app.get('/api/public/statistics',async(req,res)=>{try{const [a,b,c]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Resolved')::int resolved,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed'))::int active FROM cases"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*)>=3 ORDER BY count DESC'),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")]);res.json({totals:a.rows[0],categories:b.rows,monthly:c.rows,privacy:'Aggregated statistics only; personal identities are not published.'});}catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}});
-app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{console.error(err);const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');const status=err.code==='LIMIT_FILE_SIZE'?413:err.code==='LIMIT_FILE_COUNT'||invalidFile?400:500;res.status(status).json({error:status===413?'Each evidence or ID image must be within the upload size limit.':status===400?(err.message||'Invalid upload.'): 'Unexpected server error.'});});
+app.get('/api/public/statistics',async(req,res)=>{try{const [a,b,c]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Resolved')::int resolved,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*)>=3 ORDER BY count DESC'),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")]);res.json({totals:a.rows[0],categories:b.rows,monthly:c.rows,privacy:'Aggregated statistics only; personal identities are not published.'});}catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}});
+app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{console.error(err);const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');const status=err.code==='LIMIT_FILE_SIZE'?413:err.code==='LIMIT_FILE_COUNT'||invalidFile?400:500;res.status(status).json({error:status===413?'Each evidence or ID image must be within the upload size limit.':status===400?(err.message||'Invalid upload.'): 'Unexpected server error.'});});
 init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; vision '+GROQ_VISION_MODEL+'; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
 process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
