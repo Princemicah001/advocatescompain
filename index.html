@@ -1621,13 +1621,18 @@ header.sticky>div:first-child{gap:8px}
         }
 
         async function compressIdImage(source) {
-            const bitmap=await createImageBitmap(source);
-            const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+            const isVideo=!!(source&&source.videoWidth);
+            const bitmap=isVideo?null:await createImageBitmap(source);
+            const width=isVideo?source.videoWidth:bitmap.width;
+            const height=isVideo?source.videoHeight:bitmap.height;
+            const scale=Math.min(1,1600/Math.max(width,height));
             const canvas=document.createElement('canvas');
-            canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-            canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-            canvas.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);
-            bitmap.close();
+            canvas.width=Math.max(1,Math.round(width*scale));
+            canvas.height=Math.max(1,Math.round(height*scale));
+            const context=canvas.getContext('2d',{alpha:false});
+            if(!context)throw new Error('Image processor is unavailable on this device.');
+            context.drawImage(isVideo?source:bitmap,0,0,canvas.width,canvas.height);
+            if(bitmap)bitmap.close();
             const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.78));
             canvas.width=0;canvas.height=0;
             if(!blob)throw new Error('Image compression failed. Please try again.');
