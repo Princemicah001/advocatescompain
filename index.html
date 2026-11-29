@@ -1569,9 +1569,14 @@ header.sticky>div:first-child{gap:8px}
                 document.getElementById('cameraScannerBox').classList.remove('hidden');
                 await video.play();
                 const track=stream.getVideoTracks()[0],caps=track.getCapabilities?track.getCapabilities():{};
+                let stillFlashAvailable=false;
+                if ('ImageCapture' in window) {
+                    try { const photoCaps=await new ImageCapture(track).getPhotoCapabilities(); stillFlashAvailable=(photoCaps.fillLightMode||[]).includes('flash'); } catch {}
+                }
                 const torch=document.getElementById('torchButton');
-                torch.disabled=!caps.torch;
-                torch.classList.toggle('opacity-40',!caps.torch);
+                torch.disabled=!caps.torch&&!stillFlashAvailable;
+                torch.classList.toggle('opacity-40',torch.disabled);
+                torch.title=caps.torch?'Toggle camera flashlight':stillFlashAvailable?'Enable flash for the next photo':'Flash is unavailable on this camera';
                 updateCameraSide();
                 lucide.createIcons();
             } catch(err) {
@@ -1585,15 +1590,34 @@ header.sticky>div:first-child{gap:8px}
             document.getElementById('captureSideText').textContent=scanSide;
         }
 
+        let flashForCapture=false;
         async function toggleFlashlight() {
             const track=activeCameraStream&&activeCameraStream.getVideoTracks()[0];
-            if(!track||!track.getCapabilities||!track.getCapabilities().torch){showToast('Flashlight is not supported by this camera.');return;}
+            const button=document.getElementById('torchButton');
+            if(!track)return;
+            const caps=track.getCapabilities?track.getCapabilities():{};
             try{
-                flashlightOn=!flashlightOn;
-                await track.applyConstraints({advanced:[{torch:flashlightOn}]});
-                document.getElementById('torchButton').classList.toggle('bg-amber-400',flashlightOn);
-                document.getElementById('torchButton').classList.toggle('text-ink-950',flashlightOn);
-            }catch{flashlightOn=false;showToast('The camera could not enable its flashlight.');}
+                if(caps.torch){
+                    flashlightOn=!flashlightOn;
+                    await track.applyConstraints({advanced:[{torch:flashlightOn}]});
+                    button.classList.toggle('bg-amber-400',flashlightOn);
+                    button.classList.toggle('text-ink-950',flashlightOn);
+                    button.setAttribute('aria-pressed',String(flashlightOn));
+                    return;
+                }
+                if('ImageCapture' in window){
+                    const photoCaps=await new ImageCapture(track).getPhotoCapabilities();
+                    if((photoCaps.fillLightMode||[]).includes('flash')){
+                        flashForCapture=!flashForCapture;
+                        button.classList.toggle('bg-amber-400',flashForCapture);
+                        button.classList.toggle('text-ink-950',flashForCapture);
+                        button.setAttribute('aria-pressed',String(flashForCapture));
+                        showToast(flashForCapture?'Flash enabled for the next photo.':'Flash disabled.');
+                        return;
+                    }
+                }
+                showToast('This camera does not expose a controllable flash.');
+            }catch{flashlightOn=false;flashForCapture=false;showToast('The camera could not enable its flashlight.');}
         }
 
         function closeIdScanner() {
@@ -1603,7 +1627,7 @@ header.sticky>div:first-child{gap:8px}
                 activeCameraStream.getTracks().forEach(track=>track.stop());
                 activeCameraStream=null;
             }
-            flashlightOn=false;
+            flashlightOn=false;flashForCapture=false;
             const video=document.getElementById('idCameraVideo');
             if(video)video.srcObject=null;
             const box=document.getElementById('cameraScannerBox');
@@ -1639,7 +1663,7 @@ header.sticky>div:first-child{gap:8px}
                         const imageCapture = new ImageCapture(activeCameraStream.getVideoTracks()[0]);
                         const photoCaps = await imageCapture.getPhotoCapabilities().catch(()=>null);
                         const modes = photoCaps && photoCaps.fillLightMode || [];
-                        raw = await imageCapture.takePhoto(modes.includes('flash') ? {fillLightMode:'flash'} : {});
+                        raw = await imageCapture.takePhoto(modes.includes('flash') && (flashForCapture || flashlightOn) ? {fillLightMode:'flash'} : {});
                     } catch { raw = await compressIdImage(video); }
                 } else { raw = await compressIdImage(video); }
                 scanImages[scanSide]=raw;
