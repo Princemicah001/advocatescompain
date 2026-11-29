@@ -117,7 +117,10 @@ CREATE TABLE IF NOT EXISTS ai_case_interactions (
   mode TEXT NOT NULL CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence')),
   interaction_enc TEXT NOT NULL,
   source_manifest JSONB NOT NULL DEFAULT '[]'::jsonb,
+  provider_consent BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS ai_case_interactions_case_idx
   ON ai_case_interactions(case_id, created_at DESC);
+
+ALTER TABLE ai_case_interactions ADD COLUMN IF NOT EXISTS provider_consent BOOLEAN NOT NULL DEFAULT FALSE;
