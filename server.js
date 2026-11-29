@@ -1,12 +1,25 @@
 require('dotenv').config();
-const express=require('express'),helmet=require('helmet'),compression=require('compression'),rateLimit=require('express-rate-limit'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),multer=require('multer'),nodemailer=require('nodemailer'),{Pool}=require('pg'),crypto=require('crypto'),fs=require('fs'),path=require('path');
+const express=require('express'),helmet=require('helmet'),compression=require('compression'),rateLimit=require('express-rate-limit'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),multer=require('multer'),{Pool}=require('pg'),crypto=require('crypto'),fs=require('fs'),path=require('path');
 const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:prod?{rejectUnauthorized:false}:undefined,max:10});
 app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
 app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:12}));
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
 
-const mailer=process.env.SMTP_HOST?nodemailer.createTransport({host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),secure:Number(process.env.SMTP_PORT||587)===465,auth:process.env.SMTP_USER?{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}:undefined}):null;
-async function sendCaseEmail(caseId,to,subject,textBody){if(!to)return{sent:false,reason:'No complainant email address on record.'};const q=await pool.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[caseId,to,subject,textBody,'email','queued']);if(!mailer)return{sent:false,queued:true,reason:'Email service is not configured.'};try{await mailer.sendMail({from:process.env.SMTP_FROM||process.env.SMTP_USER,to,subject,text:textBody});await pool.query("UPDATE notifications SET status='sent' WHERE id=$1",[q.rows[0].id]);return{sent:true};}catch(e){console.error('[email delivery]',e.message);await pool.query("UPDATE notifications SET status='failed' WHERE id=$1",[q.rows[0].id]);return{sent:false,queued:true,reason:'Email delivery failed; notification retained for retry.'};}}
+async function sendCaseEmail(caseId,to,subject,textBody){
+ if(!to)return{sent:false,reason:'No complainant email address on record.'};
+ const q=await pool.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[caseId,to,subject,textBody,'email','queued']);
+ if(!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)return{sent:false,queued:true,reason:'Brevo is not fully configured; notification retained.'};
+ try{
+  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({sender:{name:process.env.BREVO_SENDER_NAME||'Advocates Complaints Commission',email:process.env.BREVO_SENDER_EMAIL},to:[{email:to}],subject,textContent:textBody}),signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('Brevo API '+response.status+': '+(await response.text()).slice(0,500));
+  await pool.query("UPDATE notifications SET status='sent' WHERE id=$1",[q.rows[0].id]);
+  return{sent:true};
+ }catch(e){
+  console.error('[Brevo email delivery]',e.message);
+  await pool.query("UPDATE notifications SET status='failed' WHERE id=$1",[q.rows[0].id]);
+  return{sent:false,queued:true,reason:'Email delivery failed; notification retained for administrative retry.'};
+ }
+}
 const STATUSES=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],PRIORITIES=['Low','Normal','High','Urgent'],CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
 const clean=(v,n=4000)=>Array.isArray(v)?v.map(x=>clean(x,500)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).slice(0,120).map(([k,x])=>[String(k).slice(0,80),clean(x,n)])):String(v??'').replace(/\u0000/g,'').trim().slice(0,n);
 function key(){const x=process.env.APP_ENCRYPTION_KEY||'';if(/^[a-f0-9]{64}$/i.test(x))return Buffer.from(x,'hex');if(x.length>=32)return crypto.createHash('sha256').update(x).digest();if(!prod&&process.env.JWT_SECRET)return crypto.createHash('sha256').update(process.env.JWT_SECRET).digest();throw Error('APP_ENCRYPTION_KEY must be 64 hex characters.');}
