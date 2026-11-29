@@ -160,3 +160,6 @@ CREATE TABLE IF NOT EXISTS case_progress_evaluations (
 );
 CREATE INDEX IF NOT EXISTS case_progress_evaluations_case_idx
   ON case_progress_evaluations(case_id,created_at DESC);
+
+-- Protect request-specific email content in the transactional outbox.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body_enc TEXT;
