@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    
     
     <script>
         tailwind.config = {
@@ -390,6 +390,28 @@ header.sticky>div:first-child{gap:8px}
  #formView .form-step h3{font-size:19px}
 }
 @media(prefers-reduced-motion:reduce){.acc-hero *,#landingView *{scroll-behavior:auto!important}}
+</style>
+<style id="form-mobile-camera-overrides">
+#formView input:not([type=checkbox]):not([type=radio]):not([type=file]),#formView select,#formView textarea{font-size:16px;min-height:46px;max-width:100%;width:100%}
+#formView textarea{min-height:130px;line-height:1.6}
+#formView label{line-height:1.45}
+#formView .form-step{gap:26px}
+#idScanCard{box-shadow:0 1px 2px rgba(9,9,11,.04)}
+#cameraScannerBox video{object-fit:cover}
+#idScanCard button,#idScanCard label{touch-action:manipulation}
+#optionalAdvocateDetails summary{min-height:48px}
+@media(max-width:640px){
+ #formView{padding-left:10px;padding-right:10px}
+ #formView .form-step{gap:22px}
+ #formView .form-step>div{min-width:0}
+ #idScanCard{padding:14px}
+ #idScanCard .grid{gap:8px}
+ #idScanCard button,#idScanCard label{min-height:48px}
+ #formView .grid{min-width:0}
+ #formView .grid>div{min-width:0}
+ #formView input,#formView select,#formView textarea{padding:12px;font-size:16px}
+ #formView .form-step [class*="px-"]{max-width:100%}
+}
 </style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
@@ -901,76 +923,60 @@ header.sticky>div:first-child{gap:8px}
                             </div>
                         </div>
 
-                        <!-- Smart ID Upload & Extraction Card -->
-                        <div class="p-4 sm:p-5 rounded-md border border-ink-200 bg-ink-50/70 space-y-4">
-                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div class="flex items-start gap-3.5">
-                                    <!-- Custom Kenyan ID Specimen Illustration SVG -->
-                                    <div class="hidden sm:flex w-16 h-11 rounded border border-ink-300 bg-white p-1.5 shrink-0 flex-col justify-between shadow-2xs" aria-hidden="true">
-                                        <div class="flex items-center justify-between">
-                                            <span class="w-4 h-1 bg-ink-950 rounded-full"></span>
-                                            <span class="font-mono text-[6px] text-ink-500">KENYA ID</span>
-                                        </div>
-                                        <div class="flex items-center gap-1.5">
-                                            <div class="w-4 h-4 rounded-xs bg-ink-200 flex items-center justify-center">
-                                                <div class="w-2 h-2 rounded-full bg-ink-500"></div>
-                                            </div>
-                                            <div class="space-y-1 flex-1">
-                                                <div class="h-1 bg-ink-950 rounded-full w-full"></div>
-                                                <div class="h-1 bg-ink-300 rounded-full w-3/4"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-2">
-                                            <i data-lucide="scan-line" class="w-4 h-4 text-ink-950"></i>
-                                            <h4 class="text-sm font-semibold text-ink-950">Use ID to fill your details</h4>
-                                        </div>
-                                        <p class="text-xs text-ink-500 mt-1">Scan an ID or passport to fill matching fields. The image stays on this device.</p>
-                                    </div>
+                        <!-- Two-sided ID capture and Qwen extraction -->
+                        <div class="rounded-lg border border-ink-200 bg-white p-4 sm:p-5 space-y-4" id="idScanCard">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <h4 class="text-sm font-semibold text-ink-950">Scan your ID</h4>
+                                    <p class="text-xs text-ink-500 mt-1">Capture both sides. Details are filled into the form for your review.</p>
                                 </div>
-                                <div class="flex items-center gap-2 shrink-0">
-                                    <button type="button" onclick="openIdScanner()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-ink-950 hover:bg-ink-700 text-white text-xs font-medium transition">
-                                        <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                                        <span>Scan ID</span>
-                                    </button>
-                                    <label class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-ink-300 bg-white hover:bg-ink-100 text-ink-950 text-xs font-medium cursor-pointer transition">
-                                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-                                        <span id="idUploadBtnLabel">Upload File</span>
-                                        <input type="file" id="idFileInput" accept="image/*" onchange="handleIdUpload(event)" class="hidden">
-                                    </label>
+                                <span class="text-[10px] font-mono text-ink-500 whitespace-nowrap">OPTIONAL</span>
+                            </div>
+                            <label class="flex items-start gap-2.5 rounded-md bg-ink-50 p-3 text-xs text-ink-700 cursor-pointer">
+                                <input id="idQwenConsent" type="checkbox" class="mt-0.5 accent-ink-950">
+                                <span>I agree to send compressed images of both sides to Qwen for text extraction. The application will not save the images; third-party processing is subject to the provider's terms.</span>
+                            </label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div id="frontCaptureStatus" class="rounded-md border border-dashed border-ink-300 p-3 text-center">
+                                    <div class="text-[11px] font-semibold text-ink-900">FRONT</div><div id="frontCaptureLabel" class="text-[11px] text-ink-500 mt-1">Not captured</div>
+                                </div>
+                                <div id="backCaptureStatus" class="rounded-md border border-dashed border-ink-300 p-3 text-center">
+                                    <div class="text-[11px] font-semibold text-ink-900">BACK</div><div id="backCaptureLabel" class="text-[11px] text-ink-500 mt-1">Not captured</div>
                                 </div>
                             </div>
-
-                            <!-- Live Camera Scanner Viewport (Hidden until active) -->
-                            <div id="cameraScannerBox" class="hidden rounded-md overflow-hidden border border-ink-950 bg-ink-950 text-white">
-                                <div class="relative aspect-[16/10] w-full bg-black flex items-center justify-center overflow-hidden">
-                                    <video id="idCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
-                                    <!-- ID Card Framing Guide Overlay -->
-                                    <div class="absolute inset-4 sm:inset-6 border-2 border-dashed border-white/75 rounded-lg pointer-events-none flex items-end justify-center pb-2">
-                                        <span class="bg-black/75 text-white text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded">
-                                            Align ID / Passport within frame
-                                        </span>
-                                    </div>
-                                </div>
-                                <div class="px-3.5 py-2.5 bg-ink-950 flex items-center justify-between gap-2">
-                                    <button type="button" onclick="closeIdScanner()" class="text-xs text-zinc-400 hover:text-white px-2.5 py-1.5 transition">
-                                        Cancel
-                                    </button>
-                                    <button type="button" onclick="captureIdFrame()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-white text-ink-950 hover:bg-zinc-200 text-xs font-semibold transition">
-                                        <i data-lucide="aperture" class="w-3.5 h-3.5"></i>
-                                        <span>Capture &amp; Extract</span>
-                                    </button>
-                                </div>
-                                <canvas id="idCaptureCanvas" class="hidden"></canvas>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <button type="button" onclick="openIdScanner()" class="flex-1 min-h-11 inline-flex items-center justify-center gap-2 rounded-md bg-ink-950 px-4 py-2.5 text-sm font-medium text-white">
+                                    <i data-lucide="camera" class="w-4 h-4"></i> Open camera
+                                </button>
+                                <label class="flex-1 min-h-11 inline-flex items-center justify-center rounded-md border border-ink-300 px-3 py-2 text-sm cursor-pointer">
+                                    Upload front
+                                    <input id="idFrontFile" type="file" accept="image/*" class="hidden" onchange="handleIdSideUpload(event,'front')">
+                                </label>
+                                <label class="flex-1 min-h-11 inline-flex items-center justify-center rounded-md border border-ink-300 px-3 py-2 text-sm cursor-pointer">
+                                    Upload back
+                                    <input id="idBackFile" type="file" accept="image/*" class="hidden" onchange="handleIdSideUpload(event,'back')">
+                                </label>
                             </div>
-
-                            <!-- Extraction & Validation Status Banner -->
-                            <div id="idExtractionStatus" class="hidden p-3 rounded-md bg-white border border-ink-200 text-xs space-y-1.5">
-                                <!-- Populated via JS -->
+                            <div id="cameraScannerBox" class="hidden overflow-hidden rounded-lg bg-black text-white">
+                                <div class="relative aspect-[4/3] w-full overflow-hidden bg-black">
+                                    <video id="idCameraVideo" autoplay playsinline muted class="h-full w-full object-cover"></video>
+                                    <div class="pointer-events-none absolute inset-[8%] rounded-lg border-2 border-dashed border-white/80"></div>
+                                    <div class="absolute left-3 top-3 rounded bg-black/70 px-2.5 py-1.5 text-xs" id="cameraSideLabel">Front of ID</div>
+                                    <button type="button" id="torchButton" onclick="toggleFlashlight()" class="absolute right-3 top-3 rounded-full bg-black/70 p-2.5 text-white" aria-label="Toggle flashlight">
+                                        <i data-lucide="flashlight" class="h-4 w-4"></i>
+                                    </button>
+                                </div>
+                                <div class="flex items-center justify-between gap-3 p-3">
+                                    <button type="button" onclick="closeIdScanner()" class="rounded px-3 py-2 text-xs text-white/80">Close</button>
+                                    <button type="button" onclick="captureIdFrame()" class="rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink-950">Capture <span id="captureSideText">front</span></button>
+                                </div>
                             </div>
+                            <div id="idExtractionStatus" class="hidden rounded-md border border-ink-200 bg-ink-50 p-3 text-xs leading-relaxed" role="status" aria-live="polite"></div>
+                            <button type="button" id="extractIdButton" onclick="processIdImages()" disabled class="w-full min-h-11 rounded-md border border-ink-300 bg-white px-4 py-2.5 text-sm font-semibold text-ink-950 disabled:cursor-not-allowed disabled:opacity-40">Extract details from both sides</button>
+                            <p class="text-[11px] leading-relaxed text-ink-500">Images are compressed in your browser and sent through the application server to Qwen. They are processed in memory and are not added to your complaint or evidence folder. Extraction is not identity authentication or proof of citizenship.</p>
+                        </div>
 
-                            <!-- Extracted / Editable ID & Location Fields -->
+                        <!-- Extracted / Editable ID & Location Fields -->
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                                 <div>
                                     <label class="block text-xs font-medium text-ink-700 mb-1">ID  Passport Number <span class="text-red-600">*</span></label>
@@ -1125,7 +1131,7 @@ header.sticky>div:first-child{gap:8px}
                         </div>
 
                         <!-- Collapsible Client Representation & Fee History (Q10 - Q14) -->
-                        <details class="group border border-ink-200 rounded-md" open>
+                        <details id="optionalAdvocateDetails" class="group border border-ink-200 rounded-md">
                             <summary class="flex items-center justify-between px-4 py-3 text-xs font-medium text-ink-950 bg-ink-50 cursor-pointer select-none">
                                 <span>Client Representation, Fees & Prior Complaints (Q10 – Q14)</span>
                                 <i data-lucide="chevron-down" class="w-4 h-4 text-ink-500 group-open:rotate-180 transition-transform"></i>
@@ -1550,6 +1556,7 @@ header.sticky>div:first-child{gap:8px}
 
             renderStepNavigation();
             loadDraft();
+            syncConditionalInputs();
             renderDocList();
             updateStepUI();
 
@@ -1568,136 +1575,148 @@ header.sticky>div:first-child{gap:8px}
             document.getElementById('accForm').addEventListener('submit', handleFormSubmit);
         });
 
-        // Live Camera ID Scanner
-        async function openIdScanner() {
-            const scannerBox = document.getElementById('cameraScannerBox');
-            const video = document.getElementById('idCameraVideo');
+        // Two-sided camera capture. Images remain in memory only until Qwen extraction completes.
+        let activeCameraStream = null;
+        let scanSide = 'front';
+        let scanImages = {front:null,back:null};
+        let flashlightOn = false;
 
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showToast('Camera unavailable on this device. Please upload an ID file.');
-                document.getElementById('idFileInput').click();
+        async function openIdScanner() {
+            if (!document.getElementById('idQwenConsent').checked) {
+                showToast('Please agree to Qwen image processing before scanning.');
                 return;
             }
-
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Camera unavailable. Upload the front and back images instead.');
+                return;
+            }
             try {
                 closeIdScanner();
                 const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-                    audio: false
+                    audio:false,
+                    video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
                 });
-                activeCameraStream = stream;
-                video.srcObject = stream;
-                scannerBox.classList.remove('hidden');
+                activeCameraStream=stream;
+                const video=document.getElementById('idCameraVideo');
+                video.srcObject=stream;
+                document.getElementById('cameraScannerBox').classList.remove('hidden');
+                await video.play();
+                const track=stream.getVideoTracks()[0],caps=track.getCapabilities?track.getCapabilities():{};
+                const torch=document.getElementById('torchButton');
+                torch.disabled=!caps.torch;
+                torch.classList.toggle('opacity-40',!caps.torch);
+                updateCameraSide();
                 lucide.createIcons();
-            } catch (err) {
-                showToast('Camera access denied. Use "Upload File" instead.');
-                document.getElementById('idFileInput').click();
+            } catch(err) {
+                closeIdScanner();
+                showToast('Camera could not start. Check camera permission or upload both sides.');
             }
+        }
+
+        function updateCameraSide() {
+            document.getElementById('cameraSideLabel').textContent=scanSide==='front'?'Front of ID':'Back of ID';
+            document.getElementById('captureSideText').textContent=scanSide;
+        }
+
+        async function toggleFlashlight() {
+            const track=activeCameraStream&&activeCameraStream.getVideoTracks()[0];
+            if(!track||!track.getCapabilities||!track.getCapabilities().torch){showToast('Flashlight is not supported by this camera.');return;}
+            try{
+                flashlightOn=!flashlightOn;
+                await track.applyConstraints({advanced:[{torch:flashlightOn}]});
+                document.getElementById('torchButton').classList.toggle('bg-amber-400',flashlightOn);
+                document.getElementById('torchButton').classList.toggle('text-ink-950',flashlightOn);
+            }catch{flashlightOn=false;showToast('The camera could not enable its flashlight.');}
         }
 
         function closeIdScanner() {
-            if (activeCameraStream) {
-                activeCameraStream.getTracks().forEach(track => track.stop());
-                activeCameraStream = null;
+            if(activeCameraStream){
+                const track=activeCameraStream.getVideoTracks()[0];
+                if(track&&flashlightOn){try{track.applyConstraints({advanced:[{torch:false}]});}catch{}}
+                activeCameraStream.getTracks().forEach(track=>track.stop());
+                activeCameraStream=null;
             }
-            const video = document.getElementById('idCameraVideo');
-            if (video) video.srcObject = null;
-            const scannerBox = document.getElementById('cameraScannerBox');
-            if (scannerBox) scannerBox.classList.add('hidden');
+            flashlightOn=false;
+            const video=document.getElementById('idCameraVideo');
+            if(video)video.srcObject=null;
+            const box=document.getElementById('cameraScannerBox');
+            if(box)box.classList.add('hidden');
+        }
+
+        async function compressIdImage(source) {
+            const bitmap=await createImageBitmap(source);
+            const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+            const canvas=document.createElement('canvas');
+            canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+            canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+            canvas.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);
+            bitmap.close();
+            const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.78));
+            canvas.width=0;canvas.height=0;
+            if(!blob)throw new Error('Image compression failed. Please try again.');
+            return blob;
         }
 
         async function captureIdFrame() {
-            const video = document.getElementById('idCameraVideo');
-            const canvas = document.getElementById('idCaptureCanvas');
-            if (!video || !video.videoWidth) return;
-
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-            const base64Data = dataUrl.split(',')[1];
-            canvas.width = 0;
-            canvas.height = 0;
-            closeIdScanner();
-
-            await processIdImage(base64Data, 'image/jpeg', 'SCANNED_ID_CARD.JPG');
+            const video=document.getElementById('idCameraVideo');
+            if(!video||!video.videoWidth){showToast('Camera is not ready yet.');return;}
+            try{
+                const raw=await compressIdImage(video);
+                scanImages[scanSide]=raw;
+                updateIdCaptureStatus(scanSide,raw.size);
+                if(scanSide==='front'){scanSide='back';updateCameraSide();showToast('Front captured. Turn the ID over and capture the back.');}
+                else{closeIdScanner();document.getElementById('extractIdButton').disabled=!(scanImages.front&&scanImages.back);showToast('Both sides captured. Ready to extract.');}
+            }catch(err){showToast(err.message||'Could not capture this side.');}
         }
 
-        // Upload ID Image
-        async function handleIdUpload(event) {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            closeIdScanner();
-
-            try {
-                const base64Data = await fileToBase64(file);
-                const mimeType = file.type || 'image/jpeg';
-                await processIdImage(base64Data, mimeType, file.name);
-            } finally {
-                event.target.value = '';
-            }
+        async function handleIdSideUpload(event,side) {
+            const file=event.target.files&&event.target.files[0];
+            if(!file)return;
+            try{
+                scanImages[side]=await compressIdImage(file);
+                updateIdCaptureStatus(side,scanImages[side].size);
+                document.getElementById('extractIdButton').disabled=!(scanImages.front&&scanImages.back);
+            }catch(err){showToast(err.message||'Could not process image.');}
+            finally{event.target.value='';}
         }
 
-        // On-device OCR only. The ID image is never sent to this app's server or an AI API.
-        async function processIdImage(base64Data, mimeType, sourceLabel) {
-            const statusBox = document.getElementById('idExtractionStatus');
-            const btnLabel = document.getElementById('idUploadBtnLabel');
-            btnLabel.textContent = 'Reading…';
-            statusBox.classList.remove('hidden');
-            statusBox.innerHTML = '<p class="text-ink-700">Reading the document on this device. The image is not being uploaded or saved.</p>';
-            try {
-                if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
-                    throw new Error('The on-device text reader could not load. You can still enter the details manually.');
-                }
-                let imageDataUrl = 'data:' + (mimeType || 'image/jpeg') + ';base64,' + base64Data;
-                const result = await window.Tesseract.recognize(imageDataUrl, 'eng');
-                imageDataUrl = '';
-                const rawText = String(result?.data?.text || '');
-                if (!rawText.trim()) throw new Error('No readable text was found. Try a clearer, well-lit image.');
-                extractedIdData = parseKenyanIdentityText(rawText);
-                const fields = {fullName:'s1_fullname',idNumber:'s1_id_number',county:'s1_county',subCounty:'s1_sub_county',division:'s1_division',location:'s1_location',subLocation:'s1_sub_location'};
-                let filled = 0;
-                Object.entries(fields).forEach(([key,id]) => {
-                    const value = extractedIdData[key];
-                    const input = document.getElementById(id);
-                    if (value && input) { input.value = value.toUpperCase(); filled++; }
+        function updateIdCaptureStatus(side,size) {
+            const label=document.getElementById(side+'CaptureLabel');
+            const box=document.getElementById(side+'CaptureStatus');
+            label.textContent='Ready · '+Math.max(1,Math.round(size/1024))+' KB';
+            box.classList.remove('border-dashed','border-ink-300');
+            box.classList.add('border-emerald-600','bg-emerald-50');
+        }
+
+        async function processIdImages() {
+            const status=document.getElementById('idExtractionStatus'),button=document.getElementById('extractIdButton');
+            if(!document.getElementById('idQwenConsent').checked){showToast('Please agree to Qwen image processing first.');return;}
+            if(!scanImages.front||!scanImages.back){showToast('Capture or upload both sides first.');return;}
+            button.disabled=true;button.textContent='Extracting securely…';
+            status.classList.remove('hidden');
+            status.textContent='Compressing complete. Sending both sides to Qwen for text extraction…';
+            const body=new FormData();body.append('front',scanImages.front,'id-front.jpg');body.append('back',scanImages.back,'id-back.jpg');body.append('consent','true');
+            try{
+                const response=await fetch('/api/public/id-extract',{method:'POST',body});
+                const result=await response.json().catch(()=>({}));
+                if(!response.ok)throw new Error(result.error||'ID extraction failed.');
+                extractedIdData={fullName:result.fields.fullName||''};
+                const map={fullName:'s1_fullname',idNumber:'s1_id_number',county:'s1_county',subCounty:'s1_sub_county',division:'s1_division',location:'s1_location',subLocation:'s1_sub_location'};
+                let filled=0;
+                Object.keys(map).forEach(key=>{
+                    const field=document.getElementById(map[key]),value=result.fields[key];
+                    if(field&&value){field.value=String(value).toUpperCase();filled++;}
                 });
                 saveDraft(false);
-                btnLabel.textContent = 'Scan again';
-                statusBox.innerHTML = '<div class="space-y-1"><p class="font-semibold text-emerald-800">Text extraction complete — ' + filled + ' field(s) populated.</p><p class="text-ink-700">Review and correct every field. Email, phone number and postal address are not printed on an ID and must be entered manually.</p><p class="text-amber-800 font-medium">This is text extraction only. It does not prove the document is genuine or verify Kenyan citizenship.</p><p class="text-xs text-ink-500">The ID image stayed in this browser and was not attached.</p></div>';
-            } catch (err) {
-                btnLabel.textContent = 'Upload File';
-                statusBox.innerHTML = '<p class="text-amber-800">' + escapeHtml(err.message || 'Unable to read this image.') + '</p><p class="text-xs text-ink-500 mt-1">The image was not uploaded or attached. Enter the details manually instead.</p>';
-            } finally { base64Data = ''; }
-        }
-
-        function parseKenyanIdentityText(rawText) {
-            const lines = rawText.split(/\r?\n/).map(line => line.replace(/[^A-Z0-9 .,'’()/-]/gi,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
-            const upper = lines.join('\n').toUpperCase();
-            const data = {fullName:'',idNumber:'',county:'',subCounty:'',division:'',location:'',subLocation:''};
-            const nameIndex = lines.findIndex(line => /\bNAME\b/i.test(line));
-            if (nameIndex >= 0) {
-                const sameLine = lines[nameIndex].replace(/^.*?\bNAME\b\s*[:.-]?\s*/i,'').trim();
-                const candidate = sameLine || lines[nameIndex+1] || '';
-                if (/[A-Z]{2,}\s+[A-Z]{2,}/i.test(candidate) && !/DATE OF BIRTH|PLACE OF ISSUE/i.test(candidate)) data.fullName = candidate.toUpperCase();
+                const warnings=(result.warnings||[]).map(escapeHtml).join(' · ');
+                status.innerHTML='<div class="space-y-1"><p class="font-semibold text-emerald-800">Extraction complete · '+filled+' fields filled</p><p class="text-ink-700">Review and correct the details before submitting. Contact details and postal address must be entered manually.</p><p class="text-amber-800">Qwen reads text; it does not authenticate an ID or verify citizenship.</p>'+(warnings?'<p class="text-ink-600">'+warnings+'</p>':'')+'<p class="text-[11px] text-ink-500">Images were processed in memory and were not saved as complaint evidence.</p></div>';
+                status.classList.remove('hidden');
+            }catch(err){status.textContent=err.message||'Unable to extract text. Enter details manually.';status.classList.remove('hidden');}
+            finally{
+                scanImages.front=null;scanImages.back=null;
+                button.textContent='Capture or upload both sides to scan again';
+                button.disabled=true;
             }
-            const idMatch = upper.match(/\b(?:ID|IDENTITY|IDENTIFICATION)\s*(?:NO|NUMBER|NUM)?\s*[.:#-]?\s*([0-9]{6,10})\b/) ||
-                upper.match(/\bPASSPORT\s*(?:NO|NUMBER)?\s*[.:#-]?\s*([A-Z0-9]{7,9})\b/);
-            if (idMatch) data.idNumber = idMatch[1];
-            const patterns = [
-                ['county',/\bCOUNTY\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
-                ['subCounty',/\bSUB[- ]COUNTY\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
-                ['division',/\bDIVISION\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
-                ['location',/\bLOCATION\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
-                ['subLocation',/\bSUB[- ]LOCATION\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/]
-            ];
-            patterns.forEach(([key,pattern]) => {
-                const match = upper.match(pattern);
-                if (match) data[key] = match[1].split(/\b(?:DATE|SEX|NATIONALITY|SIGNATURE)\b/)[0].trim();
-            });
-            return data;
         }
 
         function validateNameMatch() {
@@ -1721,22 +1740,23 @@ header.sticky>div:first-child{gap:8px}
             }
         }
 
-        function fileToBase64(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result.split(',')[1]);
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-        }
-
-        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
-            for (let i = 0; i < retries; i++) {
-                const res = await fetch(url, options);
-                if (res.ok) return res;
-                if (i < retries - 1) await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+        async function fetchWithBackoff(url, options, retries = 3, delay = 900) {
+            let lastError;
+            for (let i=0;i<retries;i++) {
+                try {
+                    const response=await fetch(url,options);
+                    if(response.ok)return response;
+                    lastError=new Error('Service returned '+response.status);
+                    if(![502,503,504].includes(response.status))throw lastError;
+                } catch(error) {
+                    lastError=error;
+                    if(error instanceof TypeError && /Failed to fetch|NetworkError|Load failed/i.test(error.message)) {
+                        if(i===retries-1)throw new Error('The server could not be reached. Check the application URL and connection, then retry.');
+                    } else if(!(error instanceof TypeError))throw error;
+                }
+                if(i<retries-1)await new Promise(resolve=>setTimeout(resolve,delay*Math.pow(2,i)));
             }
-            throw new Error('Request failed');
+            throw lastError||new Error('The service is temporarily unavailable.');
         }
 
         // Render Navigation (Desktop Sidebar + Mobile Pills)
@@ -1855,9 +1875,16 @@ header.sticky>div:first-child{gap:8px}
             updateStepUI();
         }
 
+        function syncConditionalInputs() {
+            const groups = ['behalfBox','otherRelBox','raisedDetailBox','suedWarningBox','newAdvBox','estateBox','accidentBox','returnDocsBox','otherRemedyBox'];
+            groups.forEach(id => { const el=document.getElementById(id); if(el) el.querySelectorAll('input,select,textarea').forEach(field => { field.disabled=el.classList.contains('hidden'); }); });
+        }
+
         function toggleConditional(elementId, show) {
             const el = document.getElementById(elementId);
-            if (el) el.classList.toggle('hidden', !show);
+            if (!el) return;
+            el.classList.toggle('hidden', !show);
+            el.querySelectorAll('input,select,textarea').forEach(field => { field.disabled = !show; });
         }
 
         function handleRelationshipChange(val) {
@@ -1991,6 +2018,8 @@ header.sticky>div:first-child{gap:8px}
 
                 if (Array.isArray(data._supportingDocs)) supportingDocs = data._supportingDocs.filter(doc => !/COPY OF NATIONAL ID|COPY OF PASSPORT/i.test(String(doc)));
                 if (data._currentStep) currentStep = data._currentStep;
+                const optionalDetails = document.getElementById('optionalAdvocateDetails');
+                if (optionalDetails && ['s2_first_contact','s2_last_contact','s2_file_ref','s2_raised_writing','s2_amount_paid','s2_written_agreement'].some(k => data[k])) optionalDetails.open = true;
 
                 if (data.s1_on_behalf === 'YES') toggleConditional('behalfBox', true);
                 if (data.s2_relationship === 'OTHER') toggleConditional('otherRelBox', true);
@@ -2054,20 +2083,28 @@ header.sticky>div:first-child{gap:8px}
                 const submission = new FormData();
                 submission.append('data', JSON.stringify(data));
                 Array.from(document.getElementById('evidenceFiles')?.files || []).forEach(file => submission.append('evidence', file));
-                const response = await fetch('/api/public/complaints', {
-                    method: 'POST', body: submission
-                });
+                let submissionId=localStorage.getItem('acc_submission_id');
+                if(!submissionId){submissionId=crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,ch=>{const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16);});localStorage.setItem('acc_submission_id',submissionId);}
+                submission.append('submission_id',submissionId);
+                let response;
+                try { response=await fetch('/api/public/complaints',{method:'POST',body:submission}); }
+                catch { throw new Error('Could not reach the submission server. Your draft is still saved; retry when the connection is restored.'); }
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || 'Submission failed.');
                 localStorage.removeItem(STORAGE_KEY);
+                localStorage.removeItem('acc_submission_id');
+                showToast('Complaint submitted successfully.');
+                const complainantSent=!!(result.email&&result.email.complainant&&result.email.complainant.sent);
+                const respondentSent=!!(result.email&&result.email.respondent&&result.email.respondent.sent);
                 openModal(
-                    'Complaint received',
-                    '<div class="space-y-3 text-sm"><p>Your complaint has been securely recorded in the case-management system.</p><div class="p-3 bg-ink-50 border border-ink-200 rounded font-mono flex items-center justify-between gap-3"><span class="text-ink-500">CASE REFERENCE</span><strong class="text-ink-950">' + escapeHtml(result.case.reference) + '</strong></div><p class="text-ink-700">Keep this reference to track progress. The complaint will be reviewed by authorised personnel. AI-assisted classification is an administrative aid and is not a finding on the allegations.</p><p class="text-xs '+(result.email?.sent?'text-green-700':'text-amber-700')+'">'+(result.email?.sent?'A receipt and tracking code have been emailed to your address.':'Your complaint is recorded. Email delivery is pending configuration; keep this tracking code safe.')+'</p><p class="text-xs text-ink-500">AI intake: ' + escapeHtml(result.ai?.ai_available ? 'Groq AI enabled' : 'Initial rules-based intake') + ' · Category: ' + escapeHtml(result.ai?.category || 'Pending review') + '</p></div>',
+                    'Successfully submitted',
+                    '<div class="space-y-4 text-sm"><div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-700"><i data-lucide="check" class="h-7 w-7"></i></div><p class="text-center text-ink-700">Your complaint has been recorded. Keep this reference to follow its progress.</p><div class="rounded-md border border-ink-200 bg-ink-50 p-4 text-center"><div class="text-[10px] uppercase tracking-wider text-ink-500">Tracking reference</div><strong class="mt-1 block break-all font-mono text-lg text-ink-950">'+escapeHtml(result.case.reference)+'</strong></div><p class="text-xs '+(complainantSent?'text-emerald-700':'text-amber-700')+'">'+(complainantSent?'Receipt sent to your email.':'Your case is saved; receipt email is pending or could not be delivered.')+'</p>'+(respondentSent?'<p class="text-xs text-ink-600">A pending-notice email was sent to the advocate address provided.</p>':'')+'<p class="text-xs text-ink-500">AI intake: '+escapeHtml(result.ai&&result.ai.ai_available?'AI-assisted':'Initial triage')+' · '+escapeHtml(result.ai&&result.ai.category||'Pending review')+'. AI is not a finding of misconduct.</p></div>',
                     [
-                        { label: 'Close', cls: 'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700 hover:bg-ink-50', action: closeModal },
-                        { label: 'Print copy', cls: 'px-4 py-2 rounded-md bg-ink-950 text-white text-xs font-medium', action: () => { closeModal(); window.print(); } }
+                        { label:'Track complaint', cls:'px-4 py-2.5 rounded-md bg-ink-950 text-white text-sm font-medium', action:()=>showTrackingFor(result.case.reference) },
+                        { label:'Print copy', cls:'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700', action:()=>{closeModal();window.print();} }
                     ]
                 );
+                lucide.createIcons();
             } catch (error) {
                 showToast(error.message || 'Unable to submit. Please try again.');
             } finally {
@@ -2075,7 +2112,18 @@ header.sticky>div:first-child{gap:8px}
             }
         }
 
-        function showToast(msg) {
+        function showTrackingFor(reference) {
+            closeModal();
+            showLandingView();
+            const field=document.getElementById('publicTrackRef');
+            const form=document.getElementById('publicTrackForm');
+            if(field)field.value=reference;
+            const section=form&&form.closest('section');
+            if(section)section.scrollIntoView({behavior:'smooth',block:'start'});
+            if(form&&form.requestSubmit)form.requestSubmit();
+        }
+
+                function showToast(msg) {
             const toast = document.getElementById('toast');
             document.getElementById('toastMessage').textContent = msg;
             toast.classList.remove('translate-y-20', 'opacity-0');
@@ -2119,7 +2167,7 @@ header.sticky>div:first-child{gap:8px}
     </script>
 <script>
 (async function loadPublicStats(){
-  try { const r=await fetch('/api/public/statistics'); if(!r.ok)return; const d=await r.json();
+  try { const r=await fetchWithBackoff('/api/public/statistics',{},3,800); const d=await r.json();
     document.getElementById('publicTotal').textContent=Number(d.totals.total||0).toLocaleString();
     document.getElementById('publicActive').textContent=Number(d.totals.active||0).toLocaleString();
     document.getElementById('publicResolved').textContent=Number(d.totals.resolved||0).toLocaleString();
