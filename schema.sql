@@ -305,7 +305,8 @@ WHERE NOT EXISTS (
    AND citation='Advocates Act, No. 18 of 1989, sections 53–54 (Part X)'
 );
 
-UPDATE legal_sources SET source_text='[PENDING HUMAN VERIFICATION — Kenya Law publication version as at 31 December 2022. Confirm the current consolidated text and subsequent amendments before verification.]
+UPDATE legal_sources
+SET source_text=$legal$[PENDING HUMAN VERIFICATION — Kenya Law publication version as at 31 December 2022. Confirm the current consolidated text and subsequent amendments before verification.]
 
 ADVOCATES ACT, No. 18 of 1989
 PART X — COMPLAINTS COMMISSION
@@ -321,7 +322,7 @@ PART X — COMPLAINTS COMMISSION
 (d) upon the expiration of the period specified under paragraph (c), the Commission shall proceed to investigate the matter for which purpose it shall have power to summon witnesses, to require the production of such documents as it may deem necessary, to examine witnesses on oath and generally take all such steps as it may consider proper and necessary for the purpose of its inquiry and shall, after hearing any submissions made to it by or on behalf of the complainant and the person or firm against whom the complaint has been made, make such an order or award in accordance with this section as it shall in the circumstances of the case consider just and proper; or
 (e) if it appears to the Commission that there is substance in a complaint but that the circumstances of the case do not disclose a disciplinary offence with which the Disciplinary Committee can properly deal and that the Commission itself should not deal with the matter but that the proper remedy for the complainant is to refer the matter to the courts for appropriate redress the Commission shall forthwith so advise the complainant.
 (5) In all cases which do not appear to the Commission to be of serious or aggravated nature, the Commission shall endeavour to promote reconciliation and encourage and facilitate an amicable settlement between the parties to the complaint.
-(6) If the Commissioner considers that the complainant has suffered loss or damage by reason of the advocate''s conduct, but that the conduct in question does not amount to a disciplinary offence, it may award to the complainant reimbursement of expenses not exceeding ten thousand shillings.
+(6) If the Commissioner considers that the complainant has suffered loss or damage by reason of the advocate's conduct, but that the conduct in question does not amount to a disciplinary offence, it may award to the complainant reimbursement of expenses not exceeding ten thousand shillings.
 (7) The Commission may issue a warrant for the levy of the amount of any sum ordered to be paid by virtue of this section on the immovable and movable property of the person or firm by whom the compensation is ordered to be paid by distress and sale under warrant, and such warrant shall be enforced as if it was a warrant issued by the Court.
 (8) Any party aggrieved by a decision or order of the Commission under this section may appeal to the High Court and the determination of any such appeal shall be final.
 (9) The Commission shall publish a quarterly report as to the complaints dealt with by it in that quarter and the report shall be made in such manner and be in such form as shall be prescribed by rules made under subsection (3) of section 54.
@@ -331,55 +332,39 @@ PART X — COMPLAINTS COMMISSION
 (2) The Attorney-General shall provide such public officers as are necessary for the proper and efficient exercise of the duties and functions of the Commission.
 (3) The Attorney-General may make rules regulating the structure and operation of the Commission and for the carrying into effect its functions under this Part.
 
-[Limited extract of sections 53–54 only. The monetary figure and every provision must be checked against current amendments, subsidiary legislation and later authoritative decisions. This extract is not a current-law certification.]',search_text='Advocates Act section 53 section 54 Complaints Commission investigation response Disciplinary Committee reconciliation settlement appeal quarterly report Attorney General secretary rules '||'ADVOCATES ACT PART X COMPLAINTS COMMISSION',version_label='Kenya Law publication as at 31 December 2022; Pending current-law verification',verification_status='Pending',verified_by=NULL,verified_at=NULL,updated_at=NOW() WHERE source_url='https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication' AND citation='Advocates Act, No. 18 of 1989, sections 53–54 (Part X)' AND verification_status='Pending';
-(a) if it appears that there is no substance in the complaint, reject it forthwith; or
-(b) if there is substance and the matter constitutes or appears to constitute a disciplinary offence, refer the matter forthwith to the Disciplinary Committee for appropriate action under Part XI; or
-(c) if there is substance but it does not constitute a disciplinary offence, notify the person or firm of the particulars and call for an answer within such reasonable period as the Commission specifies; or
-(d) after expiration of the period specified under paragraph (c), investigate the matter, with power to summon witnesses, require production of documents, examine witnesses on oath and take such steps as it considers proper and necessary; after hearing submissions made by or on behalf of the complainant and the person or firm complained against, make such order or award as it considers just and proper; or
-(e) where the circumstances do not disclose a disciplinary offence and the Commission should not itself deal with the matter, but the proper remedy is court redress, advise the complainant accordingly.
-(5) In cases which do not appear to be serious or aggravated, the Commission shall endeavour to promote reconciliation and encourage and facilitate an amicable settlement between the parties.
-(6) If the Commissioner considers that the complainant has suffered loss or damage by reason of the advocate''s conduct, but that the conduct does not amount to a disciplinary offence, the Commission may award reimbursement of expenses not exceeding ten thousand shillings.
-(7) The Commission may issue a warrant for levy of an amount ordered under this section on the immovable and movable property of the person or firm ordered to pay, by distress and sale under warrant.
-(8) Any party aggrieved by a decision or order of the Commission under this section may appeal to the High Court and the determination of that appeal shall be final.
-(9) The Commission shall publish a quarterly report as to complaints dealt with in that quarter in the manner and form prescribed by rules made under subsection (3) of section 54.
-
-54. Secretary and staff of Commission and rules relating thereto.
-(1) There shall be a secretary to the Commission who shall be appointed by the Attorney-General.
-(2) The Attorney-General shall provide such public officers as are necessary for the proper and efficient exercise of the duties and functions of the Commission.
-(3) The Attorney-General may make rules regulating the structure and operation of the Commission and for carrying into effect its functions under this Part.
-
-[Limited extract of sections 53–54 only. The monetary figure and every provision must be checked against current amendments, subsidiary legislation and later authoritative decisions. This extract is not a current-law certification.]',
-    search_text='Advocates Act section 53 54 Complaints Commission investigation response Disciplinary Committee reconciliation settlement appeal quarterly report Attorney General secretary rules '+ ' [PENDING HUMAN VERIFICATION — Kenya Law publication version as at 31 December 2022. Confirm the current consolidated text and subsequent amendments before verification.]
+[Limited extract of sections 53–54 only. The monetary figure and every provision must be checked against current amendments, subsidiary legislation and later authoritative decisions. This extract is not a current-law certification.]$legal$,
+    search_text='Advocates Act section 53 section 54 Complaints Commission investigation referral Disciplinary Committee reconciliation settlement appeal quarterly report Attorney General secretary rules ' || $legal$[PENDING HUMAN VERIFICATION — Kenya Law publication version as at 31 December 2022. Confirm the current consolidated text and subsequent amendments before verification.]
 
 ADVOCATES ACT, No. 18 of 1989
 PART X — COMPLAINTS COMMISSION
 
 53. Establishment of Complaints Commission.
 (1) There is hereby established a Complaints Commission (in this Part referred to as "the Commission") which shall consist of such commissioner or commissioners as shall be appointed by the President for the purpose of enquiring into complaints against any advocate, firm of advocates, or any member or employees thereof.
-(2) If a single commissioner is appointed under subsection (1) he shall be a person who is qualified to be appointed as a Judge of the High Court under Chapter IV of the Constitution, and if more than one commissioner is appointed then one shall be so qualified.
+(2) If a single commissioner is appointed under subsection (1) he shall be a person who is qualified to be appointed as a Judge of the High Court under Chapter IV of the Constitution, and if more than one commissioner is appointed then one commissioner shall be so qualified.
 (3) The Commission may require any person, whom it considers necessary for the purpose of carrying out its duties under this section, to assist it in so doing.
-(4) It shall be the duty of the Commission and of any person summoned to assist to receive and consider a complaint regarding the conduct of any advocate, firm of advocates, or any member or employee thereof; and:
-(a) if it appears that there is no substance in the complaint, reject it forthwith; or
-(b) if there is substance and the matter constitutes or appears to constitute a disciplinary offence, refer the matter forthwith to the Disciplinary Committee for appropriate action under Part XI; or
-(c) if there is substance but it does not constitute a disciplinary offence, notify the person or firm of the particulars and call for an answer within such reasonable period as the Commission specifies; or
-(d) after expiration of the period specified under paragraph (c), investigate the matter, with power to summon witnesses, require production of documents, examine witnesses on oath and take such steps as it considers proper and necessary; after hearing submissions made by or on behalf of the complainant and the person or firm complained against, make such order or award as it considers just and proper; or
-(e) where the circumstances do not disclose a disciplinary offence and the Commission should not itself deal with the matter, but the proper remedy is court redress, advise the complainant accordingly.
-(5) In cases which do not appear to be serious or aggravated, the Commission shall endeavour to promote reconciliation and encourage and facilitate an amicable settlement between the parties.
-(6) If the Commissioner considers that the complainant has suffered loss or damage by reason of the advocate''s conduct, but that the conduct does not amount to a disciplinary offence, the Commission may award reimbursement of expenses not exceeding ten thousand shillings.
-(7) The Commission may issue a warrant for levy of an amount ordered under this section on the immovable and movable property of the person or firm ordered to pay, by distress and sale under warrant.
-(8) Any party aggrieved by a decision or order of the Commission under this section may appeal to the High Court and the determination of that appeal shall be final.
-(9) The Commission shall publish a quarterly report as to complaints dealt with in that quarter in the manner and form prescribed by rules made under subsection (3) of section 54.
+(4) It shall be the duty of the Commission and of any person summoned by it to assist in accordance with subsection (3), to receive and consider a complaint made by any person, regarding the conduct of any advocate, firm of advocates, or any member or employee thereof; and—
+(a) if it appears to the Commission that there is no substance in the complaint it shall reject the same forthwith; or
+(b) if it appears to the Commission that there is substance in the complaint but that the matter complained of constitutes or appears to constitute a disciplinary offence it shall forthwith refer the matter to the Disciplinary Committee for appropriate action by it under Part XI; or
+(c) if it appears to the Commission that there is substance in the complaint but that it does not constitute a disciplinary offence it shall forthwith notify the person or firm against whom the complaint has been made of the particulars of the complaint and call upon such person or firm to answer the complaint within such reasonable period as shall be specified by the Commission in such notification; or
+(d) upon the expiration of the period specified under paragraph (c), the Commission shall proceed to investigate the matter for which purpose it shall have power to summon witnesses, to require the production of such documents as it may deem necessary, to examine witnesses on oath and generally take all such steps as it may consider proper and necessary for the purpose of its inquiry and shall, after hearing any submissions made to it by or on behalf of the complainant and the person or firm against whom the complaint has been made, make such an order or award in accordance with this section as it shall in the circumstances of the case consider just and proper; or
+(e) if it appears to the Commission that there is substance in a complaint but that the circumstances of the case do not disclose a disciplinary offence with which the Disciplinary Committee can properly deal and that the Commission itself should not deal with the matter but that the proper remedy for the complainant is to refer the matter to the courts for appropriate redress the Commission shall forthwith so advise the complainant.
+(5) In all cases which do not appear to the Commission to be of serious or aggravated nature, the Commission shall endeavour to promote reconciliation and encourage and facilitate an amicable settlement between the parties to the complaint.
+(6) If the Commissioner considers that the complainant has suffered loss or damage by reason of the advocate's conduct, but that the conduct in question does not amount to a disciplinary offence, it may award to the complainant reimbursement of expenses not exceeding ten thousand shillings.
+(7) The Commission may issue a warrant for the levy of the amount of any sum ordered to be paid by virtue of this section on the immovable and movable property of the person or firm by whom the compensation is ordered to be paid by distress and sale under warrant, and such warrant shall be enforced as if it was a warrant issued by the Court.
+(8) Any party aggrieved by a decision or order of the Commission under this section may appeal to the High Court and the determination of any such appeal shall be final.
+(9) The Commission shall publish a quarterly report as to the complaints dealt with by it in that quarter and the report shall be made in such manner and be in such form as shall be prescribed by rules made under subsection (3) of section 54.
 
 54. Secretary and staff of Commission and rules relating thereto.
 (1) There shall be a secretary to the Commission who shall be appointed by the Attorney-General.
 (2) The Attorney-General shall provide such public officers as are necessary for the proper and efficient exercise of the duties and functions of the Commission.
-(3) The Attorney-General may make rules regulating the structure and operation of the Commission and for carrying into effect its functions under this Part.
+(3) The Attorney-General may make rules regulating the structure and operation of the Commission and for the carrying into effect its functions under this Part.
 
-[Limited extract of sections 53–54 only. The monetary figure and every provision must be checked against current amendments, subsidiary legislation and later authoritative decisions. This extract is not a current-law certification.]',
+[Limited extract of sections 53–54 only. The monetary figure and every provision must be checked against current amendments, subsidiary legislation and later authoritative decisions. This extract is not a current-law certification.]$legal$,
     version_label='Kenya Law publication as at 31 December 2022; Pending current-law verification',
     verification_status='Pending',
     verified_by=NULL,
     verified_at=NULL,
     updated_at=NOW()
 WHERE source_url='https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication'
-  AND citation='Advocates Act, No. 18 of 1989, sections 53–54 (Part X)';
+  AND citation='Advocates Act, No. 18 of 1989, sections 53–54 (Part X)'
+  AND verification_status='Pending';
