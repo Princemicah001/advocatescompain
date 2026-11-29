@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Private Case Tracking | Advocates Complaints Commission</title>
+<style>
+:root{--navy:#142b3b;--blue:#29465c;--red:#9b2432;--gold:#a98342;--ink:#202a32;--muted:#5b6670;--line:#d7d5cf;--paper:#f5f3ed;--white:#fff;--green:#24583f;--amber:#805c19}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;width:100%;background:var(--paper);color:var(--ink);font:15px/1.65 Arial,Helvetica,sans-serif}
+button,input,select,textarea{font:inherit;max-width:100%}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #bd8b2f;outline-offset:2px}
+a{color:var(--blue)}
+.hidden{display:none!important}
+.topbar{background:var(--navy);color:#fff;border-bottom:4px solid var(--red)}
+.topbar-inner{max-width:1180px;margin:auto;padding:15px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:13px;min-width:0}
+.brand-mark{height:44px;width:44px;flex:0 0 44px;border:1px solid #ffffff60;display:grid;place-items:center;font:700 11px Georgia,serif;letter-spacing:.04em}
+.brand strong{display:block;font-size:14px;line-height:1.35;letter-spacing:.02em}
+.brand small{display:block;color:#d2dce3;font-size:10px;letter-spacing:.1em;margin-top:3px}
+.top-link{color:#fff;text-decoration:none;font-size:12px;border:1px solid #ffffff55;padding:8px 11px;white-space:nowrap}
+.container{width:min(1180px,100% - 40px);margin:0 auto;padding:34px 0 60px}
+.kicker{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#65727b}
+.page-title{font:600 clamp(28px,4vw,39px)/1.15 Georgia,serif;color:var(--navy);margin:8px 0}
+.intro{color:var(--muted);max-width:720px;margin:10px 0 24px;font-size:14px}
+.lookup{max-width:700px;background:#fff;border:1px solid var(--line);padding:22px 24px;margin-top:22px}
+.lookup h2{font:600 20px Georgia,serif;color:var(--navy);margin:0}
+.lookup p{font-size:12px;color:var(--muted);margin:7px 0 14px}
+.lookup-row{display:flex;gap:9px}
+input,select,textarea{width:100%;min-width:0;border:1px solid #c9c9c2;background:#fff;color:var(--ink);padding:11px 12px;border-radius:2px}
+input{min-height:46px}
+.primary,.secondary,.danger{border:1px solid transparent;padding:11px 16px;font-size:13px;font-weight:700;border-radius:2px;min-height:44px}
+.primary{background:var(--navy);color:#fff}
+.primary:hover{background:#203e53}
+.secondary{background:#f2f0e9;color:var(--navy);border-color:var(--line)}
+.danger{background:#9b2432;color:#fff}
+.error,.success,.help{font-size:12px;margin-top:10px}
+.error{color:#9b2432}.success{color:var(--green)}.help{color:var(--muted)}
+.access-note{border-top:1px solid #ece9e1;margin-top:15px;padding-top:12px;font-size:11px;color:#69747b}
+.portal{margin-top:28px}
+.case-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px;background:#fff;border:1px solid var(--line);border-top:3px solid var(--gold)}
+.case-head h2{font:600 clamp(23px,3vw,30px) Georgia,serif;margin:5px 0;color:var(--navy);overflow-wrap:anywhere}
+.case-ref{font:700 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--blue);letter-spacing:.03em}
+.case-head p{font-size:12px;color:var(--muted);margin:5px 0 0}
+.status-pill{display:inline-block;padding:6px 10px;border:1px solid #d7d5cf;background:#f5f3ed;color:#354b5b;font-size:11px;font-weight:800;white-space:nowrap}
+.status-pill.Resolved,.status-pill.Withdrawn{background:#edf5ef;color:#235c3c;border-color:#d6e7d9}
+.status-pill.Urgent,.status-pill.High{background:#fff0ed;color:#8b3027;border-color:#f2d6d2}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-top:0;background:#fff}
+.metric{padding:16px 19px;border-right:1px solid #ece9e1;min-width:0}
+.metric:last-child{border:0}
+.metric span{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:block}
+.metric strong{display:block;color:var(--navy);font-size:14px;margin-top:5px;overflow-wrap:anywhere}
+.handling{margin-top:15px;border:1px solid var(--line);padding:14px 17px;background:#fff;display:flex;align-items:flex-start;gap:12px}
+.handling-mark{height:9px;width:9px;border-radius:50%;background:var(--gold);margin-top:7px;flex:0 0 9px}
+.handling strong{font-size:13px;color:var(--navy)}
+.handling p{font-size:12px;color:var(--muted);margin:3px 0 0}
+.stage{background:#fff;border:1px solid var(--line);margin-top:15px;padding:17px 19px}
+.stage-title{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.stage-title h3{font:600 16px Georgia,serif;margin:0;color:var(--navy)}
+.stage-title small{font-size:11px;color:var(--muted)}
+.stage-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:14px}
+.stage-step{border-top:4px solid #e2e0d8;padding-top:7px;font-size:10px;color:#7a8388;line-height:1.4}
+.stage-step.done{border-color:var(--blue);color:var(--navy);font-weight:700}
+.columns{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(310px,.85fr);gap:16px;margin-top:16px;align-items:start}
+.panel{background:#fff;border:1px solid var(--line);min-width:0}
+.panel-head{padding:16px 18px;border-bottom:1px solid #e9e6de}
+.panel-head h3{font:600 18px Georgia,serif;color:var(--navy);margin:0}
+.panel-head p{font-size:11px;color:var(--muted);margin:4px 0 0}
+.panel-body{padding:18px}
+.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.detail-grid div{min-width:0}
+.detail-grid small{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.detail-grid b{display:block;font-size:13px;color:var(--ink);margin-top:3px;overflow-wrap:anywhere}
+.particulars{margin-top:17px;padding-top:16px;border-top:1px solid #ece9e1}
+.particulars h4,.subheading{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#647078;margin:0 0 8px}
+.particulars p{font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.evidence-list{padding:0;margin:0;list-style:none}
+.evidence-list li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #f0eee8;font-size:12px}
+.evidence-list li:last-child{border:0}
+.evidence-list span:last-child{color:var(--muted);white-space:nowrap}
+.timeline{padding:17px 18px}
+.timeline article{position:relative;border-left:2px solid #d9d6ce;margin:0 0 0 5px;padding:0 0 20px 18px}
+.timeline article:last-child{padding-bottom:0;border-color:transparent}
+.timeline article:before{content:"";position:absolute;left:-6px;top:4px;height:10px;width:10px;border-radius:50%;background:var(--gold);border:1px solid #fff;box-shadow:0 0 0 1px var(--gold)}
+.timeline b{display:block;font-size:12px;color:var(--navy)}
+.timeline p{font-size:12px;color:#59656d;margin:4px 0}
+.timeline time{font-size:10px;color:#7c858a}
+.empty{padding:20px;text-align:center;color:var(--muted);font-size:12px}
+.ai-panel{border-top:3px solid var(--gold)}
+.ai-consent{display:flex;align-items:flex-start;gap:9px;margin-bottom:13px;font-size:11px;color:#4e5b63;line-height:1.55;background:#f5f3ed;padding:11px}
+.ai-consent input,.checkbox-line input{height:17px;width:17px;min-width:17px;margin:1px 0 0;accent-color:var(--blue)}
+.ai-output{margin-top:14px;padding:14px;background:#f7f6f1;border:1px solid #e3e0d7}
+.ai-output h4{font:600 17px Georgia,serif;color:var(--navy);margin:0 0 7px}
+.ai-output p{font-size:12px;line-height:1.75;white-space:pre-wrap}
+.ai-output h5{font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin:14px 0 5px;color:#66737a}
+.ai-output ul{margin:0;padding-left:19px}
+.ai-output li{font-size:12px;line-height:1.6;margin:4px 0}
+.ai-disclaimer{font-size:10px;color:var(--muted);margin-top:12px;line-height:1.6}
+.request-box{margin-top:16px;border:1px solid var(--line);background:#fff}
+.request-box .panel-head{padding:15px 16px}
+.request-box .panel-head h3{font-size:17px}
+.request-fields{padding:15px 16px;display:grid;gap:12px}
+.field{display:grid;gap:6px}
+.field label{font-size:11px;font-weight:800;color:#485761}
+.field textarea{min-height:105px;resize:vertical;font-size:13px;line-height:1.6}
+.field select{min-height:44px;font-size:13px}
+.checkbox-line{display:flex;align-items:flex-start;gap:9px;font-size:11px;line-height:1.5;color:#56636b}
+.withdraw-note{background:#fff4ee;border-left:3px solid var(--red);padding:10px 12px;color:#7b3b31;font-size:11px;line-height:1.55}
+.request-card{border-top:1px solid #eae7df;padding:13px 0}
+.request-card:first-child{border-top:0}
+.request-top{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.request-top strong{font-size:12px;color:var(--navy)}
+.request-top span{font-size:10px;padding:4px 7px;background:#f2f0e9;color:#55636c}
+.request-card p{font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.request-card small{color:var(--muted);font-size:10px}
+.response{background:#f4f6f6;border-left:2px solid var(--blue);padding:10px;margin-top:9px}
+.response b{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--blue)}
+.response p{margin:5px 0 0}
+.reopen{border:1px solid #d7d5cf;background:#fff;color:var(--navy);font-size:11px;padding:7px 10px;margin-top:12px}
+.bottom-note{padding:22px 0 0;color:#69747a;font-size:11px;line-height:1.65;max-width:800px}
+.footer{border-top:1px solid var(--line);padding:18px 20px;color:#68747b;text-align:center;font-size:10px}
+.spinner{display:inline-block;width:13px;height:13px;border:2px solid #9aa6ad;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:850px){.columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){
+ .topbar-inner{padding:12px 14px;gap:10px}
+ .brand{gap:9px}.brand-mark{height:38px;width:38px;flex-basis:38px;font-size:10px}
+ .brand strong{font-size:11px}.brand small{font-size:8px;letter-spacing:.06em}
+ .top-link{padding:7px 8px;font-size:10px}
+ .container{width:calc(100% - 24px);padding:23px 0 42px}
+ .intro{font-size:13px;margin-bottom:18px}
+ .lookup{padding:17px 14px}
+ .lookup-row{flex-direction:column}
+ .case-head{padding:17px 14px;flex-direction:column;gap:10px}
+ .case-head h2{font-size:22px}
+ .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .metric{padding:12px 13px;border-bottom:1px solid #ece9e1}
+ .metric:nth-child(2){border-right:0}
+ .metric:nth-child(3){border-bottom:0}
+ .metric:nth-child(4){border:0}
+ .stage{padding:14px 12px}
+ .stage-title{align-items:flex-start;flex-direction:column;gap:4px}
+ .stage-steps{gap:5px}
+ .stage-step{font-size:9px;overflow-wrap:anywhere}
+ .columns{gap:12px;margin-top:12px}
+ .panel-head,.panel-body{padding:14px}
+ .detail-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:11px}
+ .timeline{padding:15px 14px}
+ .request-fields{padding:13px}
+ .field textarea{font-size:16px}
+ .primary,.secondary,.danger{width:100%}
+ .reopen{width:auto}
+}
+@media(max-width:380px){.detail-grid{grid-template-columns:minmax(0,1fr)}.stage-step{font-size:8px}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:1.8s}*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+ <div class="topbar-inner">
+  <div class="brand"><div class="brand-mark" aria-hidden="true">ACC</div><div><strong>ADVOCATES COMPLAINTS COMMISSION</strong><small>PRIVATE CASE TRACKING PORTAL</small></div></div>
+  <a class="top-link" href="/">Commission portal</a>
+ </div>
+</header>
+<main class="container">
+ <div class="kicker">Secure complainant access</div>
+ <h1 class="page-title">Track your complaint</h1>
+ <p class="intro">Use the tracking reference issued when your complaint was submitted. The reference opens your case record, published updates, responses to your requests and available follow-up actions.</p>
+ <section class="lookup" aria-labelledby="lookupTitle">
+  <h2 id="lookupTitle">Access your case</h2>
+  <p>Your tracking reference acts as your access key. You do not need to create an account or password.</p>
+  <form id="lookupForm" class="lookup-row">
+   <input id="reference" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ACC-2026-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" maxlength="48" required>
+   <button class="primary" id="lookupButton">Open case</button>
+  </form>
+  <div id="lookupMessage" class="error" role="status"></div>
+  <div class="access-note">Keep this reference private. Anyone who has it may be able to access the case-tracking information. Do not post it publicly or share it with untrusted people.</div>
+ </section>
+ <section id="portal" class="portal hidden" aria-live="polite">
+  <div class="case-head">
+   <div><div class="kicker">Your complaint record</div><div class="case-ref" id="caseReference"></div><h2 id="caseTitle">Case status</h2><p id="caseReceived"></p></div>
+   <span class="status-pill" id="caseStatus"></span>
+  </div>
+  <div class="metrics">
+   <div class="metric"><span>Complaint category</span><strong id="metricCategory">—</strong></div>
+   <div class="metric"><span>Advocate named</span><strong id="metricAdvocate">—</strong></div>
+   <div class="metric"><span>Last case update</span><strong id="metricUpdated">—</strong></div>
+   <div class="metric"><span>Evidence submitted</span><strong id="metricEvidence">—</strong></div>
+  </div>
+  <div class="handling"><span class="handling-mark"></span><div><strong id="handlingTitle"></strong><p id="handlingDescription"></p></div></div>
+  <div class="stage">
+   <div class="stage-title"><h3>Recorded case stage</h3><small id="stageCaption"></small></div>
+   <div class="stage-steps" id="stageSteps"></div>
+  </div>
+  <div class="columns">
+   <div>
+    <section class="panel">
+     <div class="panel-head"><h3>Complaint particulars</h3><p>Details supplied when this complaint was filed.</p></div>
+     <div class="panel-body">
+      <div class="detail-grid">
+       <div><small>Respondent / advocate</small><b id="detailAdvocate">—</b></div>
+       <div><small>Law firm</small><b id="detailFirm">—</b></div>
+       <div><small>County</small><b id="detailCounty">—</b></div>
+       <div><small>Matter type</small><b id="detailMatter">—</b></div>
+       <div><small>Matter status at filing</small><b id="detailMatterStatus">—</b></div>
+       <div><small>Desired outcomes</small><b id="detailOutcomes">—</b></div>
+      </div>
+      <div class="particulars"><h4>Complaint narrative</h4><p id="particulars"></p></div>
+      <div class="particulars"><h4>Supporting files recorded</h4><ul class="evidence-list" id="evidenceList"></ul></div>
+     </div>
+    </section>
+    <section class="panel" style="margin-top:14px">
+     <div class="panel-head"><h3>Published case activity</h3><p>Only updates approved for the complainant are shown here. Internal notes remain confidential.</p></div>
+     <div class="timeline" id="timeline"></div>
+    </section>
+   </div>
+   <div>
+    <section class="panel ai-panel">
+     <div class="panel-head"><h3>AI progress evaluation</h3><p>An explanation of the status and public activity recorded in your case.</p></div>
+     <div class="panel-body">
+      <label class="ai-consent"><input id="aiConsent" type="checkbox"> I consent to the case status, complaint particulars and published updates being sent to the configured AI provider for this progress explanation. Contact details and common identity-number patterns are redacted.</label>
+      <button class="primary" id="evaluateButton" type="button">Evaluate my case progress</button>
+      <div id="aiResult" class="ai-output hidden"></div>
+      <p class="ai-disclaimer" id="aiDisclaimer">AI output is an explanation of the visible record only. It cannot see confidential internal work, decide the complaint or establish that a party has acted improperly.</p>
+     </div>
+    </section>
+    <section class="request-box">
+     <div class="panel-head"><h3>Send a follow-up or escalate</h3><p>Ask the Commission to review progress, contact the advocate, or notify both.</p></div>
+     <form id="requestForm" class="request-fields">
+      <div class="field"><label for="requestType">What would you like to do?</label><select id="requestType"><option value="concern">Raise a concern / request action</option><option value="withdrawal">Request withdrawal of this complaint</option></select></div>
+      <div class="field" id="recipientField"><label for="recipientScope">Who should receive your message?</label><select id="recipientScope"><option value="committee">Commission / Committee</option><option value="both">Commission and advocate</option><option value="advocate">Advocate only</option></select></div>
+      <div id="advocateConsentWrap" class="hidden"><label class="checkbox-line"><input type="checkbox" id="shareWithAdvocate"> I consent to sharing the message below with the advocate named in this complaint.</label></div>
+      <div id="withdrawalWarning" class="withdraw-note hidden">A withdrawal request is sent to the Commission for review. Your complaint remains open until an authorised officer approves it. Do not use this form if you only want to send a progress enquiry.</div>
+      <div id="withdrawalConfirmWrap" class="hidden"><label class="checkbox-line"><input type="checkbox" id="confirmWithdrawal"> I confirm that I am formally requesting withdrawal of this complaint.</label></div>
+      <div class="field"><label for="requestMessage">Your message</label><textarea id="requestMessage" maxlength="1800" required placeholder="Explain what you are concerned about, what response you have received, or what action you are requesting."></textarea></div>
+      <button class="primary" id="requestButton">Submit follow-up request</button>
+      <div id="requestMessageStatus" role="status"></div>
+     </form>
+    </section>
+    <section class="panel" style="margin-top:14px">
+     <div class="panel-head"><h3>Your requests and responses</h3><p>Messages you have sent and replies recorded by the Commission.</p></div>
+     <div class="panel-body" id="requestHistory"></div>
+    </section>
+   </div>
+  </div>
+  <div class="bottom-note">This portal displays the case particulars you submitted, recorded status changes and public communications. It does not reveal confidential staff notes, private evidence review or internal deliberations. A request sent through this portal is recorded for review; it does not guarantee a particular outcome.</div>
+  <button class="reopen" type="button" id="changeReference">Track a different case</button>
+ </section>
+</main>
+<footer class="footer">Advocates Complaints Commission · Demonstration Environment</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let currentReference='',currentCase=null;
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const dateTime=value=>value?new Date(value).toLocaleString():'Not recorded';
+const dateOnly=value=>value?new Date(value).toLocaleDateString():'Not recorded';
+const refPattern=/^ACC-\d{4}-[A-F0-9]{16,32}$/i;
+async function request(path,options={}){
+ const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'The request could not be completed.');
+ return data;
+}
+function setMessage(id,message,type='error'){
+ const element=$(id);element.className=type;element.textContent=message||'';
+}
+function statusClass(status){return ['Resolved','Closed','Withdrawn'].includes(status)?status:'';
+}
+function stageIndex(status){
+ if(status==='Received')return 0;
+ if(status==='Under review')return 1;
+ if(status==='Awaiting response')return 2;
+ if(status==='Investigation')return 3;
+ if(['ADR review','Tribunal referral'].includes(status))return 4;
+ return 5;
+}
+function renderStage(status){
+ const labels=['Received','Under review','Awaiting response','Investigation','ADR / referral'];
+ const index=stageIndex(status),terminal=['Resolved','Closed','Withdrawn'].includes(status);
+ $('stageCaption').textContent=terminal?'Recorded outcome: '+status:'Current recorded status: '+status;
+ $('stageSteps').innerHTML=labels.map((label,i)=>'<div class="stage-step '+(index>=i?'done':'')+'">'+(i+1)+'. '+label+'</div>').join('');
+ if(terminal)$('stageSteps').lastElementChild.classList.add('done');
+}
+function renderTimeline(events){
+ const host=$('timeline');
+ host.innerHTML=events.length?events.map(event=>'<article><b>'+escapeHtml(event.event_type)+'</b><p>'+escapeHtml(event.description)+'</p><time>'+escapeHtml(dateTime(event.created_at))+'</time></article>').join(''):'<div class="empty">No public case updates have been recorded yet.</div>';
+}
+function renderRequests(items){
+ const host=$('requestHistory');
+ host.innerHTML=items.length?items.map(item=>'<article class="request-card"><div class="request-top"><strong>'+(item.request_type==='withdrawal'?'Withdrawal request':'Follow-up message')+'</strong><span>'+escapeHtml(item.status)+'</span></div><small>Sent to '+escapeHtml(item.recipient_scope==='both'?'Commission and advocate':item.recipient_scope==='advocate'?'advocate':'Commission')+' · '+escapeHtml(dateTime(item.created_at))+'</small><p>'+escapeHtml(item.message)+'</p>'+(item.response?'<div class="response"><b>Commission response</b><p>'+escapeHtml(item.response)+'</p></div>':'<small>No response has been published yet.</small>')+'</article>').join(''):'<div class="empty">You have not submitted a follow-up request.</div>';
+}
+function renderEvaluation(evaluation){
+ if(!evaluation)return;
+ const result=$('aiResult');
+ result.classList.remove('hidden');
+ result.innerHTML='<h4>'+escapeHtml(evaluation.current_stage||'Progress evaluation')+'</h4><p>'+escapeHtml(evaluation.assessment||'')+'</p>'+
+ (evaluation.recorded_actions?.length?'<h5>Recorded progress</h5><ul>'+evaluation.recorded_actions.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>':'')+
+ (evaluation.not_visible_to_public?.length?'<h5>What this page cannot show</h5><ul>'+evaluation.not_visible_to_public.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>':'')+
+ (evaluation.possible_next_steps?.length?'<h5>Possible next steps</h5><ul>'+evaluation.possible_next_steps.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>':'')+
+ '<p class="ai-disclaimer">'+escapeHtml(evaluation.limitations||'')+'</p><p class="ai-disclaimer">Evaluated '+escapeHtml(dateTime(evaluation.generated_at||evaluation.saved_at))+' · '+escapeHtml(evaluation.model||'AI evaluation')+'</p>';
+}
+function renderCase(data){
+ const c=data.case;currentCase=c;
+ $('caseReference').textContent=c.reference;
+ $('caseTitle').textContent=c.advocate_name||'Complaint record';
+ $('caseReceived').textContent='Received '+dateTime(c.received_at);
+ $('caseStatus').textContent=c.status;$('caseStatus').className='status-pill '+statusClass(c.status);
+ $('metricCategory').textContent=c.category||'Not classified';
+ $('metricAdvocate').textContent=c.advocate_name||'Not recorded';
+ $('metricUpdated').textContent=dateOnly(c.updated_at);
+ $('metricEvidence').textContent=String((c.evidence||[]).length);
+ $('handlingTitle').textContent=c.handling?.taken_up?'The record shows that the case has progressed beyond initial receipt.':'The case is recorded as received; no later handling stage is visible yet.';
+ $('handlingDescription').textContent=c.handling?.assigned?'The case has an officer assignment recorded. Internal work and confidential notes are not displayed on this page.':c.handling?.taken_up?'A status change beyond initial receipt is recorded, but no named officer assignment is shown here.':'The current record does not show an assignment or later status. This does not prove that no internal work has occurred.';
+ renderStage(c.status);
+ $('detailAdvocate').textContent=c.advocate_name||'Not recorded';
+ $('detailFirm').textContent=c.firm_name||'Not recorded';
+ $('detailCounty').textContent=c.county||'Not recorded';
+ $('detailMatter').textContent=c.matter_type||'Not recorded';
+ $('detailMatterStatus').textContent=c.matter_status||'Not recorded';
+ $('detailOutcomes').textContent=(c.requested_outcomes||[]).join(', ')||'Not recorded';
+ $('particulars').textContent=c.particulars||'No narrative was returned with this case record.';
+ $('evidenceList').innerHTML=(c.evidence||[]).length?c.evidence.map(doc=>'<li><span>'+escapeHtml(doc.filename)+'</span><span>'+Math.round((Number(doc.byte_size)||0)/1024)+' KB</span></li>').join(''):'<li><span>No supporting files recorded.</span></li>';
+ renderTimeline(data.events||[]);
+ renderRequests(data.requests||[]);
+ if(data.latest_ai_evaluation)renderEvaluation(data.latest_ai_evaluation);
+ $('recipientScope').querySelector('option[value="advocate"]').disabled=!c.advocate_contact_available;
+ $('recipientScope').querySelector('option[value="both"]').disabled=!c.advocate_contact_available;
+ $('portal').classList.remove('hidden');
+ $('lookupMessage').textContent='';
+}
+async function openCase(reference){
+ const ref=String(reference||'').trim().toUpperCase();
+ if(!refPattern.test(ref)){setMessage('lookupMessage','Enter the complete tracking reference shown on your receipt.');return;}
+ const button=$('lookupButton');button.disabled=true;button.textContent='Opening…';
+ setMessage('lookupMessage','');
+ try{
+  const data=await request('/api/public/track/'+encodeURIComponent(ref));
+  currentReference=ref;renderCase(data);
+  $('reference').value=ref;
+  $('portal').scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(error){setMessage('lookupMessage',error.message);}
+ finally{button.disabled=false;button.textContent='Open case';}
+}
+$('lookupForm').addEventListener('submit',event=>{event.preventDefault();openCase($('reference').value);});
+$('changeReference').addEventListener('click',()=>{
+ currentReference='';currentCase=null;$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
+});
+$('requestType').addEventListener('change',()=>{
+ const withdrawal=$('requestType').value==='withdrawal';
+ $('recipientField').classList.toggle('hidden',withdrawal);
+ $('withdrawalWarning').classList.toggle('hidden',!withdrawal);
+ $('withdrawalConfirmWrap').classList.toggle('hidden',!withdrawal);
+ $('advocateConsentWrap').classList.toggle('hidden',withdrawal||!['advocate','both'].includes($('recipientScope').value));
+ if(withdrawal)$('recipientScope').value='committee';
+ $('requestButton').textContent=withdrawal?'Submit withdrawal request':'Send follow-up request';
+});
+$('recipientScope').addEventListener('change',()=>{
+ $('advocateConsentWrap').classList.toggle('hidden',!['advocate','both'].includes($('recipientScope').value));
+});
+$('requestForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(!currentReference)return;
+ const withdrawal=$('requestType').value==='withdrawal',scope=withdrawal?'committee':$('recipientScope').value;
+ if(withdrawal&&!$('confirmWithdrawal').checked){setMessage('requestMessageStatus','Confirm the withdrawal request before submitting.');return;}
+ if(['advocate','both'].includes(scope)&&!$('shareWithAdvocate').checked){setMessage('requestMessageStatus','Confirm that you consent to share the message with the advocate.');return;}
+ const button=$('requestButton');button.disabled=true;button.textContent='Submitting…';
+ setMessage('requestMessageStatus','');
+ try{
+  await request('/api/public/track/'+encodeURIComponent(currentReference)+'/requests',{method:'POST',body:JSON.stringify({
+   request_type:withdrawal?'withdrawal':'concern',recipient_scope:scope,message:$('requestMessage').value,
+   confirm_withdrawal:$('confirmWithdrawal').checked,share_with_advocate:$('shareWithAdvocate').checked
+  })});
+  $('requestMessage').value='';$('confirmWithdrawal').checked=false;$('shareWithAdvocate').checked=false;
+  setMessage('requestMessageStatus','Your request has been recorded. Email delivery may be queued if the mail provider is unavailable.','success');
+  await openCase(currentReference);
+ }catch(error){setMessage('requestMessageStatus',error.message);}
+ finally{button.disabled=false;button.textContent=withdrawal?'Submit withdrawal request':'Send follow-up request';}
+});
+$('evaluateButton').addEventListener('click',async()=>{
+ if(!currentReference)return;
+ if(!$('aiConsent').checked){setMessage('lookupMessage','Confirm AI processing consent before requesting an evaluation.');return;}
+ const button=$('evaluateButton');button.disabled=true;button.innerHTML='<span class="spinner"></span>Evaluating visible progress…';
+ $('aiResult').classList.remove('hidden');$('aiResult').textContent='The AI is reviewing the status and published activity for this case.';
+ try{
+  const data=await request('/api/public/track/'+encodeURIComponent(currentReference)+'/ai-progress',{method:'POST',body:JSON.stringify({provider_consent:true})});
+  renderEvaluation(data.evaluation);
+  $('aiDisclaimer').textContent=data.disclaimer||'AI-generated explanation of the public record only.';
+ }catch(error){$('aiResult').textContent=error.message;}
+ finally{button.disabled=false;button.textContent='Evaluate my case progress';}
+});
+(function restoreReferenceFromSubmission(){
+ try{
+  const ref=sessionStorage.getItem('acc_tracking_reference');
+  if(ref){sessionStorage.removeItem('acc_tracking_reference');$('reference').value=ref;openCase(ref);}
+ }catch{}
+})();
+</script>
+</body>
+</html>
