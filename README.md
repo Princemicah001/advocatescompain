@@ -9,7 +9,8 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 ### Public access
 - Existing guided ACC-01 complaint form and browser-side draft saving.
 - Server-side complaint submission and generated ACC reference.
-- Public case tracking by reference (status and public-safe events only).
+- Public case tracking by a high-entropy reference (current status and public-safe event timeline only).
+- Complainant email is required. The system sends an immediate receipt with the tracking reference and sends follow-up emails when staff change the case status, provided SMTP is configured.
 - Aggregated public statistics; no personal identities are exposed.
 
 ### Case management
