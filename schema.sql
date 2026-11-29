@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS case_documents (
   mime_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL,
   content BYTEA NOT NULL,
+  iv BYTEA,
+  auth_tag BYTEA,
   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -75,3 +77,6 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS iv BYTEA;
+ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS auth_tag BYTEA;
