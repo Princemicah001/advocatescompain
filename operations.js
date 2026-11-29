@@ -176,6 +176,33 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    await audit(req,'legal.research','legal_research',caseRow.rows[0]?.id||'unlinked',{source_count:sources.length});res.json(result);
   }catch(e){console.error('[legal research]',e.message);res.status(e.name==='TimeoutError'?504:500).json({error:'Legal research could not be completed. Verify the source library and retry.'});}
  });
+
+ app.post('/api/staff/management/ask',auth,rateLimit({windowMs:60000,limit:8,standardHeaders:true,legacyHeaders:false}),async(req,res)=>{
+  try{
+   const question=clean(req.body.question,500);
+   if(question.length<5)return res.status(400).json({error:'Enter a management question of at least five characters.'});
+   if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that aggregated institutional statistics may be sent to the configured AI provider.'});
+   if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'Configure GROQ_API_KEY to use the management assistant.'});
+   const [counts,status,county,category,monthly,workload,tasks,age,stages]=await Promise.all([
+    pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int concluded,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE due_at<NOW() AND status NOT IN ('Resolved','Closed','Withdrawn'))::int overdue FROM cases"),
+    pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status'),
+    pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases GROUP BY 1 ORDER BY total DESC LIMIT 20"),
+    pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
+    pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') month,COUNT(*)::int received,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int concluded FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
+    pool.query("SELECT u.full_name,u.role,u.max_active_cases,COUNT(DISTINCT c.id) FILTER(WHERE c.status NOT IN ('Resolved','Closed','Withdrawn'))::int active_cases,COUNT(DISTINCT t.id) FILTER(WHERE t.status NOT IN ('Completed','Cancelled'))::int open_tasks FROM staff_users u LEFT JOIN cases c ON c.assigned_to=u.id LEFT JOIN case_tasks t ON t.assigned_to=u.id WHERE u.active=TRUE GROUP BY u.id ORDER BY active_cases DESC"),
+    pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Open')::int open,COUNT(*) FILTER(WHERE status='In progress')::int in_progress,COUNT(*) FILTER(WHERE status='Blocked')::int blocked,COUNT(*) FILTER(WHERE due_at<NOW() AND status NOT IN ('Completed','Cancelled'))::int overdue FROM case_tasks"),
+    pool.query("SELECT CASE WHEN NOW()-received_at<INTERVAL '7 days' THEN '0-6 days' WHEN NOW()-received_at<INTERVAL '30 days' THEN '7-29 days' WHEN NOW()-received_at<INTERVAL '90 days' THEN '30-89 days' ELSE '90+ days' END age_band,COUNT(*)::int count FROM cases WHERE status NOT IN ('Resolved','Closed','Withdrawn') GROUP BY 1"),
+    pool.query("SELECT from_status,ROUND(AVG(EXTRACT(EPOCH FROM (next_at-created_at))/86400)::numeric,1) average_days,COUNT(*)::int transitions FROM (SELECT from_status,created_at,LEAD(created_at) OVER(PARTITION BY case_id ORDER BY created_at) next_at FROM case_workflow_transitions) x WHERE next_at IS NOT NULL GROUP BY from_status")
+   ]);
+   const data={counts:counts.rows,status:status.rows,county:county.rows,category:category.rows,monthly:monthly.rows,officer_workload:workload.rows,tasks:tasks.rows,open_case_age:age.rows,stage_duration:stages.rows};
+   const raw=await askGroq([{role:'system',content:'You are an institutional management intelligence assistant. Answer using only the supplied aggregated operational data. Do not invent figures, infer causation, identify complainants, judge advocates, infer guilt, or make legal conclusions. State when the data cannot answer. Explain the reporting period and denominator where relevant. Return JSON with answer, key_findings (array), limitations.'},{role:'user',content:'Management question: '+question+'\n\nAggregated operational data:\n'+JSON.stringify(data)}],true,{maxTokens:1600,timeoutMs:25000,temperature:.1});
+   const generated=parseModelJson(raw||'{}'),result={question,answer:clean(generated.answer||'The assistant did not return a supported answer.',8000),key_findings:Array.isArray(generated.key_findings)?generated.key_findings.slice(0,8).map(x=>clean(x,600)):[],limitations:clean(generated.limitations||'Based only on currently recorded operational data.',800),data};
+   await pool.query('INSERT INTO management_ai_runs(actor_id,question_enc,answer_enc) VALUES($1,$2,$3)',[req.user.id,enc({question}),enc(result)]);
+   await audit(req,'management.ai_query','management_ai',req.user.id,{question_length:question.length});
+   res.json(result);
+  }catch(e){console.error('[management assistant]',e.message);res.status(e.name==='TimeoutError'?504:502).json({error:'The management assistant could not complete this analysis. Retry with a narrower question.'});}
+ });
+
  app.get('/api/staff/legal/research/history',auth,async(req,res)=>{const r=await pool.query('SELECT id,query,source_manifest,created_at FROM legal_research_runs ORDER BY created_at DESC LIMIT 30');res.json({runs:r.rows});});
  return{ALLOWED_TRANSITIONS,ensureStageTasks,operationalScores,startTaskReminderWorker};
 };
