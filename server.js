@@ -2,6 +2,7 @@ require('dotenv').config();
 const express=require('express'),helmet=require('helmet'),compression=require('compression'),rateLimit=require('express-rate-limit'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),multer=require('multer'),{Pool}=require('pg'),crypto=require('crypto'),fs=require('fs'),path=require('path');
 const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:prod?{rejectUnauthorized:false}:undefined,max:10});
 app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
+app.use(express.static(path.join(__dirname,'public')));
 app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:12}));
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
 const idUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:2},fileFilter:(req,file,cb)=>['image/jpeg','image/png','image/webp'].includes(file.mimetype)?cb(null,true):cb(new Error('ID scans must be JPEG, PNG or WebP images.'))});
