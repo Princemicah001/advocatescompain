@@ -13,6 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     
     <script>
         tailwind.config = {
@@ -737,7 +738,7 @@ header.sticky>div:first-child{gap:8px}
             </div>
             <h2 class="text-xl sm:text-3xl font-semibold tracking-tight text-ink-950">Complaint Against an Advocate</h2>
             <p class="text-xs sm:text-sm text-ink-500 mt-2 leading-relaxed">
-                Complete the 4 steps below in <span class="text-ink-900 font-medium">BLOCK LETTERS</span>. Upload a clear scan or photo of your National ID/Passport to auto-extract your location and verify your name.
+                Complete the 4 steps below in <span class="text-ink-900 font-medium">BLOCK LETTERS</span>. You may scan your ID to help fill in details. The document image is processed in your browser only; it is never uploaded, saved or attached to your complaint.
             </p>
         </div>
 
@@ -849,9 +850,9 @@ header.sticky>div:first-child{gap:8px}
                                     <div>
                                         <div class="flex items-center gap-2">
                                             <i data-lucide="scan-line" class="w-4 h-4 text-ink-950"></i>
-                                            <h4 class="text-sm font-semibold text-ink-950">Scan or Upload ID / Passport</h4>
+                                            <h4 class="text-sm font-semibold text-ink-950">Use ID to fill your details</h4>
                                         </div>
-                                        <p class="text-xs text-ink-500 mt-1">Extracts ID number, County, Sub-County &amp; Location, and verifies your name.</p>
+                                        <p class="text-xs text-ink-500 mt-1">Scan a Kenyan National ID or passport. Text is read on this device and copied into the form. The image is not uploaded, saved or attached to your complaint.</p>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
@@ -1257,7 +1258,7 @@ header.sticky>div:first-child{gap:8px}
                             <div class="mt-4 p-3 border border-ink-200 bg-white space-y-2">
                                 <label for="evidenceFiles" class="block text-xs font-semibold text-ink-900">Upload supporting evidence (optional)</label>
                                 <input id="evidenceFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" class="block w-full text-xs text-ink-700">
-                                <p class="text-[11px] text-ink-500">Up to 5 files, 8 MB each. PDF, JPG, PNG and DOCX. Do not upload original identity documents here. Uploaded evidence is encrypted before storage.</p>
+                                <p class="text-[11px] text-ink-500">Up to 5 files, 8 MB each. PDF, JPG, PNG and DOCX. Do not upload identity documents here. Your optional ID scan is processed separately in your browser and is never attached. Evidence files selected here are encrypted before storage.</p>
                             </div>
                         </div>
                     </section>
@@ -1563,123 +1564,76 @@ header.sticky>div:first-child{gap:8px}
             }
         }
 
-        // Shared Gemini Vision Extraction & Name Verification
+        // On-device OCR only. The ID image is never sent to this app's server or an AI API.
         async function processIdImage(base64Data, mimeType, sourceLabel) {
             const statusBox = document.getElementById('idExtractionStatus');
             const btnLabel = document.getElementById('idUploadBtnLabel');
-
-            btnLabel.textContent = 'Extracting...';
+            btnLabel.textContent = 'Reading…';
             statusBox.classList.remove('hidden');
-            statusBox.innerHTML = `<div class="flex items-center gap-2 text-ink-700"><span class="inline-block w-3.5 h-3.5 border-2 border-ink-950 border-t-transparent rounded-full animate-spin"></span><span>Reading ID details &amp; verifying location...</span></div>`;
-
+            statusBox.innerHTML = '<p class="text-ink-700">Reading the document on this device. The image is not being uploaded or saved.</p>';
             try {
-                const apiKey = "";
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-                const payload = {
-                    contents: [{
-                        role: "user",
-                        parts: [
-                            {
-                                text: "Extract details from this Kenyan National ID card or Passport. Return JSON with: fullName (uppercase), idNumber, county (district/county of issue or residence in uppercase), subCounty (uppercase), division (uppercase), location (uppercase), subLocation (uppercase). Use empty string if not visible."
-                            },
-                            {
-                                inlineData: { mimeType, data: base64Data }
-                            }
-                        ]
-                    }],
-                    generationConfig: {
-                        responseMimeType: "application/json",
-                        responseSchema: {
-                            type: "OBJECT",
-                            properties: {
-                                fullName: { type: "STRING" },
-                                idNumber: { type: "STRING" },
-                                county: { type: "STRING" },
-                                subCounty: { type: "STRING" },
-                                division: { type: "STRING" },
-                                location: { type: "STRING" },
-                                subLocation: { type: "STRING" }
-                            }
-                        }
-                    }
-                };
-
-                const response = await fetchWithBackoff(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
+                    throw new Error('The on-device text reader could not load. You can still enter the details manually.');
+                }
+                const imageDataUrl = 'data:' + (mimeType || 'image/jpeg') + ';base64,' + base64Data;
+                const result = await window.Tesseract.recognize(imageDataUrl, 'eng');
+                const rawText = String(result?.data?.text || '');
+                if (!rawText.trim()) throw new Error('No readable text was found. Try a clearer, well-lit image.');
+                extractedIdData = parseKenyanIdentityText(rawText);
+                const fields = {fullName:'s1_fullname',idNumber:'s1_id_number',county:'s1_county',subCounty:'s1_sub_county',division:'s1_division',location:'s1_location',subLocation:'s1_sub_location'};
+                let filled = 0;
+                Object.entries(fields).forEach(([key,id]) => {
+                    const value = extractedIdData[key];
+                    const input = document.getElementById(id);
+                    if (value && input) { input.value = value.toUpperCase(); filled++; }
                 });
-
-                const result = await response.json();
-                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!rawJson) throw new Error('Could not parse document.');
-
-                extractedIdData = JSON.parse(rawJson);
-
-                // Populate extracted fields
-                if (extractedIdData.idNumber) document.getElementById('s1_id_number').value = extractedIdData.idNumber.toUpperCase();
-                if (extractedIdData.county) {
-                    document.getElementById('s1_county').value = extractedIdData.county.toUpperCase();
-                    if (!document.getElementById('s1_town').value) {
-                        document.getElementById('s1_town').value = extractedIdData.county.toUpperCase();
-                    }
-                }
-                if (extractedIdData.subCounty) document.getElementById('s1_sub_county').value = extractedIdData.subCounty.toUpperCase();
-                if (extractedIdData.division) document.getElementById('s1_division').value = extractedIdData.division.toUpperCase();
-                if (extractedIdData.location) document.getElementById('s1_location').value = extractedIdData.location.toUpperCase();
-                if (extractedIdData.subLocation) document.getElementById('s1_sub_location').value = extractedIdData.subLocation.toUpperCase();
-
-                // Auto-fill name if empty, otherwise validate match
-                const nameInput = document.getElementById('s1_fullname');
-                if (!nameInput.value.trim() && extractedIdData.fullName) {
-                    nameInput.value = extractedIdData.fullName.toUpperCase();
-                }
-
-                // Auto-add photocopy reminder to supporting docs
-                const docEntry = `COPY OF NATIONAL ID / PASSPORT (${sourceLabel.toUpperCase()})`;
-                if (!supportingDocs.some(d => d.includes('NATIONAL ID'))) {
-                    supportingDocs.unshift(docEntry);
-                    renderDocList();
-                }
-
-                validateNameMatch();
                 saveDraft(false);
-                btnLabel.textContent = 'Replace File';
+                btnLabel.textContent = 'Scan again';
+                statusBox.innerHTML = '<div class="space-y-1"><p class="font-semibold text-emerald-800">Text extraction complete — ' + filled + ' field(s) populated.</p><p class="text-ink-700">Review and correct every field. Email, phone number and postal address are not printed on an ID and must be entered manually.</p><p class="text-amber-800 font-medium">This is text extraction only. It does not prove the document is genuine or verify Kenyan citizenship.</p><p class="text-xs text-ink-500">The ID image was processed in this browser. It was not uploaded, saved as a file or attached to this complaint.</p></div>';
             } catch (err) {
                 btnLabel.textContent = 'Upload File';
-                statusBox.innerHTML = `<p class="text-ink-700">Document attached (${escapeHtml(sourceLabel)}). Please confirm or type your ID number and County below.</p>`;
+                statusBox.innerHTML = '<p class="text-amber-800">' + escapeHtml(err.message || 'Unable to read this image.') + '</p><p class="text-xs text-ink-500 mt-1">The image was not uploaded or attached. Enter the details manually instead.</p>';
+            } finally { base64Data = ''; }
+        }
+
+        function parseKenyanIdentityText(rawText) {
+            const lines = rawText.split(/\r?\n/).map(line => line.replace(/[^A-Z0-9 .,'’()/-]/gi,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+            const upper = lines.join('\n').toUpperCase();
+            const data = {fullName:'',idNumber:'',county:'',subCounty:'',division:'',location:'',subLocation:''};
+            const nameIndex = lines.findIndex(line => /\bNAME\b/i.test(line));
+            if (nameIndex >= 0) {
+                const sameLine = lines[nameIndex].replace(/^.*?\bNAME\b\s*[:.-]?\s*/i,'').trim();
+                const candidate = sameLine || lines[nameIndex+1] || '';
+                if (/[A-Z]{2,}\s+[A-Z]{2,}/i.test(candidate) && !/DATE OF BIRTH|PLACE OF ISSUE/i.test(candidate)) data.fullName = candidate.toUpperCase();
             }
+            const idMatch = upper.match(/\b(?:ID|IDENTITY|IDENTIFICATION)\s*(?:NO|NUMBER|NUM)?\s*[.:#-]?\s*([0-9]{6,10})\b/) ||
+                upper.match(/\bPASSPORT\s*(?:NO|NUMBER)?\s*[.:#-]?\s*([A-Z0-9]{7,9})\b/);
+            if (idMatch) data.idNumber = idMatch[1];
+            const patterns = [
+                ['county',/\bCOUNTY\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
+                ['subCounty',/\bSUB[- ]COUNTY\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
+                ['division',/\bDIVISION\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
+                ['location',/\bLOCATION\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/],
+                ['subLocation',/\bSUB[- ]LOCATION\s*[:.-]?\s*([A-Z][A-Z .'-]{2,})/]
+            ];
+            patterns.forEach(([key,pattern]) => {
+                const match = upper.match(pattern);
+                if (match) data[key] = match[1].split(/\b(?:DATE|SEX|NATIONALITY|SIGNATURE)\b/)[0].trim();
+            });
+            return data;
         }
 
         function validateNameMatch() {
-            if (!extractedIdData || !extractedIdData.fullName) return;
+            if (!extractedIdData?.fullName) return;
             const statusBox = document.getElementById('idExtractionStatus');
-            const enteredName = document.getElementById('s1_fullname').value.trim().toUpperCase();
-            const docName = extractedIdData.fullName.trim().toUpperCase();
-
-            const enteredTokens = enteredName.split(/\s+/).filter(Boolean);
-            const docTokens = docName.split(/\s+/).filter(Boolean);
-            const matches = enteredTokens.filter(t => docTokens.includes(t));
-            const isVerified = enteredTokens.length >= 2 && matches.length >= 2;
-
+            const entered = document.getElementById('s1_fullname').value.trim().toUpperCase().replace(/\s+/g,' ');
+            const extracted = extractedIdData.fullName.trim().toUpperCase().replace(/\s+/g,' ');
+            if (!entered) return;
+            const same = entered === extracted;
             statusBox.classList.remove('hidden');
-            if (isVerified) {
-                statusBox.innerHTML = `
-                    <div class="flex items-center justify-between text-emerald-700 font-medium">
-                        <span class="flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Name verified against ID (${escapeHtml(docName)})</span>
-                        <span class="font-mono text-[11px]">ID: ${escapeHtml(extractedIdData.idNumber || 'EXTRACTED')}</span>
-                    </div>
-                `;
-            } else {
-                statusBox.innerHTML = `
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-800">
-                        <span>ID reads <strong>${escapeHtml(docName)}</strong>. Ensure your entered name matches your ID.</span>
-                        <button type="button" onclick="applyExtractedName()" class="underline font-medium text-ink-950 shrink-0 text-left">Use ID Name</button>
-                    </div>
-                `;
-            }
-            lucide.createIcons();
+            statusBox.innerHTML = '<p class="' + (same ? 'text-emerald-800' : 'text-amber-800') + ' font-medium">' +
+                (same ? 'Entered name matches the text read from the document.' : 'Entered name differs from the text read from the document. Please review it.') +
+                '</p><p class="text-xs text-ink-500 mt-1">A text match is not identity authentication or proof of citizenship.</p>';
         }
 
         function applyExtractedName() {
@@ -1853,7 +1807,7 @@ header.sticky>div:first-child{gap:8px}
         function renderDocList() {
             const list = document.getElementById('docList');
             if (supportingDocs.length === 0) {
-                list.innerHTML = `<li class="px-3.5 py-2.5 text-xs text-ink-500">No supporting photocopies listed yet.</li>`;
+                list.innerHTML = `<li class="px-3.5 py-2.5 text-xs text-ink-500">No supporting documents listed yet. Your ID scan is never included here.</li>`;
                 return;
             }
             list.innerHTML = supportingDocs.map((doc, idx) => `
@@ -1913,6 +1867,7 @@ header.sticky>div:first-child{gap:8px}
             const form = document.getElementById('accForm');
             const data = {};
             new FormData(form).forEach((value, key) => {
+                if (key === 's1_id_number') return; // Identity number is not persisted in the local draft.
                 if (data[key]) {
                     if (!Array.isArray(data[key])) data[key] = [data[key]];
                     data[key].push(value);
@@ -1934,7 +1889,7 @@ header.sticky>div:first-child{gap:8px}
                 const form = document.getElementById('accForm');
 
                 Object.keys(data).forEach(key => {
-                    if (key.startsWith('_')) return;
+                    if (key.startsWith('_') || key === 's1_id_number') return;
                     const elements = form.elements[key];
                     if (!elements) return;
 
