@@ -8,7 +8,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 
 ### Public access
 - Guided, mobile-first ACC-01 complaint form with conditional sections and browser-side draft saving.
-- Optional two-sided ID capture with rear camera, supported-device flashlight, in-browser image compression and transient Qwen Vision text extraction. ID images are not stored by this application; explicit consent is required before sending them to the Qwen provider.
+- Optional two-sided ID capture with rear camera, supported-device flashlight, in-browser image compression and transient Groq Qwen 3.8 vision extraction. ID images are not stored by this application; explicit consent is required before sending them to Groq.
 - Transactional complaint submission, generated ACC reference and idempotent retry handling.
 - Optional neutral pending-complaint email notice to the advocate when an advocate email address is supplied; this is a notice, not a full complaint/evidence disclosure.
 - Public case tracking by a high-entropy reference (current status and public-safe event timeline only).
@@ -26,7 +26,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 
 ### Groq AI
 - Groq Chat Completions API for complaint category, priority and administrative triage recommendations.
-- Qwen Vision (Alibaba Cloud Model Studio) for two-sided ID text extraction. Configure `QWEN_API_KEY`; optional `QWEN_MODEL` and `QWEN_BASE_URL`.
+- Groq vision model `qwen/qwen3.8-27b` for ID and consented image-evidence OCR, using the existing `GROQ_API_KEY`.
 - Officer-facing AI case brief with allegations, supplied facts, investigation issues, evidence gaps, fair-process checks and suggested next administrative steps.
 - AI outputs are recommendations. The system does not determine liability, decide ADR suitability, issue sanctions or file tribunal charges.
 - If GROQ_API_KEY is absent, complaint intake uses a rules-based fallback and the AI brief endpoint returns 503.
@@ -52,7 +52,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
    - APP_ENCRYPTION_KEY (64 hexadecimal characters; generate with: openssl rand -hex 32)
    - ADMIN_EMAIL and a strong ADMIN_PASSWORD
    - GROQ_API_KEY and optionally GROQ_MODEL
-   - QWEN_API_KEY for two-sided ID text extraction; optionally set QWEN_MODEL and QWEN_BASE_URL
+   - `GROQ_API_KEY` and optionally `GROQ_VISION_MODEL=qwen/qwen3.8-27b` for image OCR
 7. Start with: npm start
 
 The server runs on port 3000 by default. The database schema is applied automatically at startup. The initial admin user is created once if the configured email does not already exist.
@@ -69,7 +69,7 @@ The server runs on port 3000 by default. The database schema is applied automati
 4. Build command: npm install
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
-7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, GROQ_API_KEY and QWEN_API_KEY. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
+7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD and GROQ_API_KEY. Optional vision/OCR settings: `GROQ_VISION_MODEL`, `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
 8. Add BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME and PUBLIC_APP_URL in Render. Verify the sender address/domain in Brevo before expecting delivery. The application calls Brevo over HTTPS and does not use SMTP.
 9. Deploy and confirm /api/health returns database connected and AI enabled.
 
@@ -101,7 +101,7 @@ Staff endpoints require Authorization: Bearer <token>.
 
 This is a working foundation, not yet a production-ready case-management deployment:
 - Email receipts and status-change notifications use the Brevo HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Delivery is at-least-once: a rare timeout after provider acceptance can produce a duplicate. The advocate response portal is not implemented yet.
-- Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage in PostgreSQL. The existing ID image/OCR interaction remains client-side; do not upload identity scans until a privacy-preserving verification provider and legal basis are agreed.
+- Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage. Evidence extraction runs in a background queue: PDF.js reads PDF text and Tesseract.js OCRs scanned pages locally; Mammoth extracts DOCX text; Groq Qwen 3.8 reads image evidence only when the user consents. Extracted text is encrypted at rest and visible only to authenticated staff.
 - Staff assignment is available in the case detail workspace; workload balancing and automatic routing are not implemented yet.
 - Public dashboard uses aggregated totals and category/month series; suppress small groups before publication to reduce re-identification risk.
 - ADR and tribunal are workflow statuses only; approved templates, statutory timelines and authorised human decisions must be validated with ACC/legal subject-matter experts.
