@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     
     <script>
         tailwind.config = {
@@ -1544,6 +1544,8 @@ header.sticky>div:first-child{gap:8px}
 
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
             const base64Data = dataUrl.split(',')[1];
+            canvas.width = 0;
+            canvas.height = 0;
             closeIdScanner();
 
             await processIdImage(base64Data, 'image/jpeg', 'SCANNED_ID_CARD.JPG');
@@ -1575,8 +1577,9 @@ header.sticky>div:first-child{gap:8px}
                 if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
                     throw new Error('The on-device text reader could not load. You can still enter the details manually.');
                 }
-                const imageDataUrl = 'data:' + (mimeType || 'image/jpeg') + ';base64,' + base64Data;
+                let imageDataUrl = 'data:' + (mimeType || 'image/jpeg') + ';base64,' + base64Data;
                 const result = await window.Tesseract.recognize(imageDataUrl, 'eng');
+                imageDataUrl = '';
                 const rawText = String(result?.data?.text || '');
                 if (!rawText.trim()) throw new Error('No readable text was found. Try a clearer, well-lit image.');
                 extractedIdData = parseKenyanIdentityText(rawText);
