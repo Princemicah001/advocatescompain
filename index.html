@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Advocates Complaints Commission | Public Complaints Portal — Prototype</title>
+    <title>Advocates Complaints Commission | Public Complaints Portal (Prototype)</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter & JetBrains Mono -->
@@ -87,195 +87,175 @@
             }
         }
     
-        /* Kenyan public-service portal design system */
-        :root {
-            --gov-navy: #092b50;
-            --gov-blue: #123f70;
-            --gov-blue-deep: #071f3b;
-            --gov-red: #9d1c2b;
-            --gov-green: #17613b;
-            --gov-gold: #b58a36;
-            --gov-ink: #172536;
-            --gov-muted: #5b6877;
-            --gov-border: #d6dee7;
-            --gov-surface: #f3f6f9;
+        /* ACC public-service design system — benchmarked against Kenyan public portals */
+        :root{
+            --acc-navy:#142b3b;
+            --acc-navy-deep:#0d1e2b;
+            --acc-blue:#29465c;
+            --acc-red:#9b2432;
+            --acc-green:#24583f;
+            --acc-gold:#a98342;
+            --acc-ink:#202a32;
+            --acc-muted:#5b6670;
+            --acc-line:#d7d5cf;
+            --acc-paper:#f5f3ed;
+            --acc-white:#fff;
         }
-        body { color: var(--gov-ink); background: #f5f7fa; }
-        .gov-masthead { background: #fff; border-bottom: 4px solid var(--gov-red); }
-        .gov-masthead-inner {
-            max-width: 1200px; margin: 0 auto; padding: 12px 24px;
-            min-height: 94px; display: flex; align-items: center; gap: 18px;
+        html{font-size:16px;scroll-behavior:smooth;scroll-padding-top:20px}
+        body{font-family:Arial,Helvetica,sans-serif;color:var(--acc-ink);background:#fff;font-size:1rem;line-height:1.65}
+        button,input,select,textarea{font:inherit}
+        a{color:inherit}
+        :focus-visible{outline:3px solid #bd8b2f!important;outline-offset:3px}
+        .utility-brand{display:flex;flex-direction:column;gap:0;line-height:1.25}
+        .utility-brand .utility-kicker{font-size:10px;letter-spacing:.13em;font-weight:700;color:#d6e0e8}
+        .utility-brand strong{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#fff}
+        header.sticky{position:relative!important;top:auto!important;background:var(--acc-navy)!important;border:0!important;box-shadow:none!important}
+        header.sticky>div:first-child{max-width:1280px;min-height:48px;height:auto;padding:7px 24px}
+        header.sticky button,header.sticky h1{color:#fff!important}
+        header.sticky .bg-ink-950{background:#fff!important;color:var(--acc-navy)!important}
+        header.sticky .border-ink-200{border-color:#ffffff45!important}
+        header.sticky .text-ink-500,header.sticky .text-ink-700{color:#e2e8ed!important}
+        header.sticky button{border-radius:2px}
+        .gov-masthead{background:#fff;border-bottom:4px solid var(--acc-red)}
+        .gov-masthead-inner{max-width:1280px;min-height:112px;margin:auto;padding:17px 26px;display:flex;align-items:center;gap:22px}
+        .gov-national-crest{width:78px;height:82px;object-fit:contain;flex:0 0 auto;background:#fff}
+        .gov-masthead-copy,.gov-masthead-commission{display:flex;flex-direction:column;gap:3px}
+        .gov-masthead-copy span{font-size:11px;color:var(--acc-red);font-weight:700;letter-spacing:.09em}
+        .gov-masthead-copy strong,.gov-masthead-commission strong{font-family:Arial,Helvetica,sans-serif;font-size:21px;line-height:1.2;letter-spacing:0;color:var(--acc-navy);font-weight:700}
+        .gov-masthead-copy small,.gov-masthead-commission small{font-size:13px;color:#56636e;letter-spacing:.02em}
+        .gov-masthead-divider{height:58px;width:1px;background:var(--acc-line);margin:0 4px}
+        .gov-masthead-commission{border-left:3px solid var(--acc-gold);padding-left:18px}
+        .gov-masthead-commission span{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--acc-green)}
+        .gov-masthead-commission strong{font-size:15px}
+        .gov-masthead-mark{margin-left:auto;border:1px solid #d7d5cf;padding:9px 11px;color:#6c3339;font:700 10px/1.45 Arial,sans-serif;letter-spacing:.04em;text-align:center;white-space:nowrap}
+        .acc-service-nav{background:#f2f0e9;border-bottom:1px solid #d5d1c7}
+        .acc-service-nav-inner{max-width:1280px;margin:auto;min-height:52px;padding:0 26px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+        .acc-nav-links{display:flex;align-items:center;gap:0;min-width:0}
+        .acc-nav-links a{display:inline-flex;align-items:center;min-height:52px;padding:0 16px;border-right:1px solid #dedbd3;text-decoration:none;font-size:14px;font-weight:600;color:#263b4a;white-space:nowrap}
+        .acc-nav-links a:first-child{padding-left:0}
+        .acc-nav-links a:hover{background:#e7e4dc;color:#8e1f2b;text-decoration:underline;text-underline-offset:4px}
+        .acc-accessibility{display:flex;align-items:center;gap:5px;white-space:nowrap;color:#4f5a63;font-size:12px}
+        .acc-accessibility span{margin-right:4px}
+        .acc-accessibility button{width:30px;height:30px;border:1px solid #bfc2c1;background:#fff;color:#20394a;font-weight:700}
+        .acc-accessibility button:hover{background:var(--acc-navy);color:#fff}
+        .acc-hero{min-height:560px;display:flex;align-items:center;background:var(--acc-navy-deep)!important;border:0!important}
+        .acc-hero>img{opacity:.66!important;filter:saturate(.78) contrast(1.1)!important;object-position:center 40%}
+        .acc-hero>div.absolute{background:linear-gradient(90deg,rgba(8,25,37,.96) 0%,rgba(8,25,37,.82) 48%,rgba(8,25,37,.32) 100%)!important}
+        .acc-hero>div.relative{max-width:1280px;width:100%;padding:88px 26px 82px}
+        .acc-hero>div.relative>div{max-width:780px}
+        .acc-hero h2{font-family:Georgia,'Times New Roman',serif;font-size:clamp(2.8rem,5vw,4.35rem);font-weight:700;line-height:1.08;letter-spacing:-.025em;max-width:850px}
+        .acc-hero p{font-size:18px;line-height:1.75;max-width:720px;color:#edf1f4}
+        .acc-hero button,.acc-hero a{min-height:50px;border-radius:2px;font-size:15px;font-weight:700}
+        .acc-hero .grid{max-width:650px}
+        .acc-hero .grid span{font-size:12px}
+        .acc-hero .grid div>span:last-child{font-size:15px}
+        #landingView>section:nth-of-type(2){background:#f3f1ea!important;border-bottom:1px solid var(--acc-line)}
+        #landingView>section:nth-of-type(2)>div,#filing-guidelines,#public-intelligence>div{max-width:1280px}
+        #landingView>section:nth-of-type(2)>div{padding-top:25px;padding-bottom:25px}
+        #landingView>section:nth-of-type(2) p{font-size:13px;letter-spacing:.08em}
+        #landingView>section:nth-of-type(2) .grid>div{border:1px solid #d8d5cd;border-radius:2px;box-shadow:none;padding:16px;background:#fff}
+        #landingView>section:nth-of-type(2) .grid>div>div{min-width:0}
+        #filing-guidelines{padding-top:72px;padding-bottom:76px;gap:66px}
+        #filing-guidelines h3{font-family:Georgia,'Times New Roman',serif;color:var(--acc-navy);font-size:clamp(1.8rem,3vw,2.35rem);line-height:1.2}
+        #filing-guidelines h4{font-size:17px}
+        #filing-guidelines p{font-size:16px;line-height:1.8;color:#3d4850}
+        #filing-guidelines .text-xs{font-size:14px!important;line-height:1.65}
+        #filing-guidelines .text-sm{font-size:16px!important}
+        #filing-guidelines .text-\\[10px\\],#filing-guidelines .text-\\[11px\\]{font-size:12px!important}
+        #filing-guidelines .rounded-md{border-radius:2px}
+        #filing-guidelines .border-ink-200{border-color:var(--acc-line)}
+        #filing-guidelines .bg-ink-50\\/40{background:#f7f6f2}
+        #filing-guidelines .bg-ink-950{background:var(--acc-navy)!important}
+        #public-intelligence{background:#f7f6f2!important;border-color:var(--acc-line)}
+        #public-intelligence>div{padding-top:62px;padding-bottom:62px}
+        #public-intelligence h3{font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.8rem,3vw,2.3rem);color:var(--acc-navy)}
+        #public-intelligence p{font-size:15px;line-height:1.7}
+        #public-intelligence .grid>div{background:#fff!important;border:1px solid var(--acc-line);border-top:3px solid var(--acc-navy);padding:20px}
+        #public-intelligence .grid strong{font-size:34px}
+        #complaint-tracking{max-width:700px;background:#fff;border:1px solid var(--acc-line);border-top:4px solid var(--acc-red);padding:25px}
+        #complaint-tracking h4{font-size:20px;color:var(--acc-navy)}
+        #complaint-tracking input{min-height:50px;font-size:16px;border:1px solid #aeb8bf}
+        #complaint-tracking button{min-height:50px;padding:0 22px;background:var(--acc-navy);font-size:15px;font-weight:700;border-radius:2px}
+        #formView{max-width:1280px}
+        #formView h2,#formView h3,#formView h4{color:var(--acc-navy)}
+        #formView .form-step{background:#fff;border:1px solid var(--acc-line);border-top:4px solid var(--acc-navy);padding:clamp(18px,3vw,32px);border-radius:2px;box-shadow:none}
+        #formView input:not([type=checkbox]):not([type=radio]),#formView select,#formView textarea{width:100%;min-height:49px;border:1px solid #aeb8bf;border-radius:2px;background:#fff;color:#202a32;padding:11px 13px;font-size:16px}
+        #formView textarea{min-height:130px}
+        #formView input:focus,#formView select:focus,#formView textarea:focus{outline:3px solid #a9834238!important;border-color:var(--acc-navy)!important;box-shadow:none!important}
+        #formView label{font-size:15px;color:#263943;font-weight:600}
+        #formView .text-xs{font-size:14px!important}
+        #formView .text-sm{font-size:16px!important}
+        #formView .bg-ink-950{background:var(--acc-navy)!important}
+        #formView .text-ink-950{color:var(--acc-navy)!important}
+        #formView .border-ink-200{border-color:var(--acc-line)}
+        #formView .bg-ink-50\\/70{background:#f4f2ec}
+        #progressBar{background:var(--acc-red)!important}
+        footer{background:#eae8e1!important;border-top:4px solid var(--acc-navy)!important;margin-top:0!important}
+        footer>div{max-width:1280px}
+        footer span{font-size:13px;line-height:1.6}
+        .gov-emblem{display:none!important}
+        @media(max-width:900px){
+            .gov-masthead-inner{min-height:98px;padding:14px 18px;gap:15px}
+            .gov-national-crest{width:65px;height:70px}
+            .gov-masthead-copy strong{font-size:17px}
+            .gov-masthead-commission{display:none}
+            .acc-service-nav-inner{padding:0 18px;gap:12px;overflow-x:auto}
+            .acc-nav-links{overflow-x:auto;scrollbar-width:thin}
+            .acc-nav-links a{padding:0 12px;font-size:13px}
+            .acc-accessibility{display:none}
+            .acc-hero{min-height:520px}
+            .acc-hero>div.relative{padding:76px 22px}
         }
-        .gov-masthead-inner > img, .gov-emblem { width: 66px; height: 66px; flex: 0 0 auto; } .gov-emblem { display:grid; place-items:center; border:2px solid var(--gov-navy); border-radius:50%; color:var(--gov-navy); font:700 17px Georgia; }
-        .gov-masthead-copy, .gov-masthead-commission { display: flex; flex-direction: column; gap: 3px; }
-        .gov-masthead-copy span { color: var(--gov-red); font-size: 10px; font-weight: 800; letter-spacing: .16em; }
-        .gov-masthead-copy strong, .gov-masthead-commission strong { color: var(--gov-navy); font-family: Georgia,serif; font-size: 15px; letter-spacing: .025em; }
-        .gov-masthead-copy small, .gov-masthead-commission small { color: #536274; font-size: 10px; letter-spacing: .08em; }
-        .gov-masthead-divider { height: 52px; width: 1px; background: #cbd5df; margin: 0 8px; }
-        .gov-masthead-commission { border-left: 3px solid var(--gov-gold); padding-left: 16px; }
-        .gov-masthead-commission span { color: var(--gov-green); font-size: 9px; font-weight: 800; letter-spacing: .15em; }
-        .gov-masthead-mark { margin-left: auto; color: #8a96a3; border: 1px solid #d7dfe7; padding: 8px 12px; font: 700 10px/1.2 Arial,sans-serif; letter-spacing: .18em; }
-        header.sticky { position: relative !important; top: auto !important; background: var(--gov-navy) !important; border: 0 !important; box-shadow: 0 2px 8px #071f3b20; }
-        header.sticky > div:first-child { max-width: 1200px; min-height: 62px; }
-        header.sticky button, header.sticky h1 { color: #fff !important; }
-        header.sticky img { filter: none; }
-        header.sticky .bg-ink-950 { background: #fff !important; color: var(--gov-navy) !important; }
-        header.sticky .border-ink-200 { border-color: #ffffff35 !important; }
-        header.sticky .text-ink-500, header.sticky .text-ink-700 { color: #dce7f2 !important; }
-        #landingView > section:first-of-type {
-            min-height: 490px; display: flex; align-items: center;
-            background: var(--gov-blue-deep) !important; border: 0 !important;
+        @media(max-width:640px){
+            html{font-size:16px}
+            header.sticky>div:first-child{min-height:48px;padding:7px 14px}
+            .utility-brand .utility-kicker{font-size:9px}
+            .utility-brand strong{font-size:12px}
+            header.sticky #headerStartBtn{font-size:12px;padding:8px 11px}
+            .gov-masthead-inner{min-height:80px;padding:10px 14px;gap:12px}
+            .gov-national-crest{width:52px;height:58px}
+            .gov-masthead-copy span{font-size:9px;letter-spacing:.05em}
+            .gov-masthead-copy strong{font-size:14px;line-height:1.25}
+            .gov-masthead-copy small{font-size:10px;line-height:1.3}
+            .gov-masthead-divider,.gov-masthead-commission,.gov-masthead-mark{display:none}
+            .acc-service-nav-inner{padding:0 12px;min-height:48px}
+            .acc-nav-links a{min-height:48px;padding:0 12px;font-size:12px}
+            .acc-hero{min-height:560px}
+            .acc-hero>img{object-position:56% center;opacity:.55!important}
+            .acc-hero>div.absolute{background:linear-gradient(90deg,rgba(8,25,37,.91),rgba(8,25,37,.70))!important}
+            .acc-hero>div.relative{padding:66px 18px}
+            .acc-hero h2{font-size:clamp(2.35rem,10vw,3.15rem);line-height:1.1}
+            .acc-hero p{font-size:16px;line-height:1.7}
+            .acc-hero button,.acc-hero a{width:100%;min-height:50px}
+            .acc-hero .grid{grid-template-columns:1fr 1fr;gap:14px}
+            .acc-hero .grid>div:last-child{grid-column:1/-1}
+            #landingView>section:nth-of-type(2)>div{padding:20px 14px}
+            #landingView>section:nth-of-type(2) .grid{grid-template-columns:1fr 1fr;gap:9px}
+            #landingView>section:nth-of-type(2) .grid>div{padding:12px}
+            #filing-guidelines{padding:46px 17px;gap:46px}
+            #filing-guidelines p{font-size:16px}
+            #filing-guidelines .text-xs{font-size:14px!important}
+            #public-intelligence>div{padding:44px 17px}
+            #public-intelligence .grid>div{padding:15px}
+            #complaint-tracking{padding:18px}
+            #formView{padding:22px 14px 42px}
+            #formView .form-step{padding:19px 15px}
+            #formView button,#formView a{min-height:46px}
+            footer>div{padding:0 16px}
         }
-        #landingView > section:first-of-type > img {
-            opacity: .48 !important; filter: saturate(.82) contrast(1.08) !important;
-            object-position: center 42%;
+        @media(prefers-reduced-motion:reduce){
+            *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}
         }
-        #landingView > section:first-of-type > div.absolute {
-            background: linear-gradient(90deg,rgba(5,25,48,.96) 0%,rgba(7,34,63,.86) 52%,rgba(7,34,63,.46) 100%) !important;
-        }
-        #landingView > section:first-of-type > div.relative { max-width: 1200px; width: 100%; padding-top: 82px; padding-bottom: 82px; }
-        #landingView h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: -.025em; max-width: 760px; }
-        #landingView > section:nth-of-type(2) { background: #fff !important; border-bottom: 1px solid var(--gov-border); }
-        #landingView > section:nth-of-type(2) > div, #filing-guidelines { max-width: 1200px; }
-        #filing-guidelines { padding-top: 64px; padding-bottom: 72px; }
-        #filing-guidelines h3 { font-family: Georgia,serif; color: var(--gov-navy); }
-        #filing-guidelines .rounded-md { border-radius: 3px; }
-        #filing-guidelines .border-ink-200 { border-color: var(--gov-border); }
-        #filing-guidelines .bg-ink-50\/40 { background: #f7f9fb; }
-        #formView { max-width: 1200px; }
-        #formView h2, #formView h3, #formView h4 { color: var(--gov-navy); }
-        #formView .form-step { background: #fff; border: 1px solid var(--gov-border); border-top: 4px solid var(--gov-blue); padding: clamp(16px,3vw,30px); border-radius: 3px; }
-        #formView input:not([type=checkbox]):not([type=radio]), #formView select, #formView textarea {
-            width: 100%; min-height: 44px; border: 1px solid #b9c6d3; border-radius: 3px;
-            background: #fff; color: #172536; padding: 10px 12px; font-size: 14px;
-        }
-        #formView input:focus, #formView select:focus, #formView textarea:focus {
-            outline: 3px solid #1b5b9630; border-color: var(--gov-blue) !important; box-shadow: none !important;
-        }
-        #formView label { color: #24364a; font-weight: 600; }
-        #formView button { border-radius: 3px; }
-        #formView .bg-ink-950 { background: var(--gov-navy) !important; }
-        #formView .text-ink-950 { color: var(--gov-navy) !important; }
-        #formView .border-ink-200 { border-color: var(--gov-border); }
-        #formView .bg-ink-50\/70 { background: #f4f7fa; }
-        #progressBar { background: var(--gov-gold) !important; }
-        button, a { -webkit-tap-highlight-color: transparent; }
-        @media (max-width: 640px) {
-            .gov-masthead-inner { min-height: 76px; padding: 9px 14px; gap: 10px; }
-            .gov-masthead-inner > img, .gov-emblem { width: 48px; height: 48px; }
-            .gov-masthead-copy strong, .gov-masthead-commission strong { font-size: 11px; line-height: 1.25; }
-            .gov-masthead-copy small, .gov-masthead-commission small { font-size: 8px; line-height: 1.25; }
-            .gov-masthead-copy span, .gov-masthead-commission span { font-size: 8px; }
-            .gov-masthead-divider { height: 42px; margin: 0 1px; }
-            .gov-masthead-commission { padding-left: 10px; }
-            .gov-masthead-mark { display: none; }
-            #landingView > section:first-of-type { min-height: 520px; }
-            #landingView > section:first-of-type > div.relative { padding: 58px 20px; }
-            #landingView h2 { font-size: clamp(2rem,9vw,2.8rem); line-height: 1.12; }
-            #landingView > section:nth-of-type(2) > div { padding-top: 18px; padding-bottom: 18px; }
-            #filing-guidelines { padding: 42px 18px; gap: 42px; }
-            #formView { padding: 22px 14px 40px; }
-            #formView .form-step { padding: 17px 14px; }
-            #formView button, #formView a { min-height: 42px; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
-        }
-
-    
-        /* Institutional redesign: restrained Kenyan public-service palette and accessible type */
-        :root {
-            --gov-navy:#142b3b; --gov-blue:#263f52; --gov-blue-deep:#0d1e2b;
-            --gov-red:#8f2430; --gov-green:#315b47; --gov-gold:#a9823c;
-            --gov-ink:#202a32; --gov-muted:#596672; --gov-border:#d8d4cb;
-            --gov-surface:#f4f1e9;
-        }
-        body { font-size:16px; line-height:1.65; background:#f7f5f0; color:#202a32; }
-        .gov-masthead { border-bottom:3px solid var(--gov-red); background:#fff; }
-        .gov-masthead-inner { max-width:1240px; min-height:106px; padding:16px 28px; gap:20px; }
-        .gov-national-crest { width:70px; height:78px; object-fit:contain; flex:0 0 auto; }
-        .gov-masthead-copy span,.gov-masthead-commission span { font-size:11px; letter-spacing:.13em; }
-        .gov-masthead-copy strong,.gov-masthead-commission strong { font-size:18px; letter-spacing:0; }
-        .gov-masthead-copy small,.gov-masthead-commission small { font-size:12px; letter-spacing:.035em; }
-        .gov-masthead-mark { color:#6b3035; border-color:#d8c8c5; font-size:10px; line-height:1.5; letter-spacing:.08em; }
-        header.sticky { background:#142b3b !important; }
-        header.sticky > div:first-child { max-width:1240px; min-height:72px; }
-        #landingView > section:first-of-type { min-height:590px; background:#0d1e2b !important; }
-        #landingView > section:first-of-type > img { opacity:.72 !important; filter:saturate(.78) contrast(1.12) !important; object-position:center 38%; }
-        #landingView > section:first-of-type > div.absolute { background:linear-gradient(90deg,rgba(8,24,36,.94) 0%,rgba(8,24,36,.76) 48%,rgba(8,24,36,.30) 100%) !important; }
-        #landingView > section:first-of-type > div.relative { max-width:1240px; padding-top:104px; padding-bottom:104px; }
-        #landingView h2 { font-family:Georgia,'Times New Roman',serif; font-size:clamp(2.8rem,5.1vw,4.5rem); line-height:1.08; max-width:850px; letter-spacing:-.025em; }
-        #landingView > section:nth-of-type(2) > div,#filing-guidelines { max-width:1240px; }
-        #filing-guidelines { padding-top:76px; padding-bottom:82px; }
-        #filing-guidelines h3 { font-size:clamp(1.7rem,3vw,2.25rem); }
-        #filing-guidelines p { font-size:16px; line-height:1.8; color:#35424c; }
-        #filing-guidelines .text-xs { font-size:14px !important; line-height:1.6; }
-        #filing-guidelines .text-sm { font-size:16px !important; }
-        #filing-guidelines .text-\[10px\],#filing-guidelines .text-\[11px\] { font-size:12px !important; }
-        #landingView .text-xs { font-size:14px !important; }
-        #landingView .text-sm { font-size:16px !important; }
-        #landingView .text-\[10px\],#landingView .text-\[11px\] { font-size:12px !important; }
-        #landingView .rounded-md { border-radius:3px; }
-        #landingView .bg-ink-50\/70 { background:#f3f0e8 !important; }
-        #landingView .border-ink-200 { border-color:#d8d4cb !important; }
-        #landingView .bg-ink-950 { background:#142b3b !important; }
-        #landingView .text-ink-950 { color:#142b3b !important; }
-        #landingView > section:first-of-type .bg-ink-950 { background:#142b3b !important; }
-        #formView { max-width:1240px; }
-        #formView .form-step { border-radius:3px; border-top-color:#8f2430; }
-        #formView label { font-size:15px; }
-        #formView input:not([type=checkbox]):not([type=radio]),#formView select,#formView textarea { font-size:16px; min-height:48px; }
-        #formView .text-xs { font-size:14px !important; }
-        #formView .text-sm { font-size:16px !important; }
-        .gov-emblem { display:none !important; }
-        @media(max-width:640px) {
-            .gov-masthead-inner { min-height:78px; padding:10px 14px; gap:10px; }
-            .gov-national-crest { width:48px; height:56px; }
-            .gov-masthead-copy strong,.gov-masthead-commission strong { font-size:12px; line-height:1.3; }
-            .gov-masthead-copy small,.gov-masthead-commission small { font-size:9px; }
-            .gov-masthead-copy span,.gov-masthead-commission span { font-size:8px; }
-            .gov-masthead-mark { display:none; }
-            #landingView > section:first-of-type { min-height:560px; }
-            #landingView > section:first-of-type > div.relative { padding:72px 20px; }
-            #landingView h2 { font-size:clamp(2.5rem,10vw,3.25rem); line-height:1.08; }
-            #landingView > section:nth-of-type(2) > div { padding:24px 18px; }
-            #filing-guidelines { padding:48px 18px; gap:48px; }
-            #formView { padding:24px 14px 42px; }
-            #formView .form-step { padding:20px 16px; }
-        }
-
-    </style>
+</style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
     <!-- Minimalist Institutional Header -->
     <header class="border-b border-ink-200 bg-white/95 backdrop-blur-sm sticky top-0 z-40 no-print">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
-            <button type="button" onclick="showLandingView()" class="flex items-center gap-3 min-w-0 text-left group">
-                <!-- Republic of Kenya Coat of Arms + Institutional Mark -->
-                <div class="flex items-center gap-2 shrink-0">
-                    <img
-                        src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png"
-                        onerror="this.style.display='none'"
-                        alt="Coat of Arms of the Republic of Kenya"
-                        class="w-8 h-8 sm:w-9 sm:h-9 object-contain"
-                    >
-                    <div class="h-6 w-px bg-ink-200 hidden sm:block"></div>
-                    <div class="w-8 h-8 rounded bg-ink-950 text-white hidden sm:flex items-center justify-center border border-ink-800" title="Advocates Complaints Commission Emblem">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 3v18"/>
-                            <path d="M8 21h8"/>
-                            <path d="M4 7h16"/>
-                            <path d="M4 7l-2.5 5h5L4 7z"/>
-                            <path d="M20 7l-2.5 5h5L20 7z"/>
-                            <circle cx="12" cy="4" r="1" fill="currentColor"/>
-                        </svg>
-                    </div>
-                </div>
-                <div class="leading-tight truncate">
-                    <span class="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-ink-500 block truncate">Republic of Kenya • Office of the Attorney General</span>
-                    <h1 class="font-semibold text-sm sm:text-base tracking-tight text-ink-950 truncate group-hover:underline">Advocates Complaints Commission</h1>
-                </div>
+            <button type="button" onclick="showLandingView()" class="utility-brand min-w-0 text-left">
+                <span class="utility-kicker">REPUBLIC OF KENYA</span>
+                <strong>Advocates Complaints Commission</strong>
             </button>
 
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -311,7 +291,7 @@
             <div class="gov-masthead-inner">
                 <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya" class="gov-national-crest" loading="eager">
                 <div class="gov-masthead-copy">
-                    <span>KENYA · LEGAL TECHNOLOGY</span>
+                    <span>REPUBLIC OF KENYA · PUBLIC COMPLAINTS SERVICE</span>
                     <strong>ADVOCATES COMPLAINTS COMMISSION</strong>
                     <small>PUBLIC COMPLAINTS &amp; CASE MANAGEMENT PORTAL</small>
                 </div>
@@ -321,12 +301,29 @@
                     <strong>ADVOCATES COMPLAINTS WORKFLOW</strong>
                     <small>AI-ASSISTED · HUMAN-LED</small>
                 </div>
-                <span class="gov-masthead-mark">HACKATHON PROTOTYPE<br>NOT AN OFFICIAL GOVERNMENT WEBSITE</span>
+                <span class="gov-masthead-mark">DEMO PORTAL<br>NOT AN OFFICIAL GOVERNMENT WEBSITE</span>
             </div>
         </div>
+        <nav class="acc-service-nav no-print" aria-label="Main service navigation">
+            <div class="acc-service-nav-inner">
+                <div class="acc-nav-links">
+                    <a href="#home">Home</a>
+                    <a href="#filing-guidelines">About the Commission</a>
+                    <a href="#how-to-complain">How to complain</a>
+                    <a href="#complaint-tracking">Track a complaint</a>
+                    <a href="#acc-contact">Contact</a>
+                </div>
+                <div class="acc-accessibility" aria-label="Text size controls">
+                    <span>Text size</span>
+                    <button type="button" onclick="setAccTextScale(-1)" aria-label="Decrease text size">A−</button>
+                    <button type="button" onclick="setAccTextScale(0)" aria-label="Reset text size">A</button>
+                    <button type="button" onclick="setAccTextScale(1)" aria-label="Increase text size">A+</button>
+                </div>
+            </div>
+        </nav>
 
         <!-- Hero Section with Judiciary of Kenya (Supreme Court Building, Nairobi) Background -->
-        <section class="relative bg-ink-950 text-white overflow-hidden border-b border-ink-800">
+        <section id="home" class="acc-hero relative bg-ink-950 text-white overflow-hidden border-b border-ink-800">
             <img
                 src="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Supreme_Court_of_Kenya.JPG/1600px-Supreme_Court_of_Kenya.JPG"
                 onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/a/a9/Supreme_Court_of_Kenya.JPG';"
@@ -357,8 +354,8 @@
                             <span>Lodge a Formal Complaint</span>
                             <i data-lucide="arrow-right" class="w-4 h-4"></i>
                         </button>
-                        <a href="#filing-guidelines" class="inline-flex items-center justify-center px-5 py-3 rounded-md border border-white/20 hover:border-white/40 hover:bg-white/5 text-white font-medium text-sm transition">
-                            Before You File
+                        <a href="#complaint-tracking" class="inline-flex items-center justify-center px-5 py-3 rounded-md border border-white/30 hover:border-white/60 hover:bg-white/10 text-white font-medium text-sm transition">
+                            Track an Existing Complaint
                         </a>
                     </div>
 
@@ -481,8 +478,8 @@
                 </div>
             </div>
 
-            <!-- 4-Step Process Grid with Custom Technical Vector Graphics -->
-            <div class="border-t border-ink-200 pt-12">
+            <!-- Complaint filing process -->
+            <div id="how-to-complain" class="border-t border-ink-200 pt-12">
                 <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-8">
                     <div>
                         <span class="text-xs font-mono uppercase tracking-wider text-ink-500">Streamlined Digital Process</span>
@@ -599,7 +596,7 @@
                     <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Active matters</span><strong id="publicActive" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
                     <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Recorded resolutions</span><strong id="publicResolved" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
                 </div>
-                <div class="max-w-xl border border-ink-200 p-4 sm:p-5">
+                <div id="complaint-tracking" class="max-w-xl border border-ink-200 p-4 sm:p-5">
                     <h4 class="font-semibold text-ink-950">Track a complaint</h4>
                     <p class="text-xs text-ink-500 mt-1">Enter the reference issued after successful submission.</p>
                     <form id="publicTrackForm" class="flex flex-col sm:flex-row gap-2 mt-3">
@@ -1290,7 +1287,7 @@
     </div>
 
     <!-- Minimalist Footer -->
-    <footer class="border-t border-ink-200 mt-16 py-8 text-xs text-ink-500 no-print bg-ink-50/50">
+    <footer id="acc-contact" class="border-t border-ink-200 mt-16 py-8 text-xs text-ink-500 no-print bg-ink-50/50">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div class="flex items-center gap-3">
                 <img
@@ -1301,7 +1298,7 @@
                 >
                 <div>
                     <span class="font-semibold text-ink-900 block">Advocates Complaints Commission</span>
-                    <span class="text-[11px] text-ink-500">Office of the Attorney General &amp; Department of Justice • Republic of Kenya</span>
+                    <span class="text-[11px] text-ink-500">Office of the Attorney General &amp; Department of Justice • Republic of Kenya<br><span class="prototype-note">Hackathon prototype — not an official Government of Kenya service</span></span>
                 </div>
             </div>
             <div class="text-center sm:text-right font-mono text-[11px] space-y-0.5">
@@ -1311,6 +1308,15 @@
         </div>
     </footer>
 
+    <script>
+        (function(){
+            let scale=1;
+            window.setAccTextScale=function(direction){
+                scale=direction===0?1:Math.max(.9,Math.min(1.2,scale+(direction>0?.05:-.05)));
+                document.documentElement.style.fontSize=(16*scale)+'px';
+            };
+        })();
+    </script>
     <script>
         // Streamlined 4-Step Configuration
         const STEPS = [
