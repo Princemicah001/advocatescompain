@@ -330,6 +330,10 @@ function renderCase(data){
  $('recipientScope').querySelector('option[value="advocate"]').disabled=!c.advocate_contact_available;
  $('recipientScope').querySelector('option[value="both"]').disabled=!c.advocate_contact_available;
  $('advocateUnavailable').classList.toggle('hidden',c.advocate_contact_available);
+ if(!c.advocate_contact_available&&['advocate','both'].includes($('recipientScope').value))$('recipientScope').value='committee';
+ const withdrawalOption=$('requestType').querySelector('option[value="withdrawal"]');
+ withdrawalOption.disabled=pendingWithdrawal||['Resolved','Closed','Withdrawn'].includes(c.status);
+ if(withdrawalOption.disabled&&$('requestType').value==='withdrawal'){$('requestType').value='concern';$('requestType').dispatchEvent(new Event('change'));}
  const pendingWithdrawal=(data.requests||[]).some(r=>r.request_type==='withdrawal'&&['Submitted','Acknowledged','Under review'].includes(r.status));
  $('requestType').querySelector('option[value="withdrawal"]').disabled=pendingWithdrawal||['Resolved','Closed','Withdrawn'].includes(c.status);
  $('portal').classList.remove('hidden');
@@ -337,11 +341,13 @@ function renderCase(data){
 }
 async function openCase(reference){
  const ref=String(reference||'').trim().toUpperCase();
+ const changingCase=!!currentReference&&currentReference!==ref;
  if(!refPattern.test(ref)){setMessage('lookupMessage','Enter the complete tracking reference shown on your receipt.');return;}
  const button=$('lookupButton');button.disabled=true;button.textContent='Opening…';
  setMessage('lookupMessage','');
  try{
   const data=await request('/api/public/track/'+encodeURIComponent(ref));
+  if(changingCase){$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));}
   currentReference=ref;renderCase(data);
   $('reference').value=ref;
   $('portal').scrollIntoView({behavior:'smooth',block:'start'});
@@ -350,7 +356,7 @@ async function openCase(reference){
 }
 $('lookupForm').addEventListener('submit',event=>{event.preventDefault();openCase($('reference').value);});
 $('changeReference').addEventListener('click',()=>{
- currentReference='';currentCase=null;$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
+ currentReference='';currentCase=null;$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
 });
 $('requestType').addEventListener('change',()=>{
  const withdrawal=$('requestType').value==='withdrawal';
