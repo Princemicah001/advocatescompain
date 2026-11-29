@@ -155,6 +155,20 @@
         #landingView>section:nth-of-type(2) p{font-size:13px;letter-spacing:.08em}
         #landingView>section:nth-of-type(2) .grid>div{border:1px solid #d8d5cd;border-radius:2px;box-shadow:none;padding:16px;background:#fff}
         #landingView>section:nth-of-type(2) .grid>div>div{min-width:0}
+        .acc-quick-services{background:#fff;border-bottom:1px solid var(--acc-line)}
+        .acc-quick-services-inner{max-width:1280px;margin:auto;padding:54px 26px 58px}
+        .acc-section-heading{max-width:760px;margin-bottom:25px}
+        .acc-section-heading>span{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--acc-red)}
+        .acc-section-heading h2{font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.8rem,3vw,2.35rem);line-height:1.2;color:var(--acc-navy);margin:7px 0}
+        .acc-section-heading p{font-size:16px;line-height:1.7;color:#4d5962}
+        .acc-service-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--acc-line);background:#fff}
+        .acc-service-item{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-height:215px;padding:22px 20px;text-decoration:none;border-right:1px solid var(--acc-line);color:var(--acc-ink);background:#fff}
+        .acc-service-item:last-child{border-right:0}
+        .acc-service-item:hover{background:#f6f4ee}
+        .acc-service-number{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--acc-red)}
+        .acc-service-item strong{font-family:Georgia,'Times New Roman',serif;font-size:20px;line-height:1.25;color:var(--acc-navy)}
+        .acc-service-item>span:nth-of-type(2){font-size:14px;line-height:1.6;color:#53606a}
+        .acc-service-item>b{margin-top:auto;font-size:14px;color:#24445b}
         #filing-guidelines{padding-top:72px;padding-bottom:76px;gap:66px}
         #filing-guidelines h3{font-family:Georgia,'Times New Roman',serif;color:var(--acc-navy);font-size:clamp(1.8rem,3vw,2.35rem);line-height:1.2}
         #filing-guidelines h4{font-size:17px}
@@ -423,6 +437,43 @@
                             <span class="text-xs font-semibold text-ink-950 leading-snug block">Roll of Advocates • Republic of Kenya</span>
                         </div>
                     </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Direct access to the Commission's main public services -->
+        <section class="acc-quick-services" aria-labelledby="acc-services-title">
+            <div class="acc-quick-services-inner">
+                <div class="acc-section-heading">
+                    <span>PUBLIC SERVICES</span>
+                    <h2 id="acc-services-title">What would you like to do?</h2>
+                    <p>Choose a service to begin. You can submit a complaint, follow an existing matter or learn how the Commission handles complaints.</p>
+                </div>
+                <div class="acc-service-grid">
+                    <a href="#" onclick="startFiling();return false" class="acc-service-item">
+                        <span class="acc-service-number">01</span>
+                        <strong>Lodge a complaint</strong>
+                        <span>Submit a complaint about an advocate and provide supporting information.</span>
+                        <b>Start an application <span aria-hidden="true">→</span></b>
+                    </a>
+                    <a href="#complaint-tracking" class="acc-service-item">
+                        <span class="acc-service-number">02</span>
+                        <strong>Track a complaint</strong>
+                        <span>Use your complaint reference to view the latest public case updates.</span>
+                        <b>Check case status <span aria-hidden="true">→</span></b>
+                    </a>
+                    <a href="#how-to-complain" class="acc-service-item">
+                        <span class="acc-service-number">03</span>
+                        <strong>Understand the process</strong>
+                        <span>Read the filing guidance and understand the stages of complaint handling.</span>
+                        <b>View filing guidance <span aria-hidden="true">→</span></b>
+                    </a>
+                    <a href="#acc-contact" class="acc-service-item">
+                        <span class="acc-service-number">04</span>
+                        <strong>Contact information</strong>
+                        <span>Find the Commission's contact and postal information.</span>
+                        <b>Contact the Commission <span aria-hidden="true">→</span></b>
+                    </a>
                 </div>
             </div>
         </section>
