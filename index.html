@@ -2065,8 +2065,8 @@ header.sticky>div:first-child{gap:8px}
                 let response;
                 try { response=await fetch('/api/public/complaints',{method:'POST',body:submission}); }
                 catch { throw new Error('Could not reach the submission server. Your draft is still saved; retry when the connection is restored.'); }
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || 'Submission failed.');
+                const result = await response.json().catch(() => ({error:'The server returned an unreadable response. Check the service status and retry.'}));
+                if (!response.ok) throw new Error(result.error || ('Submission failed ('+response.status+').'));
                 localStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem('acc_submission_id');
                 showToast('Complaint submitted successfully.');
