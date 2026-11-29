@@ -1576,7 +1576,6 @@ header.sticky>div:first-child{gap:8px}
         });
 
         // Two-sided camera capture. Images remain in memory only until Qwen extraction completes.
-        let activeCameraStream = null;
         let scanSide = 'front';
         let scanImages = {front:null,back:null};
         let flashlightOn = false;
@@ -1713,8 +1712,9 @@ header.sticky>div:first-child{gap:8px}
                 status.classList.remove('hidden');
             }catch(err){status.textContent=err.message||'Unable to extract text. Enter details manually.';status.classList.remove('hidden');}
             finally{
-                scanImages.front=null;scanImages.back=null;
-                button.textContent='Capture or upload both sides to scan again';
+                scanImages.front=null;scanImages.back=null;scanSide='front';
+                ['front','back'].forEach(side=>{document.getElementById(side+'CaptureLabel').textContent='Not captured';const box=document.getElementById(side+'CaptureStatus');box.classList.add('border-dashed','border-ink-300');box.classList.remove('border-emerald-600','bg-emerald-50');});
+                button.textContent='Extract details from both sides';
                 button.disabled=true;
             }
         }
