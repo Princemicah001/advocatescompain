@@ -250,3 +250,6 @@ CREATE TABLE IF NOT EXISTS legal_research_runs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS legal_research_runs_created_idx ON legal_research_runs(created_at DESC);
+
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS overdue_notice_sent_at TIMESTAMPTZ;
