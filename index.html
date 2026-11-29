@@ -1813,43 +1813,44 @@
         }
 
         // Form Submission Handler
-        function handleFormSubmit(e) {
+        async function handleFormSubmit(e) {
             e.preventDefault();
             if (!validateCurrentStep()) return;
-
             const remedies = document.querySelectorAll('input[name="s6_remedy"]:checked');
-            if (remedies.length === 0) {
-                showToast('Please select at least one desired outcome.');
-                return;
+            if (remedies.length === 0) { showToast('Please select at least one desired outcome.'); return; }
+            if (!document.getElementById('declarationConfirm').checked) { showToast('Please confirm the declaration checkbox.'); return; }
+            const submitButton = document.querySelector('#accForm button[type="submit"]');
+            if (submitButton) { submitButton.disabled = true; submitButton.dataset.originalText = submitButton.textContent; submitButton.textContent = 'Submitting securely…'; }
+            try {
+                const data = {};
+                new FormData(document.getElementById('accForm')).forEach((value, key) => {
+                    if (value instanceof File) return;
+                    if (Object.prototype.hasOwnProperty.call(data, key)) {
+                        if (!Array.isArray(data[key])) data[key] = [data[key]];
+                        data[key].push(value);
+                    } else data[key] = value;
+                });
+                data._supportingDocs = supportingDocs;
+                const response = await fetch('/api/public/complaints', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ data })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Submission failed.');
+                localStorage.removeItem(STORAGE_KEY);
+                openModal(
+                    'Complaint received',
+                    '<div class="space-y-3 text-sm"><p>Your complaint has been securely recorded in the case-management system.</p><div class="p-3 bg-ink-50 border border-ink-200 rounded font-mono flex items-center justify-between gap-3"><span class="text-ink-500">CASE REFERENCE</span><strong class="text-ink-950">' + escapeHtml(result.case.reference) + '</strong></div><p class="text-ink-700">Keep this reference to track progress. The complaint will be reviewed by authorised personnel. AI-assisted classification is an administrative aid and is not a finding on the allegations.</p><p class="text-xs text-ink-500">AI intake: ' + escapeHtml(result.ai?.ai_available ? 'Groq AI enabled' : 'Initial rules-based intake') + ' · Category: ' + escapeHtml(result.ai?.category || 'Pending review') + '</p></div>',
+                    [
+                        { label: 'Close', cls: 'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700 hover:bg-ink-50', action: closeModal },
+                        { label: 'Print copy', cls: 'px-4 py-2 rounded-md bg-ink-950 text-white text-xs font-medium', action: () => { closeModal(); window.print(); } }
+                    ]
+                );
+            } catch (error) {
+                showToast(error.message || 'Unable to submit. Please try again.');
+            } finally {
+                if (submitButton) { submitButton.disabled = false; submitButton.textContent = submitButton.dataset.originalText || 'Submit'; }
             }
-
-            if (!document.getElementById('declarationConfirm').checked) {
-                showToast('Please confirm the declaration checkbox.');
-                return;
-            }
-
-            saveDraft(false);
-            const refCode = 'ACC-' + new Date().getFullYear() + '-' + Math.floor(100000 + Math.random() * 900000);
-
-            openModal(
-                'Dossier Ready for Filing',
-                `<div class="space-y-3 text-xs sm:text-sm">
-                    <div class="p-3 bg-ink-50 border border-ink-200 rounded font-mono text-xs flex items-center justify-between">
-                        <span class="text-ink-500">REF ID</span>
-                        <span class="font-semibold text-ink-950">${refCode}</span>
-                    </div>
-                    <p class="text-ink-700">Print or save this completed form as a PDF, attach <strong>photocopies only</strong> of your supporting documents, and deliver or email to:</p>
-                    <div class="text-xs text-ink-600 border-l-2 border-ink-950 pl-3 py-0.5 space-y-0.5">
-                        <p class="font-semibold text-ink-950">The Secretary, Advocates Complaints Commission</p>
-                        <p>Cooperative Bank House, 20th Floor, Haile Selassie Ave</p>
-                        <p>P.O. Box 48048 – 00100, Nairobi • acc@ag.go.ke</p>
-                    </div>
-                </div>`,
-                [
-                    { label: 'Close', cls: 'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700 hover:bg-ink-50', action: closeModal },
-                    { label: 'Print / Save PDF', cls: 'px-4 py-2 rounded-md bg-ink-950 text-white text-xs font-medium hover:bg-ink-700', action: () => { closeModal(); window.print(); } }
-                ]
-            );
         }
 
         function showToast(msg) {
