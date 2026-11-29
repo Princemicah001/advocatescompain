@@ -674,7 +674,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-medium text-ink-700 mb-1.5">Email Address</label>
-                                    <input type="email" name="s1_email" placeholder="name@domain.com" class="w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                    <input type="email" name="s1_email" required placeholder="name@domain.com" class="w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
                                 </div>
                             </div>
                         </div>
@@ -1871,7 +1871,7 @@
                 localStorage.removeItem(STORAGE_KEY);
                 openModal(
                     'Complaint received',
-                    '<div class="space-y-3 text-sm"><p>Your complaint has been securely recorded in the case-management system.</p><div class="p-3 bg-ink-50 border border-ink-200 rounded font-mono flex items-center justify-between gap-3"><span class="text-ink-500">CASE REFERENCE</span><strong class="text-ink-950">' + escapeHtml(result.case.reference) + '</strong></div><p class="text-ink-700">Keep this reference to track progress. The complaint will be reviewed by authorised personnel. AI-assisted classification is an administrative aid and is not a finding on the allegations.</p><p class="text-xs text-ink-500">AI intake: ' + escapeHtml(result.ai?.ai_available ? 'Groq AI enabled' : 'Initial rules-based intake') + ' · Category: ' + escapeHtml(result.ai?.category || 'Pending review') + '</p></div>',
+                    '<div class="space-y-3 text-sm"><p>Your complaint has been securely recorded in the case-management system.</p><div class="p-3 bg-ink-50 border border-ink-200 rounded font-mono flex items-center justify-between gap-3"><span class="text-ink-500">CASE REFERENCE</span><strong class="text-ink-950">' + escapeHtml(result.case.reference) + '</strong></div><p class="text-ink-700">Keep this reference to track progress. The complaint will be reviewed by authorised personnel. AI-assisted classification is an administrative aid and is not a finding on the allegations.</p><p class="text-xs '+(result.email?.sent?'text-green-700':'text-amber-700')+'">'+(result.email?.sent?'A receipt and tracking code have been emailed to your address.':'Your complaint is recorded. Email delivery is pending configuration; keep this tracking code safe.')+'</p><p class="text-xs text-ink-500">AI intake: ' + escapeHtml(result.ai?.ai_available ? 'Groq AI enabled' : 'Initial rules-based intake') + ' · Category: ' + escapeHtml(result.ai?.category || 'Pending review') + '</p></div>',
                     [
                         { label: 'Close', cls: 'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700 hover:bg-ink-50', action: closeModal },
                         { label: 'Print copy', cls: 'px-4 py-2 rounded-md bg-ink-950 text-white text-xs font-medium', action: () => { closeModal(); window.print(); } }
@@ -1938,7 +1938,7 @@ document.getElementById('publicTrackForm')?.addEventListener('submit',async func
   e.preventDefault(); const out=document.getElementById('publicTrackResult'),ref=document.getElementById('publicTrackRef').value.trim();
   out.textContent='Checking reference…';
   try { const r=await fetch('/api/public/track/'+encodeURIComponent(ref)); const d=await r.json(); if(!r.ok)throw Error(d.error||'Unable to find case.');
-    out.innerHTML='<div class="border border-ink-200 bg-ink-50 p-3"><div class="font-mono text-xs">'+escapeHtml(d.case.reference)+'</div><div class="font-semibold text-ink-950 mt-1">Current status: '+escapeHtml(d.case.status)+'</div><div class="text-xs text-ink-500 mt-1">Received '+new Date(d.case.received_at).toLocaleDateString()+'</div></div>';
+    out.innerHTML='<div class="border border-ink-200 bg-ink-50 p-3"><div class="font-mono text-xs">'+escapeHtml(d.case.reference)+'</div><div class="font-semibold text-ink-950 mt-1">Current status: '+escapeHtml(d.case.status)+'</div><div class="text-xs text-ink-500 mt-1">Received '+new Date(d.case.received_at).toLocaleDateString()+'</div><div class="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-600">Case updates</div><ol class="mt-2 space-y-3">'+(d.events||[]).map(ev=>'<li class="border-l-2 border-ink-300 pl-3"><div class="font-medium text-ink-900">'+escapeHtml(ev.event_type)+'</div><p class="text-xs text-ink-600">'+escapeHtml(ev.description)+'</p><time class="text-[11px] text-ink-500">'+new Date(ev.created_at).toLocaleString()+'</time></li>').join('')+'</ol><p class="text-[11px] text-ink-500 mt-3">Only public-safe updates are shown. Internal notes and evidence remain confidential.</p></div>';
   } catch(err) { out.textContent=err.message; }
 });
 </script>
