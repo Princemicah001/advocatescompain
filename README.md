@@ -7,8 +7,10 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 ## Product capabilities
 
 ### Public access
-- Existing guided ACC-01 complaint form and browser-side draft saving.
-- Server-side complaint submission and generated ACC reference.
+- Guided, mobile-first ACC-01 complaint form with conditional sections and browser-side draft saving.
+- Optional two-sided ID capture with rear camera, supported-device flashlight, in-browser image compression and transient Qwen Vision text extraction. ID images are not stored by this application; explicit consent is required before sending them to the Qwen provider.
+- Transactional complaint submission, generated ACC reference and idempotent retry handling.
+- Optional neutral pending-complaint email notice to the advocate when an advocate email address is supplied; this is a notice, not a full complaint/evidence disclosure.
 - Public case tracking by a high-entropy reference (current status and public-safe event timeline only).
 - Complainant email is required. The system sends an immediate receipt with the tracking reference and follow-up emails when staff change the case status, provided Brevo API credentials and a verified sender are configured.
 - Aggregated public statistics; no personal identities are exposed.
@@ -16,14 +18,15 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 ### Case management
 - Staff authentication using bcrypt password hashes and signed JWTs.
 - Roles: admin, officer, investigator and reviewer.
-- Case register with search, status/priority filters and priority ordering.
+- Case register with search, status/priority filters, triage-score ranking and operational reports grouped by category, county, status and open-case age.
 - Case detail view, encrypted complaint payload and encrypted evidence files, case history, assignment and internal notes.
 - Status progression: Received → Under review → Awaiting response → Investigation → ADR review / Tribunal referral → Resolved / Closed.
 - Audit log for sign-in, case views, updates and AI brief generation.
 - Admin API for creating staff users.
 
 ### Groq AI
-- Groq Chat Completions API for complaint category and priority recommendations.
+- Groq Chat Completions API for complaint category, priority and administrative triage recommendations.
+- Qwen Vision (Alibaba Cloud Model Studio) for two-sided ID text extraction. Configure `QWEN_API_KEY`; optional `QWEN_MODEL` and `QWEN_BASE_URL`.
 - Officer-facing AI case brief with allegations, supplied facts, investigation issues, evidence gaps, fair-process checks and suggested next administrative steps.
 - AI outputs are recommendations. The system does not determine liability, decide ADR suitability, issue sanctions or file tribunal charges.
 - If GROQ_API_KEY is absent, complaint intake uses a rules-based fallback and the AI brief endpoint returns 503.
@@ -41,14 +44,15 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 1. Install Node.js 20 or newer and PostgreSQL.
 2. Clone the repository.
 3. Install dependencies with: npm install
-4. Create a PostgreSQL database.
-5. Copy .env.example to .env and set:
+4. Build the production CSS with: npm run build:css (the start script runs this automatically).
+5. Create a PostgreSQL database.
+6. Copy .env.example to .env and set:
    - DATABASE_URL
    - JWT_SECRET (at least 32 characters; use a cryptographically random value)
    - APP_ENCRYPTION_KEY (64 hexadecimal characters; generate with: openssl rand -hex 32)
    - ADMIN_EMAIL and a strong ADMIN_PASSWORD
    - GROQ_API_KEY and optionally GROQ_MODEL
-6. Start with: npm start
+7. Start with: npm start
 
 The server runs on port 3000 by default. The database schema is applied automatically at startup. The initial admin user is created once if the configured email does not already exist.
 
