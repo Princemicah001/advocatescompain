@@ -83,3 +83,13 @@ ALTER TABLE cases ADD COLUMN IF NOT EXISTS submission_key UUID;
 CREATE UNIQUE INDEX IF NOT EXISTS cases_submission_key_unique ON cases(submission_key) WHERE submission_key IS NOT NULL;
 
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS ai_brief_enc TEXT;
+
+-- Durable email delivery queue metadata. Existing notifications are migrated in place.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS last_error TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+CREATE INDEX IF NOT EXISTS notifications_delivery_idx
+  ON notifications(next_attempt_at, created_at)
+  WHERE channel='email' AND status IN ('queued','failed');
