@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS cases (
   county TEXT,
   advocate_name TEXT,
   firm_name TEXT,
-  status TEXT NOT NULL DEFAULT 'Received' CHECK (status IN ('Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed')),
+  status TEXT NOT NULL DEFAULT 'Received' CHECK (status IN ('Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed','Withdrawn')),
   priority TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low','Normal','High','Urgent')),
   summary TEXT,
   complaint_data_enc TEXT NOT NULL,
@@ -124,3 +124,39 @@ CREATE INDEX IF NOT EXISTS ai_case_interactions_case_idx
   ON ai_case_interactions(case_id, created_at DESC);
 
 ALTER TABLE ai_case_interactions ADD COLUMN IF NOT EXISTS provider_consent BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Keep existing deployments compatible while adding the formal withdrawal outcome.
+ALTER TABLE cases DROP CONSTRAINT IF EXISTS cases_status_check;
+ALTER TABLE cases ADD CONSTRAINT cases_status_check
+  CHECK (status IN ('Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed','Withdrawn'));
+
+-- Public follow-up, escalation and withdrawal requests. Messages and staff responses are AES-GCM encrypted.
+CREATE TABLE IF NOT EXISTS case_public_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  request_type TEXT NOT NULL CHECK (request_type IN ('concern','withdrawal')),
+  recipient_scope TEXT NOT NULL CHECK (recipient_scope IN ('committee','advocate','both')),
+  message_enc TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Submitted'
+    CHECK (status IN ('Submitted','Acknowledged','Under review','Action taken','Declined','Approved')),
+  response_enc TEXT,
+  responded_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS case_public_requests_case_idx
+  ON case_public_requests(case_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS case_public_requests_status_idx
+  ON case_public_requests(status,created_at DESC);
+
+-- Progress explanations are encrypted because they are derived from individual complaint records.
+CREATE TABLE IF NOT EXISTS case_progress_evaluations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  evaluation_enc TEXT NOT NULL,
+  provider_consent BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_progress_evaluations_case_idx
+  ON case_progress_evaluations(case_id,created_at DESC);
