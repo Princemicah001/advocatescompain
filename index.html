@@ -483,8 +483,95 @@ header.sticky>div:first-child{gap:8px}
   .acc-accessibility output{min-width:36px;font-size:11px;font-variant-numeric:tabular-nums}
 }
 </style>
+
+<style id="accessibility-fab-and-mobile-nav">
+.acc-a11y{position:fixed;top:max(12px,env(safe-area-inset-top));right:14px;z-index:80;display:flex;flex-direction:column;align-items:flex-end;gap:9px;font-family:Arial,Helvetica,sans-serif}
+.acc-a11y-fab{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.38);border-radius:999px;background:rgba(20,43,59,.78);color:#fff;box-shadow:0 4px 18px rgba(10,25,35,.18);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-size:12px;font-weight:700;letter-spacing:.01em}
+.acc-a11y-fab svg{width:19px;height:19px;stroke-width:2}
+.acc-a11y-fab:hover{background:rgba(13,30,43,.94)}
+.acc-a11y-panel{width:min(340px,calc(100vw - 28px));max-height:min(76vh,620px);overflow:auto;padding:15px;background:rgba(255,255,255,.97);color:#202a32;border:1px solid #d7d5cf;border-radius:8px;box-shadow:0 12px 38px rgba(12,30,43,.2);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.acc-a11y-panel.hidden{display:none}
+.acc-a11y-panel-head{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:12px;border-bottom:1px solid #dedbd3}
+.acc-a11y-panel-head strong{display:block;color:#142b3b;font-size:15px}
+.acc-a11y-panel-head small{display:block;color:#65717a;font-size:11px;margin-top:3px}
+.acc-a11y-close{width:30px;height:30px;border:1px solid #d7d5cf;border-radius:4px;background:#fff;color:#263b4a;font-size:21px;line-height:1}
+.acc-a11y-group{padding:12px 0;border-bottom:1px solid #e6e3dc}
+.acc-a11y-label{display:block;margin-bottom:8px;color:#40515e;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.acc-a11y-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.acc-a11y-actions button{min-height:34px;padding:6px 9px;border:1px solid #c8cdd0;border-radius:4px;background:#fff;color:#20394a;font-size:12px;font-weight:600}
+.acc-a11y-actions button:hover{background:#f0f3f4}
+.acc-a11y-actions output{min-width:43px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.acc-a11y-rate{display:flex;align-items:center;gap:10px;margin-top:10px;color:#53616a;font-size:11px}
+.acc-a11y-rate input{flex:1;min-width:0;accent-color:#29465c}
+.acc-a11y-switch{display:flex;align-items:center;gap:8px;margin:9px 0;color:#263b4a;font-size:13px;font-weight:600}
+.acc-a11y-switch input{width:17px;height:17px;accent-color:#29465c}
+.acc-a11y-switch small{margin-left:auto;color:#69747c;font-size:10px;font-weight:400}
+.acc-a11y-note{margin:10px 0 0;color:#68747c;font-size:10px;line-height:1.45}
+html.acc-eye-care body{background:#f4efdf!important}
+html.acc-eye-care #landingView>section,html.acc-eye-care #formView .form-step,html.acc-eye-care .acc-a11y-panel{background-color:#fbf7e9!important}
+html.acc-eye-care .acc-service-nav{background:#eee8d8!important}
+html.acc-high-contrast body{color:#111!important}
+html.acc-high-contrast a{ text-decoration-thickness:2px}
+html.acc-high-contrast :focus-visible{outline:3px solid #000!important;outline-offset:3px}
+html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,html.acc-high-contrast #formView textarea{border:2px solid #263b4a!important}
+@media(max-width:640px){
+ .acc-a11y{top:max(10px,env(safe-area-inset-top));right:10px}
+ .acc-a11y-fab{min-height:40px;padding:0 11px;gap:6px;font-size:11px}
+ .acc-a11y-fab svg{width:18px;height:18px}
+ .acc-a11y-panel{max-height:72vh;padding:13px}
+ body:has(#landingView:not(.hidden))>header.sticky{display:none!important}
+ .acc-service-nav-inner{display:flex!important;flex-direction:column;align-items:stretch;gap:0!important;padding:0!important}
+ .acc-nav-links{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;width:100%;overflow:visible!important;gap:0!important}
+ .acc-nav-links a{display:flex!important;justify-content:center;align-items:center;text-align:center;white-space:normal!important;min-width:0;min-height:43px!important;padding:7px 4px!important;font-size:11px!important;line-height:1.2!important;border-right:1px solid #dedbd3!important;border-bottom:1px solid #dedbd3!important}
+ .acc-nav-links a:nth-child(1),.acc-nav-links a:nth-child(2){grid-column:span 3}
+ .acc-nav-links a:nth-child(3),.acc-nav-links a:nth-child(4),.acc-nav-links a:nth-child(5){grid-column:span 2}
+ .acc-nav-links a:nth-child(2),.acc-nav-links a:nth-child(5){border-right:0!important}
+ .acc-nav-links a:last-child{grid-column:span 2;border-bottom:0!important}
+ .acc-accessibility{display:none!important}
+}
+@media(max-width:360px){.acc-a11y-fab-label{display:none}.acc-a11y-fab{width:42px;justify-content:center;padding:0}.acc-nav-links a{font-size:10px!important;padding-left:2px!important;padding-right:2px!important}}
+@media(prefers-reduced-motion:reduce){.acc-a11y-panel,.acc-a11y-fab{scroll-behavior:auto;transition:none!important}}
+</style>
+
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
+
+    <div class="acc-a11y no-print" id="accA11y">
+        <button class="acc-a11y-fab" id="accA11yToggle" type="button" aria-label="Open accessibility tools" aria-expanded="false" aria-controls="accA11yPanel" onclick="toggleAccA11y()">
+            <i data-lucide="accessibility" aria-hidden="true"></i>
+            <span class="acc-a11y-fab-label">Accessibility</span>
+        </button>
+        <section class="acc-a11y-panel hidden" id="accA11yPanel" aria-label="Accessibility tools">
+            <div class="acc-a11y-panel-head">
+                <div><strong>Accessibility tools</strong><small>Display and reading support</small></div>
+                <button type="button" class="acc-a11y-close" onclick="toggleAccA11y(false)" aria-label="Close accessibility tools">×</button>
+            </div>
+            <div class="acc-a11y-group">
+                <span class="acc-a11y-label">Read aloud</span>
+                <div class="acc-a11y-actions">
+                    <button type="button" onclick="accReadAloud()">▶ Read page</button>
+                    <button type="button" onclick="accPauseReading()">Ⅱ Pause / resume</button>
+                    <button type="button" onclick="accStopReading()">■ Stop</button>
+                </div>
+                <label class="acc-a11y-rate">Reading speed <input id="accSpeechRate" type="range" min="0.7" max="1.3" step="0.1" value="1"></label>
+            </div>
+            <div class="acc-a11y-group">
+                <span class="acc-a11y-label">Text size</span>
+                <div class="acc-a11y-actions">
+                    <button type="button" onclick="accChangeFont(-1)" aria-label="Decrease text size">A−</button>
+                    <output id="accFontValue" aria-live="polite">100%</output>
+                    <button type="button" onclick="accChangeFont(1)" aria-label="Increase text size">A+</button>
+                    <button type="button" onclick="accResetFont()">Reset</button>
+                </div>
+            </div>
+            <div class="acc-a11y-group">
+                <span class="acc-a11y-label">Display comfort</span>
+                <label class="acc-a11y-switch"><input id="accEyeCare" type="checkbox" onchange="document.documentElement.classList.toggle('acc-eye-care',this.checked)"> Eye-care mode <small>Warmer page tones</small></label>
+                <label class="acc-a11y-switch"><input id="accHighContrast" type="checkbox" onchange="document.documentElement.classList.toggle('acc-high-contrast',this.checked)"> High contrast <small>Stronger text and borders</small></label>
+            </div>
+            <p class="acc-a11y-note" id="accSpeechStatus" aria-live="polite">Read aloud uses your browser’s available voice.</p>
+        </section>
+    </div>
 
     <!-- Minimalist Institutional Header -->
     <header class="border-b border-ink-200 bg-white/95 backdrop-blur-sm sticky top-0 z-40 no-print">
@@ -549,14 +636,7 @@ header.sticky>div:first-child{gap:8px}
                     <a href="#complaint-tracking">Track Complaint</a>
                     <a href="#acc-contact">Contact</a>
                 </div>
-                <div class="acc-accessibility" aria-label="Text size controls">
-                    <label for="accTextSize">Text size</label>
-                    <button type="button" onclick="setAccTextScale(-1)" aria-label="Decrease text size">A−</button>
-                    <input id="accTextSize" type="range" min="90" max="120" step="5" value="100" oninput="setAccTextScaleValue(this.value)" aria-label="Adjust page text size">
-                    <output id="accTextSizeValue" for="accTextSize">100%</output>
-                    <button type="button" onclick="setAccTextScale(1)" aria-label="Increase text size">A+</button>
-                    <button type="button" onclick="setAccTextScale(0)" aria-label="Reset text size">Reset</button>
-                </div>
+
             </div>
         </nav>
 
@@ -1537,24 +1617,52 @@ header.sticky>div:first-child{gap:8px}
         </div>
     </footer>
 
-    <script>
-        (function(){
-            let scale=1;
-            function applyScale(value){
-                scale=Math.max(.9,Math.min(1.2,Number(value)/100));
-                document.documentElement.style.fontSize=(16*scale)+'px';
-                const slider=document.getElementById('accTextSize');
-                const output=document.getElementById('accTextSizeValue');
-                if(slider) slider.value=String(Math.round(scale*100));
-                if(output) output.textContent=Math.round(scale*100)+'%';
-            }
-            window.setAccTextScaleValue=applyScale;
-            window.setAccTextScale=function(direction){
-                const current=Math.round(scale*100);
-                applyScale(direction===0?100:current+(direction>0?5:-5));
-            };
-        })();
-    </script>
+
+<script>
+(function(){
+ let fontScale=1;
+ window.toggleAccA11y=function(force){
+  const panel=document.getElementById('accA11yPanel'),button=document.getElementById('accA11yToggle');
+  const open=typeof force==='boolean'?force:panel.classList.contains('hidden');
+  panel.classList.toggle('hidden',!open);button.setAttribute('aria-expanded',String(open));
+  button.setAttribute('aria-label',open?'Close accessibility tools':'Open accessibility tools');
+ };
+ window.accChangeFont=function(direction){
+  fontScale=Math.max(.85,Math.min(1.3,Math.round((fontScale+direction*.05)*100)/100));
+  document.documentElement.style.fontSize=(16*fontScale)+'px';
+  document.getElementById('accFontValue').textContent=Math.round(fontScale*100)+'%';
+ };
+ window.accResetFont=function(){fontScale=1;document.documentElement.style.fontSize='16px';document.getElementById('accFontValue').textContent='100%';};
+ window.accReadAloud=function(){
+  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){document.getElementById('accSpeechStatus').textContent='Read aloud is not supported by this browser.';return;}
+  window.speechSynthesis.cancel();
+  const active=document.querySelector('#formView:not(.hidden)')||document.querySelector('#landingView:not(.hidden)');
+  const source=active||document.body;
+  const clone=source.cloneNode(true);
+  clone.querySelectorAll('script,style,button,input,select,textarea,nav,footer,.no-print,[aria-hidden="true"]').forEach(el=>el.remove());
+  const content=(clone.innerText||clone.textContent||'').replace(/\s+/g,' ').trim();
+  if(!content){document.getElementById('accSpeechStatus').textContent='There is no page text available to read.';return;}
+  const utterance=new SpeechSynthesisUtterance(content);
+  utterance.rate=Number(document.getElementById('accSpeechRate').value)||1;
+  utterance.onstart=()=>document.getElementById('accSpeechStatus').textContent='Reading page aloud…';
+  utterance.onend=()=>document.getElementById('accSpeechStatus').textContent='Finished reading.';
+  utterance.onerror=()=>document.getElementById('accSpeechStatus').textContent='The browser could not complete read aloud.';
+  window.speechSynthesis.speak(utterance);
+ };
+ window.accPauseReading=function(){
+  if(!('speechSynthesis' in window))return;
+  if(window.speechSynthesis.paused)window.speechSynthesis.resume();
+  else if(window.speechSynthesis.speaking)window.speechSynthesis.pause();
+ };
+ window.accStopReading=function(){
+  if('speechSynthesis' in window)window.speechSynthesis.cancel();
+  document.getElementById('accSpeechStatus').textContent='Read aloud stopped.';
+ };
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')window.toggleAccA11y(false);});
+ document.addEventListener('click',e=>{const root=document.getElementById('accA11y');if(root&&!root.contains(e.target))window.toggleAccA11y(false);});
+})();
+</script>
+
     <script>
         // Streamlined 4-Step Configuration
         const STEPS = [
