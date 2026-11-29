@@ -52,6 +52,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
    - APP_ENCRYPTION_KEY (64 hexadecimal characters; generate with: openssl rand -hex 32)
    - ADMIN_EMAIL and a strong ADMIN_PASSWORD
    - GROQ_API_KEY and optionally GROQ_MODEL
+   - QWEN_API_KEY for two-sided ID text extraction; optionally set QWEN_MODEL and QWEN_BASE_URL
 7. Start with: npm start
 
 The server runs on port 3000 by default. The database schema is applied automatically at startup. The initial admin user is created once if the configured email does not already exist.
@@ -68,7 +69,7 @@ The server runs on port 3000 by default. The database schema is applied automati
 4. Build command: npm install
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
-7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, and GROQ_API_KEY.
+7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, GROQ_API_KEY and QWEN_API_KEY. Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
 8. Add BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME and PUBLIC_APP_URL in Render. Verify the sender address/domain in Brevo before expecting delivery. The application calls Brevo over HTTPS and does not use SMTP.
 9. Deploy and confirm /api/health returns database connected and AI enabled.
 
