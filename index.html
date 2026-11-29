@@ -516,8 +516,9 @@ html.acc-high-contrast :focus-visible{outline:3px solid #000!important;outline-o
 html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,html.acc-high-contrast #formView textarea{border:2px solid #263b4a!important}
 @media(max-width:640px){
  .acc-a11y{top:max(10px,env(safe-area-inset-top));right:10px}
- .acc-a11y-fab{min-height:40px;padding:0 11px;gap:6px;font-size:11px}
- .acc-a11y-fab svg{width:18px;height:18px}
+ .acc-a11y-fab{width:42px;height:42px;min-height:42px;justify-content:center;padding:0;gap:0}
+ .acc-a11y-fab-label{display:none}
+ .acc-a11y-fab svg{width:19px;height:19px}
  .acc-a11y-panel{max-height:72vh;padding:13px}
  body:has(#landingView:not(.hidden))>header.sticky{display:none!important}
  .acc-service-nav-inner{display:flex!important;flex-direction:column;align-items:stretch;gap:0!important;padding:0!important}
