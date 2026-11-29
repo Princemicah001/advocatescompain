@@ -495,6 +495,8 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   const found=await pool.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1',[req.params.id]);
   if(!found.rowCount)return res.status(404).json({error:'Public request not found.'});
   const row=found.rows[0],withdrawal=row.request_type==='withdrawal';
+  if(['Action taken','Declined','Approved'].includes(row.status))return res.status(409).json({error:'This request has already received a final outcome.'});
+  if(withdrawal&&status==='Approved'&&['Resolved','Closed'].includes(row.case_status))return res.status(409).json({error:'This case has already been resolved or closed and cannot be changed to withdrawn.'});
   if(status==='Approved'&&!withdrawal)return res.status(400).json({error:'Only a withdrawal request can be approved.'});
   if(withdrawal&&status==='Action taken')return res.status(400).json({error:'Approve or decline a withdrawal request explicitly.'});
   const form=dec(row.complaint_data_enc)||{},complainantEmail=clean(form.s1_email||form.complainant_email,180).toLowerCase();
