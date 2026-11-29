@@ -271,7 +271,7 @@ const TRACKING_REFERENCE_PATTERN=/^ACC-\d{4}-[A-F0-9]{16,32}$/;
 const trackingAccessLimit=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{error:'Too many tracking attempts. Please try again later.'}});
 const trackingActionLimit=rateLimit({windowMs:60*60*1000,limit:6,standardHeaders:true,legacyHeaders:false,message:{error:'You have reached the case follow-up limit. Please try again later.'}});
 const trackingAiLimit=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:true,legacyHeaders:false,message:{error:'Too many AI progress evaluations. Please try again later.'}});
-const PUBLIC_CASE_EVENTS=['Complaint received','Case assigned','Status changed','Public update','Public request submitted','Public response'];
+const PUBLIC_CASE_EVENTS=['Complaint received','Case assigned','Status changed','Public update','Advocate response','Commission response','Next steps','Public request submitted','Public response'];
 function trackingReference(value){const ref=clean(value,48).toUpperCase();return TRACKING_REFERENCE_PATTERN.test(ref)?ref:null;}
 function requestRecipientLabel(scope){return scope==='both'?'the Commission and the advocate':scope==='advocate'?'the advocate':'the Commission';}
 app.get('/api/public/track/:reference',trackingAccessLimit,async(req,res)=>{
@@ -471,13 +471,14 @@ app.get('/api/staff/cases/:id/public-requests',auth,async(req,res)=>{
 app.post('/api/staff/cases/:id/public-updates',auth,async(req,res)=>{
  let client;
  try{
-  const message=clean(req.body.message||'',2200);
+  const message=clean(req.body.message||'',2200),eventType=clean(req.body.event_type||'Public update',40);
+  if(!['Public update','Advocate response','Commission response','Next steps'].includes(eventType))return res.status(400).json({error:'Choose a valid public update type.'});
   if(message.length<10)return res.status(400).json({error:'A public update must contain at least 10 characters.'});
   const found=await pool.query('SELECT id,reference,complaint_data_enc FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);
   if(!found.rowCount)return res.status(404).json({error:'Case not found.'});
   const c=found.rows[0],form=dec(c.complaint_data_enc)||{},email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   client=await pool.connect();await client.query('BEGIN');
-  const event=await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[c.id,req.user.id,'Public update',message,JSON.stringify({visibility:'public'})]);
+  const event=await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[c.id,req.user.id,eventType,message,JSON.stringify({visibility:'public',update_type:eventType})]);
   await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[c.id]);
   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
    await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,email,'Public case update — '+c.reference,'A public update has been added to your complaint.\n\n'+message+'\n\nReference: '+c.reference,'email','queued']);
