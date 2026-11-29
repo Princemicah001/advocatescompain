@@ -1,0 +1,1784 @@
+
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advocates Complaints Commission | Official Complaint Filing</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        ink: {
+                            950: '#09090B',
+                            900: '#18181B',
+                            700: '#3F3F46',
+                            500: '#71717A',
+                            300: '#D4D4D8',
+                            200: '#E4E4E7',
+                            100: '#F4F4F5',
+                            50:  '#FAFAFA',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Block letter enforcement */
+        .block-input {
+            text-transform: uppercase;
+        }
+        .block-input::placeholder {
+            text-transform: none;
+            color: #A1A1AA;
+        }
+
+        /* Minimalist focus rings & clean inputs */
+        input[type="text"],
+        input[type="tel"],
+        input[type="email"],
+        input[type="date"],
+        select,
+        textarea {
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D4D4D8;
+            border-radius: 3px;
+        }
+
+        /* Clean official print dossier stylesheet */
+        @media print {
+            body { background: #FFFFFF !important; color: #000000 !important; font-size: 11pt; }
+            .no-print { display: none !important; }
+            .form-step { display: block !important; border: none !important; margin-bottom: 24pt !important; page-break-inside: avoid; }
+            input, textarea, select {
+                border: none !important;
+                border-bottom: 1px solid #000 !important;
+                border-radius: 0 !important;
+                padding: 2px 0 !important;
+                background: transparent !important;
+                box-shadow: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
+
+    <!-- Minimalist Institutional Header -->
+    <header class="border-b border-ink-200 bg-white/95 backdrop-blur-sm sticky top-0 z-40 no-print">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+            <button type="button" onclick="showLandingView()" class="flex items-center gap-3 min-w-0 text-left group">
+                <!-- Republic of Kenya Coat of Arms + Institutional Mark -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <img
+                        src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png"
+                        onerror="this.style.display='none'"
+                        alt="Coat of Arms of the Republic of Kenya"
+                        class="w-8 h-8 sm:w-9 sm:h-9 object-contain"
+                    >
+                    <div class="h-6 w-px bg-ink-200 hidden sm:block"></div>
+                    <div class="w-8 h-8 rounded bg-ink-950 text-white hidden sm:flex items-center justify-center border border-ink-800" title="Advocates Complaints Commission Emblem">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 3v18"/>
+                            <path d="M8 21h8"/>
+                            <path d="M4 7h16"/>
+                            <path d="M4 7l-2.5 5h5L4 7z"/>
+                            <path d="M20 7l-2.5 5h5L20 7z"/>
+                            <circle cx="12" cy="4" r="1" fill="currentColor"/>
+                        </svg>
+                    </div>
+                </div>
+                <div class="leading-tight truncate">
+                    <span class="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-ink-500 block truncate">Republic of Kenya • Office of the Attorney General</span>
+                    <h1 class="font-semibold text-sm sm:text-base tracking-tight text-ink-950 truncate group-hover:underline">Advocates Complaints Commission</h1>
+                </div>
+            </button>
+
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button type="button" id="headerStartBtn" onclick="startFiling()" class="text-xs font-medium bg-ink-950 hover:bg-ink-700 text-white px-3 py-1.5 rounded-md transition">
+                    File a Complaint
+                </button>
+                <div id="formHeaderControls" class="hidden items-center gap-1.5 sm:gap-2">
+                    <button type="button" onclick="toggleCapitalize()" id="capsToggleBtn" class="text-xs font-medium text-ink-700 hover:text-ink-950 hover:bg-ink-100 px-2.5 py-1.5 rounded-md border border-ink-200 flex items-center gap-1.5 transition" title="Toggle automatic uppercase formatting">
+                        <span class="font-mono text-[11px] font-semibold">AA</span>
+                        <span id="capsStatusText" class="hidden md:inline">Caps: On</span>
+                    </button>
+                    <button type="button" onclick="saveDraft(true)" class="text-xs font-medium text-ink-700 hover:text-ink-950 hover:bg-ink-100 px-2.5 py-1.5 rounded-md border border-ink-200 flex items-center gap-1.5 transition">
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-ink-500"></i>
+                        <span class="hidden sm:inline">Save</span>
+                    </button>
+                    <button type="button" onclick="resetFormPrompt()" class="text-xs font-medium text-ink-500 hover:text-red-600 hover:bg-red-50 px-2 py-1.5 rounded-md transition" title="Clear form">
+                        <span>Reset</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <!-- Subtle 2px Progress Line (Visible during form filing) -->
+        <div id="progressBarWrapper" class="hidden w-full bg-ink-100 h-[2px]">
+            <div id="progressBar" class="bg-ink-950 h-full transition-all duration-300" style="width: 25%"></div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- LANDING PAGE & HERO SECTION                                           -->
+    <!-- ===================================================================== -->
+    <div id="landingView" class="flex-grow no-print">
+        <!-- Hero Section with Judiciary of Kenya (Supreme Court Building, Nairobi) Background -->
+        <section class="relative bg-ink-950 text-white overflow-hidden border-b border-ink-800">
+            <img
+                src="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Supreme_Court_of_Kenya.JPG/1600px-Supreme_Court_of_Kenya.JPG"
+                onerror="this.onerror=null;this.src='https://upload.wikimedia.org/wikipedia/commons/a/a9/Supreme_Court_of_Kenya.JPG';"
+                alt="The Judiciary of Kenya — Supreme Court Building, Nairobi"
+                class="absolute inset-0 w-full h-full object-cover object-center opacity-30 grayscale contrast-125"
+            >
+            <div class="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/90 to-ink-950/70"></div>
+
+            <div class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 lg:py-28">
+                <div class="max-w-2xl space-y-6">
+                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded border border-white/15 bg-white/5 text-[11px] font-mono uppercase tracking-wider text-zinc-300">
+                        <svg class="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        </svg>
+                        <span>Statutory Mandate • Cap 16 Laws of Kenya</span>
+                    </div>
+
+                    <h2 class="text-3xl sm:text-5xl font-semibold tracking-tight text-white leading-[1.12]">
+                        Upholding Integrity &amp; Accountability in Legal Practice.
+                    </h2>
+
+                    <p class="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-xl">
+                        The Advocates Complaints Commission receives, investigates, and prosecutes complaints of professional misconduct against advocates on behalf of members of the public across the Republic of Kenya.
+                    </p>
+
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+                        <button type="button" onclick="startFiling()" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-white text-ink-950 hover:bg-zinc-200 font-medium text-sm transition">
+                            <span>Lodge a Formal Complaint</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                        <a href="#filing-guidelines" class="inline-flex items-center justify-center px-5 py-3 rounded-md border border-white/20 hover:border-white/40 hover:bg-white/5 text-white font-medium text-sm transition">
+                            Before You File
+                        </a>
+                    </div>
+
+                    <!-- Key Institutional Metadata Strip -->
+                    <div class="grid grid-cols-3 gap-4 pt-8 border-t border-white/15 text-xs">
+                        <div>
+                            <span class="font-mono text-zinc-400 block text-[11px]">FILING FEE</span>
+                            <span class="font-medium text-white mt-0.5 block">Free of Charge</span>
+                        </div>
+                        <div>
+                            <span class="font-mono text-zinc-400 block text-[11px]">FORM CODE</span>
+                            <span class="font-medium text-white mt-0.5 block">ACC Help Form 01</span>
+                        </div>
+                        <div>
+                            <span class="font-mono text-zinc-400 block text-[11px]">EST. TIME</span>
+                            <span class="font-medium text-white mt-0.5 block">5 – 8 Minutes</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Institutional Logos & Oversight Framework Strip -->
+        <section class="border-b border-ink-200 bg-ink-50/70">
+            <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                <p class="text-[10px] font-mono uppercase tracking-widest text-ink-500 mb-4">Statutory &amp; Institutional Framework • Republic of Kenya</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- 1. Office of the Attorney General & Dept of Justice -->
+                    <div class="flex items-center gap-3 p-3 rounded-md bg-white border border-ink-200">
+                        <img
+                            src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/120px-Coat_of_arms_of_Kenya_%28Official%29.svg.png"
+                            onerror="this.style.display='none'"
+                            alt="Republic of Kenya Coat of Arms"
+                            class="w-9 h-9 object-contain shrink-0"
+                        >
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-mono text-ink-500 block">PARENT MINISTRY</span>
+                            <span class="text-xs font-semibold text-ink-950 leading-snug block">Office of the Attorney General &amp; Dept. of Justice</span>
+                        </div>
+                    </div>
+
+                    <!-- 2. Advocates Complaints Commission -->
+                    <div class="flex items-center gap-3 p-3 rounded-md bg-white border border-ink-200">
+                        <div class="w-9 h-9 rounded bg-ink-950 text-white flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 3v18"/>
+                                <path d="M8 21h8"/>
+                                <path d="M4 7h16"/>
+                                <path d="M4 7l-2.5 5h5L4 7z"/>
+                                <path d="M20 7l-2.5 5h5L20 7z"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-mono text-ink-500 block">CAP 16 • SEC. 53</span>
+                            <span class="text-xs font-semibold text-ink-950 leading-snug block">Advocates Complaints Commission (ACC)</span>
+                        </div>
+                    </div>
+
+                    <!-- 3. Advocates Disciplinary Tribunal -->
+                    <div class="flex items-center gap-3 p-3 rounded-md bg-white border border-ink-200">
+                        <div class="w-9 h-9 rounded border border-ink-300 bg-ink-50 text-ink-950 flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14.5 12.5L6 21l-3-3 8.5-8.5"/>
+                                <path d="M16 4l4 4"/>
+                                <path d="M13 7l4 4"/>
+                                <path d="M2 22h10"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-mono text-ink-500 block">ADJUDICATION</span>
+                            <span class="text-xs font-semibold text-ink-950 leading-snug block">Advocates Disciplinary Tribunal</span>
+                        </div>
+                    </div>
+
+                    <!-- 4. Law Society of Kenya / Roll of Advocates -->
+                    <div class="flex items-center gap-3 p-3 rounded-md bg-white border border-ink-200">
+                        <div class="w-9 h-9 rounded border border-ink-300 bg-ink-50 text-ink-950 flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                                <line x1="9" y1="7" x2="16" y2="7"/>
+                                <line x1="9" y1="11" x2="14" y2="11"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-mono text-ink-500 block">PROFESSIONAL ROLL</span>
+                            <span class="text-xs font-semibold text-ink-950 leading-snug block">Roll of Advocates • Republic of Kenya</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Introduction & Mandate Overview -->
+        <section id="filing-guidelines" class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-16">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+                <div class="lg:col-span-7 space-y-5">
+                    <div>
+                        <span class="text-xs font-mono uppercase tracking-wider text-ink-500">About the Commission</span>
+                        <h3 class="text-2xl sm:text-3xl font-semibold text-ink-950 tracking-tight mt-1">
+                            How Your Complaint is Evaluated
+                        </h3>
+                    </div>
+                    <div class="space-y-4 text-sm text-ink-700 leading-relaxed">
+                        <p>
+                            Established under Section 53 of the Advocates Act (Cap 16), the Advocates Complaints Commission serves as an independent public oversight body within the Office of the Attorney General and Department of Justice.
+                        </p>
+                        <p>
+                            Upon receiving your completed summary form and supporting photocopies, the Commission reviews the facts to determine whether formal investigation, mediation, or prosecution before the Advocates Disciplinary Tribunal is warranted. You will be notified of our determination in writing.
+                        </p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 pt-2 border-t border-ink-200">
+                        <div>
+                            <span class="text-xs font-mono uppercase text-ink-500 block">Jurisdiction</span>
+                            <span class="text-sm font-semibold text-ink-950 mt-0.5 block">All 47 Counties • Kenya</span>
+                        </div>
+                        <div>
+                            <span class="text-xs font-mono uppercase text-ink-500 block">Oversight</span>
+                            <span class="text-sm font-semibold text-ink-950 mt-0.5 block">Advocates Disciplinary Tribunal</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Editorial Legal Practice Photography Card -->
+                <div class="lg:col-span-5">
+                    <div class="relative rounded-md overflow-hidden border border-ink-200 bg-ink-100 aspect-[4/3]">
+                        <img
+                            src="https://images.unsplash.com/photo-1505664194779-8beaceb93744?auto=format&fit=crop&w=1200&q=80"
+                            onerror="this.onerror=null;this.src='https://placehold.co/800x600/18181B/E4E4E7?text=Statutory+Oversight+Registry';"
+                            alt="Law library volumes and legal registry documentation"
+                            class="w-full h-full object-cover grayscale contrast-110"
+                        >
+                        <div class="absolute inset-0 bg-gradient-to-t from-ink-950/85 via-ink-950/20 to-transparent"></div>
+                        <div class="absolute bottom-0 inset-x-0 p-4 text-white flex items-end justify-between gap-3">
+                            <div>
+                                <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-300 block">Public Accountability</span>
+                                <p class="text-xs font-medium text-white mt-0.5">Independent Inquiry &amp; Client Protection</p>
+                            </div>
+                            <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-white/15 border border-white/20 shrink-0">SEC. 53</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4-Step Process Grid with Custom Technical Vector Graphics -->
+            <div class="border-t border-ink-200 pt-12">
+                <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-8">
+                    <div>
+                        <span class="text-xs font-mono uppercase tracking-wider text-ink-500">Streamlined Digital Process</span>
+                        <h3 class="text-lg sm:text-xl font-semibold text-ink-950 mt-1">Four Simple Steps to Prepare Your Dossier</h3>
+                    </div>
+                    <span class="text-xs font-mono text-ink-500">AUTO-SAVED LOCALLY</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                    <div class="p-5 rounded-md border border-ink-200 bg-ink-50/40 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-xs font-semibold text-ink-950">01 / IDENTITY</span>
+                            <svg class="w-6 h-6 text-ink-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <rect x="3" y="5" width="18" height="14" rx="2"/>
+                                <circle cx="8.5" cy="11" r="2"/>
+                                <path d="M5.5 16c.8-1.5 2-2 3-2s2.2.5 3 2"/>
+                                <line x1="14" y1="10" x2="18.5" y2="10"/>
+                                <line x1="14" y1="14" x2="17" y2="14"/>
+                            </svg>
+                        </div>
+                        <h4 class="font-semibold text-sm text-ink-950">Scan &amp; Verify ID</h4>
+                        <p class="text-xs text-ink-500 leading-relaxed">Scan or upload your National ID/Passport to auto-extract your administrative location and confirm your legal name.</p>
+                    </div>
+
+                    <div class="p-5 rounded-md border border-ink-200 bg-ink-50/40 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-xs font-semibold text-ink-950">02 / ADVOCATE</span>
+                            <svg class="w-6 h-6 text-ink-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <rect x="4" y="3" width="16" height="18" rx="1.5"/>
+                                <line x1="8" y1="8" x2="16" y2="8"/>
+                                <line x1="8" y1="12" x2="16" y2="12"/>
+                                <line x1="8" y1="16" x2="12" y2="16"/>
+                            </svg>
+                        </div>
+                        <h4 class="font-semibold text-sm text-ink-950">Identify Respondent</h4>
+                        <p class="text-xs text-ink-500 leading-relaxed">Provide the advocate’s name, law firm, contact address, and any prior written correspondence or fee receipts.</p>
+                    </div>
+
+                    <div class="p-5 rounded-md border border-ink-200 bg-ink-50/40 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-xs font-semibold text-ink-950">03 / MATTER</span>
+                            <svg class="w-6 h-6 text-ink-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                                <line x1="8" y1="13" x2="16" y2="13"/>
+                                <line x1="8" y1="17" x2="13" y2="17"/>
+                            </svg>
+                        </div>
+                        <h4 class="font-semibold text-sm text-ink-950">State the Facts</h4>
+                        <p class="text-xs text-ink-500 leading-relaxed">Outline the legal instructions given, current status, and a clear factual summary of the alleged misconduct.</p>
+                    </div>
+
+                    <div class="p-5 rounded-md border border-ink-200 bg-ink-50/40 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-xs font-semibold text-ink-950">04 / DECLARATION</span>
+                            <svg class="w-6 h-6 text-ink-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M9 11l3 3L22 4"/>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                            </svg>
+                        </div>
+                        <h4 class="font-semibold text-sm text-ink-950">Sign &amp; Export</h4>
+                        <p class="text-xs text-ink-500 leading-relaxed">Specify the remedy sought, sign the statutory declaration, and print or save your official PDF filing dossier.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Statutory Checklist & Registry Banner with Architectural Thumbnail -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-ink-200 pt-12">
+                <div class="p-6 rounded-md border border-ink-200 space-y-3">
+                    <h4 class="font-semibold text-sm text-ink-950 flex items-center gap-2">
+                        <i data-lucide="file-warning" class="w-4 h-4 text-ink-950"></i>
+                        <span>Mandatory Document Rules</span>
+                    </h4>
+                    <ul class="text-xs text-ink-700 space-y-2 leading-relaxed list-disc pl-4">
+                        <li><strong>Send Photocopies Only:</strong> Never submit original title deeds, receipts, or agreements. All received documents become Commission property and are subject to future destruction.</li>
+                        <li><strong>Block Letters:</strong> Forms must be completed in capital letters (handled automatically by this portal).</li>
+                        <li><strong>Pending Fee Suits:</strong> The ACC generally cannot handle complaints where the advocate has already sued you for unpaid legal fees.</li>
+                    </ul>
+                </div>
+
+                <div class="relative rounded-md overflow-hidden bg-ink-950 text-white flex flex-col justify-between p-6 space-y-6 border border-ink-800">
+                    <img
+                        src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1000&q=80"
+                        onerror="this.onerror=null;this.style.display='none';"
+                        alt="Nairobi Commercial Tower Registry"
+                        class="absolute inset-0 w-full h-full object-cover opacity-15 grayscale"
+                    >
+                    <div class="relative space-y-2">
+                        <span class="font-mono text-[11px] uppercase tracking-wider text-zinc-400">Ready to Begin?</span>
+                        <h4 class="text-lg font-semibold">Complete Form ACC-01 Online</h4>
+                        <p class="text-xs text-zinc-300 leading-relaxed">
+                            Your progress saves automatically in your browser so you can complete and print your submission at your own pace.
+                        </p>
+                    </div>
+                    <div class="relative flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/15">
+                        <span class="font-mono text-[11px] text-zinc-400">Cooperative Bank Hse, 20th Flr, Nairobi</span>
+                        <button type="button" onclick="startFiling()" class="px-4 py-2 rounded-md bg-white text-ink-950 hover:bg-zinc-200 text-xs font-medium transition">
+                            Start Application →
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- FORM APPLICATION WORKSPACE                                            -->
+    <!-- ===================================================================== -->
+    <main id="formView" class="hidden flex-grow max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+        
+        <!-- Back to Overview + Document Title -->
+        <div class="max-w-2xl mb-6 sm:mb-8 no-print">
+            <button type="button" onclick="showLandingView()" class="inline-flex items-center gap-1.5 text-xs text-ink-500 hover:text-ink-950 mb-4 transition">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                <span>Back to Overview</span>
+            </button>
+            <div class="flex items-center gap-2 text-[11px] font-mono text-ink-500 mb-1.5">
+                <span>FORM ACC-01</span>
+                <span>•</span>
+                <span>DIGITAL COMPLAINT FILING</span>
+            </div>
+            <h2 class="text-xl sm:text-3xl font-semibold tracking-tight text-ink-950">Complaint Against an Advocate</h2>
+            <p class="text-xs sm:text-sm text-ink-500 mt-2 leading-relaxed">
+                Complete the 4 steps below in <span class="text-ink-900 font-medium">BLOCK LETTERS</span>. Upload a clear scan or photo of your National ID/Passport to auto-extract your location and verify your name.
+            </p>
+        </div>
+
+        <!-- Mobile Horizontal Step Pills -->
+        <div class="lg:hidden mb-6 -mx-4 px-4 overflow-x-auto no-print">
+            <div id="mobileStepPills" class="flex items-center gap-2 min-w-max pb-1">
+                <!-- Rendered via JS -->
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            
+            <!-- Left Column: Clean Index Navigation (Desktop) -->
+            <aside class="hidden lg:block lg:col-span-3 lg:sticky lg:top-24 space-y-8 no-print">
+                <nav aria-label="Form Sections">
+                    <div class="text-[11px] font-mono uppercase tracking-wider text-ink-500 mb-3 px-2 flex items-center justify-between">
+                        <span>Filing Steps</span>
+                        <span id="progressBadge">1 / 4</span>
+                    </div>
+                    <ul id="stepNav" class="space-y-0.5 border-l border-ink-200">
+                        <!-- Rendered via JS -->
+                    </ul>
+                </nav>
+
+                <!-- Registry Details -->
+                <div class="pt-6 border-t border-ink-200 text-xs text-ink-500 space-y-2.5">
+                    <p class="font-semibold text-ink-900 uppercase tracking-wider text-[11px] font-mono">Filing Registry</p>
+                    <p class="leading-relaxed">
+                        The Secretary<br>
+                        Advocates Complaints Commission<br>
+                        Cooperative Bank House, 20th Flr<br>
+                        Haile Selassie Avenue<br>
+                        P.O. Box 48048 – 00100, Nairobi
+                    </p>
+                    <div class="pt-1 space-y-1 font-mono text-[11px]">
+                        <div>Tel: +254-20-2224029</div>
+                        <div class="text-ink-900">acc@ag.go.ke</div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Right Column: Focused Form Canvas -->
+            <div class="lg:col-span-9 max-w-2xl">
+                <form id="accForm" novalidate>
+
+                    <!-- ========================================================= -->
+                    <!-- STEP 1: YOUR IDENTITY & ID VERIFICATION                   -->
+                    <!-- ========================================================= -->
+                    <section data-step="1" class="form-step space-y-6 sm:space-y-8">
+                        <div class="pb-3 border-b border-ink-200">
+                            <span class="text-xs font-mono text-ink-500">STEP 01 OF 04</span>
+                            <h3 class="text-lg sm:text-xl font-semibold text-ink-950 mt-0.5">Your Identity & Contact</h3>
+                        </div>
+
+                        <!-- Core Name & Phone First -->
+                        <div class="space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                                <div class="sm:col-span-3">
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">Title</label>
+                                    <select name="s1_title" class="w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm text-ink-950 bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                        <option value="">Select</option>
+                                        <option value="MR">MR</option>
+                                        <option value="MRS">MRS</option>
+                                        <option value="MISS">MISS</option>
+                                        <option value="MS">MS</option>
+                                        <option value="DR">DR</option>
+                                        <option value="PROF">PROF</option>
+                                        <option value="HON">HON</option>
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-9">
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">Full Legal Name (As on ID) <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s1_fullname" id="s1_fullname" required placeholder="JOHN MWANGI KAMAU" oninput="validateNameMatch()" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm text-ink-950 focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">Mobile Number <span class="text-red-600">*</span></label>
+                                    <input type="tel" name="s1_mobile" required placeholder="0700 000 000" class="w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">Email Address</label>
+                                    <input type="email" name="s1_email" placeholder="name@domain.com" class="w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Smart ID Upload & Extraction Card -->
+                        <div class="p-4 sm:p-5 rounded-md border border-ink-200 bg-ink-50/70 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div class="flex items-start gap-3.5">
+                                    <!-- Custom Kenyan ID Specimen Illustration SVG -->
+                                    <div class="hidden sm:flex w-16 h-11 rounded border border-ink-300 bg-white p-1.5 shrink-0 flex-col justify-between shadow-2xs" aria-hidden="true">
+                                        <div class="flex items-center justify-between">
+                                            <span class="w-4 h-1 bg-ink-950 rounded-full"></span>
+                                            <span class="font-mono text-[6px] text-ink-500">KENYA ID</span>
+                                        </div>
+                                        <div class="flex items-center gap-1.5">
+                                            <div class="w-4 h-4 rounded-xs bg-ink-200 flex items-center justify-center">
+                                                <div class="w-2 h-2 rounded-full bg-ink-500"></div>
+                                            </div>
+                                            <div class="space-y-1 flex-1">
+                                                <div class="h-1 bg-ink-950 rounded-full w-full"></div>
+                                                <div class="h-1 bg-ink-300 rounded-full w-3/4"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <i data-lucide="scan-line" class="w-4 h-4 text-ink-950"></i>
+                                            <h4 class="text-sm font-semibold text-ink-950">Scan or Upload ID / Passport</h4>
+                                        </div>
+                                        <p class="text-xs text-ink-500 mt-1">Extracts ID number, County, Sub-County &amp; Location, and verifies your name.</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <button type="button" onclick="openIdScanner()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-ink-950 hover:bg-ink-700 text-white text-xs font-medium transition">
+                                        <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                        <span>Scan ID</span>
+                                    </button>
+                                    <label class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-ink-300 bg-white hover:bg-ink-100 text-ink-950 text-xs font-medium cursor-pointer transition">
+                                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                        <span id="idUploadBtnLabel">Upload File</span>
+                                        <input type="file" id="idFileInput" accept="image/*" onchange="handleIdUpload(event)" class="hidden">
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Live Camera Scanner Viewport (Hidden until active) -->
+                            <div id="cameraScannerBox" class="hidden rounded-md overflow-hidden border border-ink-950 bg-ink-950 text-white">
+                                <div class="relative aspect-[16/10] w-full bg-black flex items-center justify-center overflow-hidden">
+                                    <video id="idCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                                    <!-- ID Card Framing Guide Overlay -->
+                                    <div class="absolute inset-4 sm:inset-6 border-2 border-dashed border-white/75 rounded-lg pointer-events-none flex items-end justify-center pb-2">
+                                        <span class="bg-black/75 text-white text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded">
+                                            Align ID / Passport within frame
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="px-3.5 py-2.5 bg-ink-950 flex items-center justify-between gap-2">
+                                    <button type="button" onclick="closeIdScanner()" class="text-xs text-zinc-400 hover:text-white px-2.5 py-1.5 transition">
+                                        Cancel
+                                    </button>
+                                    <button type="button" onclick="captureIdFrame()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-white text-ink-950 hover:bg-zinc-200 text-xs font-semibold transition">
+                                        <i data-lucide="aperture" class="w-3.5 h-3.5"></i>
+                                        <span>Capture &amp; Extract</span>
+                                    </button>
+                                </div>
+                                <canvas id="idCaptureCanvas" class="hidden"></canvas>
+                            </div>
+
+                            <!-- Extraction & Validation Status Banner -->
+                            <div id="idExtractionStatus" class="hidden p-3 rounded-md bg-white border border-ink-200 text-xs space-y-1.5">
+                                <!-- Populated via JS -->
+                            </div>
+
+                            <!-- Extracted / Editable ID & Location Fields -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1">ID  Passport Number <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s1_id_number" id="s1_id_number" required placeholder="12345678" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm font-mono bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1">Postal Address <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s1_postal_address" required placeholder="P.O. BOX 1234 - 00100, NAIROBI" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">County <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s1_county" id="s1_county" required placeholder="NAIROBI" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Sub-County / District</label>
+                                    <input type="text" name="s1_sub_county" id="s1_sub_county" placeholder="WESTLANDS" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div class="col-span-2 sm:col-span-1">
+                                    <label class="block text-xs text-ink-500 mb-1">Town <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s1_town" id="s1_town" required placeholder="NAIROBI" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Division</label>
+                                    <input type="text" name="s1_division" id="s1_division" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Location</label>
+                                    <input type="text" name="s1_location" id="s1_location" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Sub-Location</label>
+                                    <input type="text" name="s1_sub_location" id="s1_sub_location" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Optional Representative Filing Disclosure -->
+                        <details class="group border border-ink-200 rounded-md">
+                            <summary class="flex items-center justify-between px-4 py-3 text-xs font-medium text-ink-700 cursor-pointer hover:bg-ink-50 select-none">
+                                <span>Filing on behalf of another person? (Optional)</span>
+                                <i data-lucide="chevron-down" class="w-4 h-4 text-ink-400 group-open:rotate-180 transition-transform"></i>
+                            </summary>
+                            <div class="p-4 pt-2 border-t border-ink-200 space-y-3">
+                                <div class="flex gap-6">
+                                    <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+                                        <input type="radio" name="s1_on_behalf" value="YES" onchange="toggleConditional('behalfBox', true)" class="accent-ink-950"> Yes
+                                    </label>
+                                    <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+                                        <input type="radio" name="s1_on_behalf" value="NO" checked onchange="toggleConditional('behalfBox', false)" class="accent-ink-950"> No (Filing for myself)
+                                    </label>
+                                </div>
+                                <div id="behalfBox" class="hidden space-y-3 pt-1">
+                                    <div>
+                                        <label class="block text-xs text-ink-600 mb-1">Complainant's Full Name & Postal Address</label>
+                                        <input type="text" name="s1_behalf_name_address" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-ink-600 mb-1">Reason & Written Authorization Status</label>
+                                        <input type="text" name="s1_behalf_reason" placeholder="E.G. AUTHORIZED NEXT OF KIN (WRITTEN AUTHORITY ATTACHED)" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm">
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
+                    </section>
+
+                    <!-- ========================================================= -->
+                    <!-- STEP 2: THE ADVOCATE & REPRESENTATION                     -->
+                    <!-- ========================================================= -->
+                    <section data-step="2" class="form-step hidden space-y-6 sm:space-y-8">
+                        <div class="pb-3 border-b border-ink-200">
+                            <span class="text-xs font-mono text-ink-500">STEP 02 OF 04</span>
+                            <h3 class="text-lg sm:text-xl font-semibold text-ink-950 mt-0.5">The Advocate & Fees</h3>
+                        </div>
+
+                        <!-- Core Advocate Details -->
+                        <div class="space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">Advocate's Full Name <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s2_adv_fullname" required placeholder="ADV. JANE DOE" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">Law Firm Name</label>
+                                    <input type="text" name="s2_firm_name" placeholder="DOE & CO. ADVOCATES" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Firm Size</label>
+                                    <select name="s2_firm_size" class="w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                        <option value="">Select</option>
+                                        <option value="SOLE PRACTITIONER">Sole Practitioner</option>
+                                        <option value="2-10">2 – 10 Advocates</option>
+                                        <option value="ABOVE 10">Above 10 Advocates</option>
+                                        <option value="UNKNOWN">Unknown</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Advocate Phone</label>
+                                    <input type="tel" name="s2_adv_mobile" placeholder="0700 000 000" class="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Advocate Email</label>
+                                    <input type="email" name="s2_adv_email" placeholder="advocate@firm.co.ke" class="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Postal Address & Postcode</label>
+                                    <input type="text" name="s2_adv_postal" placeholder="P.O. BOX 000 - 00100, NAIROBI" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-ink-500 mb-1">Physical Location (Building, Street, Town)</label>
+                                    <input type="text" name="s2_adv_physical" placeholder="VIEW PARK TOWERS, UHURU HWY, NAIROBI" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Relationship -->
+                        <div class="pt-5 border-t border-ink-200 space-y-3">
+                            <label class="block text-xs font-medium text-ink-700">Your Relationship to the Advocate <span class="text-red-600">*</span></label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="radio" name="s2_relationship" value="I AM A CLIENT" onchange="handleRelationshipChange(this.value)" class="accent-ink-950">
+                                    <span>I am a client</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="radio" name="s2_relationship" value="I AM A FORMER CLIENT" onchange="handleRelationshipChange(this.value)" class="accent-ink-950">
+                                    <span>I am a former client</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="radio" name="s2_relationship" value="I AM AN OPPOSING ADVOCATE" onchange="handleRelationshipChange(this.value)" class="accent-ink-950">
+                                    <span>I am an opposing advocate</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="radio" name="s2_relationship" value="I AM AN OPPOSING PARTY" onchange="handleRelationshipChange(this.value)" class="accent-ink-950">
+                                    <span>I am an opposing party</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm sm:col-span-2">
+                                    <input type="radio" name="s2_relationship" value="OTHER" onchange="handleRelationshipChange(this.value)" class="accent-ink-950">
+                                    <span>Other</span>
+                                </label>
+                            </div>
+                            <div id="otherRelBox" class="hidden">
+                                <input type="text" name="s2_relationship_other" placeholder="Specify relationship..." class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm">
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Client Representation & Fee History (Q10 - Q14) -->
+                        <details class="group border border-ink-200 rounded-md" open>
+                            <summary class="flex items-center justify-between px-4 py-3 text-xs font-medium text-ink-950 bg-ink-50 cursor-pointer select-none">
+                                <span>Client Representation, Fees & Prior Complaints (Q10 – Q14)</span>
+                                <i data-lucide="chevron-down" class="w-4 h-4 text-ink-500 group-open:rotate-180 transition-transform"></i>
+                            </summary>
+                            <div class="p-4 border-t border-ink-200 space-y-4 text-xs">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div>
+                                        <label class="block text-ink-600 mb-1">First Contact Date</label>
+                                        <input type="date" name="s2_first_contact" class="w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-ink-600 mb-1">Last Contact Date</label>
+                                        <input type="date" name="s2_last_contact" class="w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-ink-600 mb-1">Advocate File Ref No.</label>
+                                        <input type="text" name="s2_file_ref" class="block-input w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm font-mono">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-ink-100">
+                                    <div>
+                                        <label class="block font-medium text-ink-700 mb-1">Raised complaint in writing with advocate?</label>
+                                        <div class="flex gap-4">
+                                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="s2_raised_writing" value="YES" onchange="toggleConditional('raisedDetailBox', true)" class="accent-ink-950"> Yes</label>
+                                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="s2_raised_writing" value="NO" onchange="toggleConditional('raisedDetailBox', false)" class="accent-ink-950"> No</label>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block font-medium text-ink-700 mb-1">Have they stopped acting for you?</label>
+                                        <div class="flex gap-4">
+                                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="s2_no_longer_act" value="YES" class="accent-ink-950"> Yes</label>
+                                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="s2_no_longer_act" value="NO" class="accent-ink-950"> No</label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div id="raisedDetailBox" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 pl-3 border-l-2 border-ink-950">
+                                    <div>
+                                        <label class="block text-ink-600 mb-1">Raised with whom & when?</label>
+                                        <input type="text" name="s2_raised_who" class="block-input w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-ink-600 mb-1">Correspondence copies</label>
+                                        <select name="s2_correspondence_enclosed" class="w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm bg-white">
+                                            <option value="ENCLOSED">Enclosed</option>
+                                            <option value="NOT ENCLOSED">Not Enclosed</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Fees -->
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-ink-100">
+                                    <div>
+                                        <label class="block font-medium text-ink-700 mb-1">Fee Agreement Signed?</label>
+                                        <select name="s2_written_agreement" class="w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm bg-white">
+                                            <option value="">Select</option>
+                                            <option value="YES">Yes</option>
+                                            <option value="NO">No</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-medium text-ink-700 mb-1">Amount Paid (Kshs.)</label>
+                                        <input type="text" name="s2_amount_paid" placeholder="0.00" class="block-input w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm font-mono">
+                                    </div>
+                                    <div>
+                                        <label class="block font-medium text-ink-700 mb-1">Receipts Issued?</label>
+                                        <select name="s2_receipts_issued" class="w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm bg-white">
+                                            <option value="">Select</option>
+                                            <option value="YES">Yes (Attach copies)</option>
+                                            <option value="NO">No</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-ink-100">
+                                    <div>
+                                        <label class="block font-medium text-ink-700 mb-1">Sued by advocate for unpaid fees?</label>
+                                        <select name="s2_sued_for_fees" onchange="toggleConditional('suedWarningBox', this.value === 'YES')" class="w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm bg-white">
+                                            <option value="NO">No</option>
+                                            <option value="YES">Yes</option>
+                                            <option value="DO NOT KNOW">I do not know</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-medium text-ink-700 mb-1">Instructed a new advocate?</label>
+                                        <select name="s2_new_advocate" onchange="toggleConditional('newAdvBox', this.value === 'YES')" class="w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm bg-white">
+                                            <option value="NO">No</option>
+                                            <option value="YES">Yes</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div id="suedWarningBox" class="hidden p-2.5 bg-ink-50 border border-ink-300 rounded text-ink-600">
+                                    Note: Generally, the ACC cannot handle a complaint if the advocate has commenced legal proceedings to recover unpaid costs.
+                                </div>
+
+                                <div id="newAdvBox" class="hidden pl-3 border-l-2 border-ink-950 space-y-2.5 pt-1">
+                                    <p class="font-medium text-ink-900">New Advocate Particulars (Q12 – Q14)</p>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <input type="text" name="s2_new_adv_surname" placeholder="NEW ADVOCATE FULL NAME & FIRM" class="block-input w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm">
+                                        <input type="text" name="s2_new_adv_office" placeholder="TELEPHONE & EMAIL" class="block-input w-full rounded-md border border-ink-300 px-2.5 py-1.5 text-sm">
+                                    </div>
+                                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" name="s2_contact_new_adv" value="YES" class="accent-ink-950">
+                                        <span>Commission may contact my new advocate (at no charge to me)</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </details>
+                    </section>
+
+                    <!-- ========================================================= -->
+                    <!-- STEP 3: THE COMPLAINT & LEGAL MATTER                      -->
+                    <!-- ========================================================= -->
+                    <section data-step="3" class="form-step hidden space-y-6 sm:space-y-8">
+                        <div class="pb-3 border-b border-ink-200">
+                            <span class="text-xs font-mono text-ink-500">STEP 03 OF 04</span>
+                            <h3 class="text-lg sm:text-xl font-semibold text-ink-950 mt-0.5">Matter Details & Your Complaint</h3>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-medium text-ink-700 mb-1.5">15. (a) Kind of legal work instructed <span class="text-red-600">*</span></label>
+                                <input type="text" name="s3_work_type" required placeholder="E.G. LAND CONVEYANCING, PROBATE/SUCCESSION, ROAD ACCIDENT CLAIM" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">15. (b) Current status of work <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s3_work_status" required placeholder="E.G. STALLED FOR 8 MONTHS" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1.5">15. (c) Court & Suit No. (If filed)</label>
+                                    <input type="text" name="s3_suit_particulars" placeholder="E.G. MILIMANI CMCC NO. 123 OF 2025" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Specialized Matters (Section 4 condensed) -->
+                        <div class="space-y-3">
+                            <span class="block text-xs font-medium text-ink-700">Specialized Case Details (Select if applicable):</span>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label class="flex items-center gap-2.5 p-3 rounded-md border border-ink-200 cursor-pointer hover:border-ink-400 has-[:checked]:border-ink-950 has-[:checked]:bg-ink-50 text-xs sm:text-sm">
+                                    <input type="checkbox" id="chkEstate" onchange="toggleConditional('estateBox', this.checked)" class="accent-ink-950">
+                                    <span>Probate / Administration of Estate</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-3 rounded-md border border-ink-200 cursor-pointer hover:border-ink-400 has-[:checked]:border-ink-950 has-[:checked]:bg-ink-50 text-xs sm:text-sm">
+                                    <input type="checkbox" id="chkAccident" onchange="toggleConditional('accidentBox', this.checked)" class="accent-ink-950">
+                                    <span>Road Traffic Accident Claim</span>
+                                </label>
+                            </div>
+
+                            <!-- Estate Block -->
+                            <div id="estateBox" class="hidden p-4 rounded-md bg-ink-50 border border-ink-200 space-y-3 text-xs">
+                                <p class="font-mono uppercase text-ink-500">Estate / Succession (Q16 – Q20)</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <input type="text" name="s4_deceased_name" placeholder="16. NAME OF DECEASED" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white">
+                                    <input type="date" name="s4_date_of_death" class="w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white">
+                                </div>
+                                <input type="text" name="s4_executors" placeholder="18. EXECUTOR / ADMINISTRATOR NAME(S) & ADDRESS" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <span>19. Are you a beneficiary?</span>
+                                    <div class="flex gap-4">
+                                        <label class="inline-flex items-center gap-1.5"><input type="radio" name="s4_is_beneficiary" value="YES" class="accent-ink-950"> Yes</label>
+                                        <label class="inline-flex items-center gap-1.5"><input type="radio" name="s4_is_beneficiary" value="NO" class="accent-ink-950"> No</label>
+                                    </div>
+                                </div>
+                                <input type="text" name="s4_other_beneficiaries" placeholder="20. OTHER BENEFICIARIES (NAMES & ADDRESSES)" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white">
+                            </div>
+
+                            <!-- Road Accident Block -->
+                            <div id="accidentBox" class="hidden p-4 rounded-md bg-ink-50 border border-ink-200 space-y-3 text-xs">
+                                <p class="font-mono uppercase text-ink-500">Road Accident Claim (Q21 — Attach Police Abstract)</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <input type="text" name="s4_acc_injured" placeholder="21(a). INJURED / DECEASED PERSON" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white">
+                                    <input type="text" name="s4_acc_defendant" placeholder="21(b). INSURED / DEFENDANT" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white">
+                                    <input type="text" name="s4_acc_insurer" placeholder="21(c). INSURANCE COMPANY" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white">
+                                    <input type="text" name="s4_acc_policy_no" placeholder="21(d-e). POLICY / CLAIM NO." class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white font-mono">
+                                    <input type="text" name="s4_acc_awarded" placeholder="21(f). SETTLEMENT AWARDED (KSHS.)" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white font-mono">
+                                    <input type="text" name="s4_acc_paid" placeholder="21(g). AMOUNT PAID TO YOU (KSHS.)" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white font-mono">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Q22 Narrative -->
+                        <div class="pt-4 border-t border-ink-200">
+                            <label class="block text-xs font-medium text-ink-700 mb-1.5">22. What exactly is your complaint? (What did the advocate do wrong or fail to do?) <span class="text-red-600">*</span></label>
+                            <textarea name="s5_complaint_details" required rows="5" placeholder="STATE KEY DATES, FACTS, AND AMOUNTS CLEARLY..." class="block-input w-full rounded-md border border-ink-300 px-3.5 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none leading-relaxed"></textarea>
+                        </div>
+
+                        <!-- Supporting Documents Index -->
+                        <div class="space-y-2.5">
+                            <label class="block text-xs font-medium text-ink-700">List of Supporting Photocopies to Attach</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="docInput" placeholder="E.G. FEE RECEIPT COPY, DEMAND LETTER" class="block-input flex-grow rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                <button type="button" onclick="addDocumentItem()" class="bg-ink-950 hover:bg-ink-700 text-white px-4 py-2 rounded-md text-xs font-medium shrink-0 transition">
+                                    Add
+                                </button>
+                            </div>
+                            <ul id="docList" class="divide-y divide-ink-200 border border-ink-200 rounded-md bg-ink-50/50">
+                                <!-- Rendered via JS -->
+                            </ul>
+                        </div>
+                    </section>
+
+                    <!-- ========================================================= -->
+                    <!-- STEP 4: RESOLUTION & DECLARATION                          -->
+                    <!-- ========================================================= -->
+                    <section data-step="4" class="form-step hidden space-y-6 sm:space-y-8">
+                        <div class="pb-3 border-b border-ink-200">
+                            <span class="text-xs font-mono text-ink-500">STEP 04 OF 04</span>
+                            <h3 class="text-lg sm:text-xl font-semibold text-ink-950 mt-0.5">Desired Resolution & Declaration</h3>
+                        </div>
+
+                        <!-- Q23 Remedies -->
+                        <div class="space-y-2.5">
+                            <label class="block text-xs font-medium text-ink-700">23. What would you like done to put things right? <span class="text-red-600">*</span></label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="checkbox" name="s6_remedy" value="HAVE MY DOCUMENTS/FILE RETURNED TO ME" onchange="toggleConditional('returnDocsBox', this.checked)" class="accent-ink-950">
+                                    <span>Return my documents / file</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="checkbox" name="s6_remedy" value="RESOLVE MY DISPUTE ABOUT FEES" class="accent-ink-950">
+                                    <span>Resolve dispute about fees</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="checkbox" name="s6_remedy" value="IMPROVE MY COMMUNICATION WITH THE ADVOCATE" class="accent-ink-950">
+                                    <span>Improve communication</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="checkbox" name="s6_remedy" value="IMPROVE THE SERVICE PROVIDED WITH THE ADVOCATE" class="accent-ink-950">
+                                    <span>Improve service provided</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="checkbox" name="s6_remedy" value="RESOLVE MY DISPUTE WITH THE ADVOCATE" class="accent-ink-950">
+                                    <span>Resolve dispute with advocate</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm">
+                                    <input type="checkbox" name="s6_remedy" value="RECEIVE AN APOLOGY" class="accent-ink-950">
+                                    <span>Receive an apology</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 p-2.5 rounded-md border border-ink-200 hover:border-ink-400 cursor-pointer text-xs sm:text-sm sm:col-span-2">
+                                    <input type="checkbox" name="s6_remedy" value="OTHER" onchange="toggleConditional('otherRemedyBox', this.checked)" class="accent-ink-950">
+                                    <span>Other</span>
+                                </label>
+                            </div>
+
+                            <div id="returnDocsBox" class="hidden pt-1">
+                                <input type="text" name="s6_docs_to_return" placeholder="SPECIFY DOCUMENTS TO BE RETURNED..." class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm">
+                            </div>
+                            <div id="otherRemedyBox" class="hidden pt-1">
+                                <input type="text" name="s6_other_remedy" placeholder="SPECIFY OTHER RESOLUTION SOUGHT..." class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm">
+                            </div>
+                        </div>
+
+                        <!-- Structured Summary Table -->
+                        <div class="border border-ink-200 rounded-md overflow-hidden">
+                            <div class="bg-ink-50 px-4 py-2 border-b border-ink-200 flex items-center justify-between">
+                                <span class="text-[11px] font-mono uppercase tracking-wider text-ink-700">Filing Abstract</span>
+                                <button type="button" onclick="generateSummaryPreview()" class="text-xs text-ink-700 hover:text-ink-950 underline">Refresh</button>
+                            </div>
+                            <div id="summaryPreviewContent" class="p-4 text-xs text-ink-700 space-y-3">
+                                <!-- Rendered via JS -->
+                            </div>
+                        </div>
+
+                        <!-- Formal Declaration -->
+                        <div class="p-4 sm:p-5 border border-ink-950 rounded-md space-y-4 bg-ink-50/40">
+                            <div>
+                                <p class="text-[11px] font-mono uppercase tracking-wider text-ink-950 font-semibold">Statutory Declaration</p>
+                                <p class="text-xs sm:text-sm text-ink-700 mt-1 leading-relaxed">
+                                    I declare that the information I have provided above is true and accurate to the best of my knowledge. I understand that all information that I submit can be disclosed to the advocate.
+                                </p>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1">Signed (Full Name) <span class="text-red-600">*</span></label>
+                                    <input type="text" name="s7_signature" required placeholder="FULL NAME" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-ink-700 mb-1">Date <span class="text-red-600">*</span></label>
+                                    <input type="date" name="s7_date" id="declarationDate" required class="w-full rounded-md border border-ink-300 px-3 py-2 text-sm bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                </div>
+                            </div>
+
+                            <label class="flex items-start gap-2.5 cursor-pointer pt-1">
+                                <input type="checkbox" id="declarationConfirm" required class="mt-0.5 accent-ink-950">
+                                <span class="text-xs text-ink-700 leading-relaxed">I confirm the declaration above and acknowledge that only photocopies of supporting documents should be enclosed.</span>
+                            </label>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-1 no-print">
+                            <button type="button" onclick="window.print()" class="w-full sm:w-auto px-4 py-2.5 rounded-md border border-ink-300 bg-white hover:bg-ink-50 text-ink-950 font-medium text-sm transition">
+                                Print / Save PDF
+                            </button>
+                            <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-md bg-ink-950 hover:bg-ink-700 text-white font-medium text-sm transition">
+                                Generate Submission Dossier
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Minimalist Step Footer -->
+                    <div class="mt-8 pt-5 border-t border-ink-200 flex items-center justify-between gap-4 no-print">
+                        <button type="button" id="prevBtn" onclick="changeStep(-1)" class="px-4 py-2.5 rounded-md border border-ink-300 text-ink-700 hover:text-ink-950 hover:bg-ink-50 text-sm font-medium transition disabled:opacity-30 disabled:pointer-events-none">
+                            ← Back
+                        </button>
+
+                        <span id="mobileStepIndicator" class="text-xs font-mono text-ink-500 lg:hidden">1 / 4</span>
+
+                        <button type="button" id="nextBtn" onclick="changeStep(1)" class="px-5 py-2.5 rounded-md bg-ink-950 hover:bg-ink-700 text-white text-sm font-medium transition">
+                            Continue →
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <!-- Subtle Status Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-200 bg-ink-950 text-white px-4 py-2.5 rounded-md shadow-lg text-xs font-medium no-print">
+        <span id="toastMessage">Draft saved.</span>
+    </div>
+
+    <!-- Clean Dialog Modal -->
+    <div id="modalOverlay" class="fixed inset-0 bg-ink-950/50 z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-md max-w-md w-full p-6 shadow-xl border border-ink-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-ink-200 pb-3">
+                <h3 id="modalTitle" class="font-semibold text-base text-ink-950">Notice</h3>
+                <button type="button" onclick="closeModal()" class="text-ink-400 hover:text-ink-950">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div id="modalBody" class="text-sm text-ink-700 leading-relaxed"></div>
+            <div id="modalActions" class="flex justify-end gap-2 pt-2"></div>
+        </div>
+    </div>
+
+    <!-- Minimalist Footer -->
+    <footer class="border-t border-ink-200 mt-16 py-8 text-xs text-ink-500 no-print bg-ink-50/50">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <img
+                    src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/120px-Coat_of_arms_of_Kenya_%28Official%29.svg.png"
+                    onerror="this.style.display='none'"
+                    alt="Coat of Arms of the Republic of Kenya"
+                    class="w-7 h-7 object-contain"
+                >
+                <div>
+                    <span class="font-semibold text-ink-900 block">Advocates Complaints Commission</span>
+                    <span class="text-[11px] text-ink-500">Office of the Attorney General &amp; Department of Justice • Republic of Kenya</span>
+                </div>
+            </div>
+            <div class="text-center sm:text-right font-mono text-[11px] space-y-0.5">
+                <span class="block text-ink-700">Cooperative Bank House, 20th Floor, Nairobi</span>
+                <span class="block">P.O. Box 48048 – 00100 • acc@ag.go.ke</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Streamlined 4-Step Configuration
+        const STEPS = [
+            { num: 1, title: "Your Identity" },
+            { num: 2, title: "The Advocate" },
+            { num: 3, title: "Complaint & Matter" },
+            { num: 4, title: "Review & Sign" }
+        ];
+
+        let currentStep = 1;
+        let autoCapitalize = true;
+        let supportingDocs = [];
+        let extractedIdData = null;
+        let activeCameraStream = null;
+        const STORAGE_KEY = 'acc_complaint_form_v4';
+
+        // View Navigation: Landing vs Form Workspace
+        function startFiling() {
+            document.getElementById('landingView').classList.add('hidden');
+            document.getElementById('formView').classList.remove('hidden');
+            document.getElementById('headerStartBtn').classList.add('hidden');
+            document.getElementById('formHeaderControls').classList.remove('hidden');
+            document.getElementById('formHeaderControls').classList.add('flex');
+            document.getElementById('progressBarWrapper').classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function showLandingView() {
+            closeIdScanner();
+            document.getElementById('formView').classList.add('hidden');
+            document.getElementById('landingView').classList.remove('hidden');
+            document.getElementById('formHeaderControls').classList.add('hidden');
+            document.getElementById('formHeaderControls').classList.remove('flex');
+            document.getElementById('headerStartBtn').classList.remove('hidden');
+            document.getElementById('progressBarWrapper').classList.add('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+
+            const dateInput = document.getElementById('declarationDate');
+            if (dateInput && !dateInput.value) {
+                dateInput.value = new Date().toISOString().split('T')[0];
+            }
+
+            renderStepNavigation();
+            loadDraft();
+            renderDocList();
+            updateStepUI();
+
+            document.querySelectorAll('.block-input').forEach(el => {
+                el.addEventListener('input', function() {
+                    if (autoCapitalize) {
+                        const start = this.selectionStart;
+                        const end = this.selectionEnd;
+                        this.value = this.value.toUpperCase();
+                        this.setSelectionRange(start, end);
+                    }
+                });
+            });
+
+            document.getElementById('accForm').addEventListener('change', () => saveDraft(false));
+            document.getElementById('accForm').addEventListener('submit', handleFormSubmit);
+        });
+
+        // Live Camera ID Scanner
+        async function openIdScanner() {
+            const scannerBox = document.getElementById('cameraScannerBox');
+            const video = document.getElementById('idCameraVideo');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('Camera unavailable on this device. Please upload an ID file.');
+                document.getElementById('idFileInput').click();
+                return;
+            }
+
+            try {
+                closeIdScanner();
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                activeCameraStream = stream;
+                video.srcObject = stream;
+                scannerBox.classList.remove('hidden');
+                lucide.createIcons();
+            } catch (err) {
+                showToast('Camera access denied. Use "Upload File" instead.');
+                document.getElementById('idFileInput').click();
+            }
+        }
+
+        function closeIdScanner() {
+            if (activeCameraStream) {
+                activeCameraStream.getTracks().forEach(track => track.stop());
+                activeCameraStream = null;
+            }
+            const video = document.getElementById('idCameraVideo');
+            if (video) video.srcObject = null;
+            const scannerBox = document.getElementById('cameraScannerBox');
+            if (scannerBox) scannerBox.classList.add('hidden');
+        }
+
+        async function captureIdFrame() {
+            const video = document.getElementById('idCameraVideo');
+            const canvas = document.getElementById('idCaptureCanvas');
+            if (!video || !video.videoWidth) return;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+            const base64Data = dataUrl.split(',')[1];
+            closeIdScanner();
+
+            await processIdImage(base64Data, 'image/jpeg', 'SCANNED_ID_CARD.JPG');
+        }
+
+        // Upload ID Image
+        async function handleIdUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            closeIdScanner();
+
+            try {
+                const base64Data = await fileToBase64(file);
+                const mimeType = file.type || 'image/jpeg';
+                await processIdImage(base64Data, mimeType, file.name);
+            } finally {
+                event.target.value = '';
+            }
+        }
+
+        // Shared Gemini Vision Extraction & Name Verification
+        async function processIdImage(base64Data, mimeType, sourceLabel) {
+            const statusBox = document.getElementById('idExtractionStatus');
+            const btnLabel = document.getElementById('idUploadBtnLabel');
+
+            btnLabel.textContent = 'Extracting...';
+            statusBox.classList.remove('hidden');
+            statusBox.innerHTML = `<div class="flex items-center gap-2 text-ink-700"><span class="inline-block w-3.5 h-3.5 border-2 border-ink-950 border-t-transparent rounded-full animate-spin"></span><span>Reading ID details &amp; verifying location...</span></div>`;
+
+            try {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{
+                        role: "user",
+                        parts: [
+                            {
+                                text: "Extract details from this Kenyan National ID card or Passport. Return JSON with: fullName (uppercase), idNumber, county (district/county of issue or residence in uppercase), subCounty (uppercase), division (uppercase), location (uppercase), subLocation (uppercase). Use empty string if not visible."
+                            },
+                            {
+                                inlineData: { mimeType, data: base64Data }
+                            }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                fullName: { type: "STRING" },
+                                idNumber: { type: "STRING" },
+                                county: { type: "STRING" },
+                                subCounty: { type: "STRING" },
+                                division: { type: "STRING" },
+                                location: { type: "STRING" },
+                                subLocation: { type: "STRING" }
+                            }
+                        }
+                    }
+                };
+
+                const response = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawJson) throw new Error('Could not parse document.');
+
+                extractedIdData = JSON.parse(rawJson);
+
+                // Populate extracted fields
+                if (extractedIdData.idNumber) document.getElementById('s1_id_number').value = extractedIdData.idNumber.toUpperCase();
+                if (extractedIdData.county) {
+                    document.getElementById('s1_county').value = extractedIdData.county.toUpperCase();
+                    if (!document.getElementById('s1_town').value) {
+                        document.getElementById('s1_town').value = extractedIdData.county.toUpperCase();
+                    }
+                }
+                if (extractedIdData.subCounty) document.getElementById('s1_sub_county').value = extractedIdData.subCounty.toUpperCase();
+                if (extractedIdData.division) document.getElementById('s1_division').value = extractedIdData.division.toUpperCase();
+                if (extractedIdData.location) document.getElementById('s1_location').value = extractedIdData.location.toUpperCase();
+                if (extractedIdData.subLocation) document.getElementById('s1_sub_location').value = extractedIdData.subLocation.toUpperCase();
+
+                // Auto-fill name if empty, otherwise validate match
+                const nameInput = document.getElementById('s1_fullname');
+                if (!nameInput.value.trim() && extractedIdData.fullName) {
+                    nameInput.value = extractedIdData.fullName.toUpperCase();
+                }
+
+                // Auto-add photocopy reminder to supporting docs
+                const docEntry = `COPY OF NATIONAL ID / PASSPORT (${sourceLabel.toUpperCase()})`;
+                if (!supportingDocs.some(d => d.includes('NATIONAL ID'))) {
+                    supportingDocs.unshift(docEntry);
+                    renderDocList();
+                }
+
+                validateNameMatch();
+                saveDraft(false);
+                btnLabel.textContent = 'Replace File';
+            } catch (err) {
+                btnLabel.textContent = 'Upload File';
+                statusBox.innerHTML = `<p class="text-ink-700">Document attached (${escapeHtml(sourceLabel)}). Please confirm or type your ID number and County below.</p>`;
+            }
+        }
+
+        function validateNameMatch() {
+            if (!extractedIdData || !extractedIdData.fullName) return;
+            const statusBox = document.getElementById('idExtractionStatus');
+            const enteredName = document.getElementById('s1_fullname').value.trim().toUpperCase();
+            const docName = extractedIdData.fullName.trim().toUpperCase();
+
+            const enteredTokens = enteredName.split(/\s+/).filter(Boolean);
+            const docTokens = docName.split(/\s+/).filter(Boolean);
+            const matches = enteredTokens.filter(t => docTokens.includes(t));
+            const isVerified = enteredTokens.length >= 2 && matches.length >= 2;
+
+            statusBox.classList.remove('hidden');
+            if (isVerified) {
+                statusBox.innerHTML = `
+                    <div class="flex items-center justify-between text-emerald-700 font-medium">
+                        <span class="flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Name verified against ID (${escapeHtml(docName)})</span>
+                        <span class="font-mono text-[11px]">ID: ${escapeHtml(extractedIdData.idNumber || 'EXTRACTED')}</span>
+                    </div>
+                `;
+            } else {
+                statusBox.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-amber-800">
+                        <span>ID reads <strong>${escapeHtml(docName)}</strong>. Ensure your entered name matches your ID.</span>
+                        <button type="button" onclick="applyExtractedName()" class="underline font-medium text-ink-950 shrink-0 text-left">Use ID Name</button>
+                    </div>
+                `;
+            }
+            lucide.createIcons();
+        }
+
+        function applyExtractedName() {
+            if (extractedIdData?.fullName) {
+                document.getElementById('s1_fullname').value = extractedIdData.fullName.toUpperCase();
+                validateNameMatch();
+                saveDraft(false);
+            }
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                const res = await fetch(url, options);
+                if (res.ok) return res;
+                if (i < retries - 1) await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+            }
+            throw new Error('Request failed');
+        }
+
+        // Render Navigation (Desktop Sidebar + Mobile Pills)
+        function renderStepNavigation() {
+            const nav = document.getElementById('stepNav');
+            const pills = document.getElementById('mobileStepPills');
+
+            nav.innerHTML = STEPS.map(step => `
+                <li>
+                    <button type="button" onclick="goToStep(${step.num})" id="nav-step-${step.num}"
+                        class="w-full text-left pl-4 pr-2 py-2.5 text-xs transition flex items-center gap-2.5 -ml-[1px] border-l-2 border-transparent text-ink-500 hover:text-ink-950">
+                        <span class="font-mono text-[11px]">0${step.num}</span>
+                        <span class="truncate">${step.title}</span>
+                    </button>
+                </li>
+            `).join('');
+
+            pills.innerHTML = STEPS.map(step => `
+                <button type="button" onclick="goToStep(${step.num})" id="pill-step-${step.num}"
+                    class="px-3 py-1.5 rounded-full text-xs font-medium border transition flex items-center gap-1.5 border-ink-200 text-ink-500 bg-white">
+                    <span class="font-mono text-[11px]">0${step.num}</span>
+                    <span>${step.title}</span>
+                </button>
+            `).join('');
+        }
+
+        function updateStepUI() {
+            document.querySelectorAll('.form-step').forEach(sec => {
+                const stepNum = parseInt(sec.getAttribute('data-step'), 10);
+                sec.classList.toggle('hidden', stepNum !== currentStep);
+            });
+
+            STEPS.forEach(step => {
+                const btn = document.getElementById(`nav-step-${step.num}`);
+                const pill = document.getElementById(`pill-step-${step.num}`);
+                if (btn) {
+                    if (step.num === currentStep) {
+                        btn.className = "w-full text-left pl-4 pr-2 py-2.5 text-xs font-medium transition flex items-center gap-2.5 -ml-[1px] border-l-2 border-ink-950 text-ink-950";
+                    } else if (step.num < currentStep) {
+                        btn.className = "w-full text-left pl-4 pr-2 py-2.5 text-xs transition flex items-center gap-2.5 -ml-[1px] border-l-2 border-ink-300 text-ink-700 hover:text-ink-950";
+                    } else {
+                        btn.className = "w-full text-left pl-4 pr-2 py-2.5 text-xs transition flex items-center gap-2.5 -ml-[1px] border-l-2 border-transparent text-ink-500 hover:text-ink-950";
+                    }
+                }
+                if (pill) {
+                    if (step.num === currentStep) {
+                        pill.className = "px-3 py-1.5 rounded-full text-xs font-medium border transition flex items-center gap-1.5 border-ink-950 bg-ink-950 text-white";
+                    } else if (step.num < currentStep) {
+                        pill.className = "px-3 py-1.5 rounded-full text-xs font-medium border transition flex items-center gap-1.5 border-ink-300 bg-ink-100 text-ink-900";
+                    } else {
+                        pill.className = "px-3 py-1.5 rounded-full text-xs font-medium border transition flex items-center gap-1.5 border-ink-200 bg-white text-ink-500";
+                    }
+                }
+            });
+
+            const pct = Math.round((currentStep / STEPS.length) * 100);
+            document.getElementById('progressBar').style.width = `${pct}%`;
+            document.getElementById('progressBadge').textContent = `${currentStep} / ${STEPS.length}`;
+            document.getElementById('mobileStepIndicator').textContent = `${currentStep} / ${STEPS.length}`;
+
+            document.getElementById('prevBtn').disabled = currentStep === 1;
+            const nextBtn = document.getElementById('nextBtn');
+            nextBtn.classList.toggle('hidden', currentStep === STEPS.length);
+
+            if (currentStep === 4) {
+                generateSummaryPreview();
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function validateCurrentStep() {
+            const currentSection = document.querySelector(`.form-step[data-step="${currentStep}"]`);
+            const requiredInputs = currentSection.querySelectorAll('[required]');
+            let valid = true;
+
+            requiredInputs.forEach(input => {
+                if (input.offsetParent === null) return;
+                if (input.type === 'checkbox' && !input.checked) {
+                    valid = false;
+                } else if (!input.value.trim()) {
+                    valid = false;
+                    input.classList.add('border-red-600');
+                    input.addEventListener('input', () => input.classList.remove('border-red-600'), { once: true });
+                }
+            });
+
+            if (currentStep === 2) {
+                const relChecked = document.querySelector('input[name="s2_relationship"]:checked');
+                if (!relChecked) {
+                    valid = false;
+                    showToast('Please select your relationship to the advocate.');
+                    return false;
+                }
+            }
+
+            if (!valid) {
+                showToast('Please complete the required fields marked with (*).');
+            }
+            return valid;
+        }
+
+        function changeStep(delta) {
+            if (delta > 0 && !validateCurrentStep()) return;
+            const target = currentStep + delta;
+            if (target >= 1 && target <= STEPS.length) {
+                currentStep = target;
+                saveDraft(false);
+                updateStepUI();
+            }
+        }
+
+        function goToStep(stepNum) {
+            if (stepNum > currentStep && !validateCurrentStep()) return;
+            currentStep = stepNum;
+            updateStepUI();
+        }
+
+        function toggleConditional(elementId, show) {
+            const el = document.getElementById(elementId);
+            if (el) el.classList.toggle('hidden', !show);
+        }
+
+        function handleRelationshipChange(val) {
+            toggleConditional('otherRelBox', val === 'OTHER');
+        }
+
+        // Supporting Documents List
+        function addDocumentItem() {
+            const input = document.getElementById('docInput');
+            const val = input.value.trim().toUpperCase();
+            if (!val) return;
+            supportingDocs.push(val);
+            input.value = '';
+            renderDocList();
+            saveDraft(false);
+        }
+
+        function removeDocumentItem(index) {
+            supportingDocs.splice(index, 1);
+            renderDocList();
+            saveDraft(false);
+        }
+
+        function renderDocList() {
+            const list = document.getElementById('docList');
+            if (supportingDocs.length === 0) {
+                list.innerHTML = `<li class="px-3.5 py-2.5 text-xs text-ink-500">No supporting photocopies listed yet.</li>`;
+                return;
+            }
+            list.innerHTML = supportingDocs.map((doc, idx) => `
+                <li class="flex items-center justify-between px-3.5 py-2 text-xs text-ink-900">
+                    <span class="font-mono"><span class="text-ink-400 mr-2">${idx + 1}.</span>${escapeHtml(doc)}</span>
+                    <button type="button" onclick="removeDocumentItem(${idx})" class="text-ink-400 hover:text-red-600 px-1">
+                        Remove
+                    </button>
+                </li>
+            `).join('');
+        }
+
+        // Toggle Auto-Capitalize
+        function toggleCapitalize() {
+            autoCapitalize = !autoCapitalize;
+            const statusText = document.getElementById('capsStatusText');
+            statusText.textContent = autoCapitalize ? 'Caps: On' : 'Caps: Off';
+            showToast(autoCapitalize ? 'Block letters enabled.' : 'Block letters disabled.');
+        }
+
+        // Generate Summary Abstract
+        function generateSummaryPreview() {
+            const form = document.getElementById('accForm');
+            const fd = new FormData(form);
+            const getVal = (name) => (fd.get(name) || '').toString().trim() || '—';
+            const remedies = fd.getAll('s6_remedy');
+
+            const container = document.getElementById('summaryPreviewContent');
+            container.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-ink-200">
+                    <div>
+                        <span class="text-[11px] font-mono text-ink-500 block">COMPLAINANT</span>
+                        <span class="font-medium text-ink-950">${escapeHtml(getVal('s1_title'))} ${escapeHtml(getVal('s1_fullname'))}</span>
+                        <span class="block text-ink-500 mt-0.5 font-mono">ID: ${escapeHtml(getVal('s1_id_number'))} • ${escapeHtml(getVal('s1_county'))}</span>
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-mono text-ink-500 block">ADVOCATE / FIRM</span>
+                        <span class="font-medium text-ink-950">${escapeHtml(getVal('s2_adv_fullname'))}</span>
+                        <span class="block text-ink-500 mt-0.5">${escapeHtml(getVal('s2_firm_name'))} (${escapeHtml(getVal('s2_relationship'))})</span>
+                    </div>
+                </div>
+                <div class="pb-3 border-b border-ink-200">
+                    <span class="text-[11px] font-mono text-ink-500 block">LEGAL WORK &amp; STATUS</span>
+                    <span class="font-medium text-ink-950">${escapeHtml(getVal('s3_work_type'))}</span>
+                    <span class="block text-ink-500 mt-0.5">Status: ${escapeHtml(getVal('s3_work_status'))}</span>
+                </div>
+                <div>
+                    <span class="text-[11px] font-mono text-ink-500 block">REMEDIES &amp; ATTACHMENTS</span>
+                    <span class="text-ink-900 block mt-0.5">${remedies.length ? remedies.map(escapeHtml).join(', ') : 'None selected'}</span>
+                    <span class="text-ink-500 font-mono block mt-1">Photocopies listed: ${supportingDocs.length}</span>
+                </div>
+            `;
+        }
+
+        // LocalStorage Auto-Save & Load
+        function saveDraft(notify = false) {
+            const form = document.getElementById('accForm');
+            const data = {};
+            new FormData(form).forEach((value, key) => {
+                if (data[key]) {
+                    if (!Array.isArray(data[key])) data[key] = [data[key]];
+                    data[key].push(value);
+                } else {
+                    data[key] = value;
+                }
+            });
+            data._supportingDocs = supportingDocs;
+            data._currentStep = currentStep;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            if (notify) showToast('Progress saved.');
+        }
+
+        function loadDraft() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            try {
+                const data = JSON.parse(raw);
+                const form = document.getElementById('accForm');
+
+                Object.keys(data).forEach(key => {
+                    if (key.startsWith('_')) return;
+                    const elements = form.elements[key];
+                    if (!elements) return;
+
+                    if (elements instanceof RadioNodeList) {
+                        Array.from(elements).forEach(el => {
+                            if (el.type === 'radio') {
+                                el.checked = (el.value === data[key]);
+                            } else if (el.type === 'checkbox') {
+                                const arr = Array.isArray(data[key]) ? data[key] : [data[key]];
+                                el.checked = arr.includes(el.value);
+                            }
+                        });
+                    } else if (elements.type === 'checkbox') {
+                        elements.checked = Boolean(data[key]);
+                    } else {
+                        elements.value = data[key];
+                    }
+                });
+
+                if (Array.isArray(data._supportingDocs)) supportingDocs = data._supportingDocs;
+                if (data._currentStep) currentStep = data._currentStep;
+
+                if (data.s1_on_behalf === 'YES') toggleConditional('behalfBox', true);
+                if (data.s2_relationship === 'OTHER') toggleConditional('otherRelBox', true);
+                if (data.s2_raised_writing === 'YES') toggleConditional('raisedDetailBox', true);
+                if (data.s2_sued_for_fees === 'YES') toggleConditional('suedWarningBox', true);
+                if (data.s2_new_advocate === 'YES') toggleConditional('newAdvBox', true);
+                if (data.s4_deceased_name) {
+                    document.getElementById('chkEstate').checked = true;
+                    toggleConditional('estateBox', true);
+                }
+                if (data.s4_acc_injured) {
+                    document.getElementById('chkAccident').checked = true;
+                    toggleConditional('accidentBox', true);
+                }
+            } catch (e) {
+                // Ignore corrupted storage
+            }
+        }
+
+        function resetFormPrompt() {
+            openModal(
+                'Reset Form?',
+                'This will permanently clear all entered information and saved progress.',
+                [
+                    { label: 'Cancel', cls: 'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700 hover:bg-ink-50', action: closeModal },
+                    { label: 'Clear All', cls: 'px-3.5 py-2 rounded-md bg-red-600 text-white text-xs font-medium hover:bg-red-700', action: () => {
+                        localStorage.removeItem(STORAGE_KEY);
+                        document.getElementById('accForm').reset();
+                        supportingDocs = [];
+                        extractedIdData = null;
+                        document.getElementById('idExtractionStatus').classList.add('hidden');
+                        renderDocList();
+                        currentStep = 1;
+                        updateStepUI();
+                        closeModal();
+                        showToast('Form cleared.');
+                    }}
+                ]
+            );
+        }
+
+        // Form Submission Handler
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            if (!validateCurrentStep()) return;
+
+            const remedies = document.querySelectorAll('input[name="s6_remedy"]:checked');
+            if (remedies.length === 0) {
+                showToast('Please select at least one desired outcome.');
+                return;
+            }
+
+            if (!document.getElementById('declarationConfirm').checked) {
+                showToast('Please confirm the declaration checkbox.');
+                return;
+            }
+
+            saveDraft(false);
+            const refCode = 'ACC-' + new Date().getFullYear() + '-' + Math.floor(100000 + Math.random() * 900000);
+
+            openModal(
+                'Dossier Ready for Filing',
+                `<div class="space-y-3 text-xs sm:text-sm">
+                    <div class="p-3 bg-ink-50 border border-ink-200 rounded font-mono text-xs flex items-center justify-between">
+                        <span class="text-ink-500">REF ID</span>
+                        <span class="font-semibold text-ink-950">${refCode}</span>
+                    </div>
+                    <p class="text-ink-700">Print or save this completed form as a PDF, attach <strong>photocopies only</strong> of your supporting documents, and deliver or email to:</p>
+                    <div class="text-xs text-ink-600 border-l-2 border-ink-950 pl-3 py-0.5 space-y-0.5">
+                        <p class="font-semibold text-ink-950">The Secretary, Advocates Complaints Commission</p>
+                        <p>Cooperative Bank House, 20th Floor, Haile Selassie Ave</p>
+                        <p>P.O. Box 48048 – 00100, Nairobi • acc@ag.go.ke</p>
+                    </div>
+                </div>`,
+                [
+                    { label: 'Close', cls: 'px-3.5 py-2 rounded-md border border-ink-300 text-xs font-medium text-ink-700 hover:bg-ink-50', action: closeModal },
+                    { label: 'Print / Save PDF', cls: 'px-4 py-2 rounded-md bg-ink-950 text-white text-xs font-medium hover:bg-ink-700', action: () => { closeModal(); window.print(); } }
+                ]
+            );
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function openModal(title, bodyHtml, buttons = []) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalBody').innerHTML = bodyHtml;
+            const actionsEl = document.getElementById('modalActions');
+            actionsEl.innerHTML = '';
+            buttons.forEach(btn => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = btn.cls;
+                b.textContent = btn.label;
+                b.onclick = btn.action;
+                actionsEl.appendChild(b);
+            });
+            const overlay = document.getElementById('modalOverlay');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function closeModal() {
+            const overlay = document.getElementById('modalOverlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
