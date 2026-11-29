@@ -16,7 +16,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Staff authentication using bcrypt password hashes and signed JWTs.
 - Roles: admin, officer, investigator and reviewer.
 - Case register with search, status/priority filters and priority ordering.
-- Case detail view, encrypted complaint payload, case history and internal notes.
+- Case detail view, encrypted complaint payload and encrypted evidence files, case history, assignment and internal notes.
 - Status progression: Received → Under review → Awaiting response → Investigation → ADR review / Tribunal referral → Resolved / Closed.
 - Audit log for sign-in, case views, updates and AI brief generation.
 - Admin API for creating staff users.
@@ -92,8 +92,8 @@ Staff endpoints require Authorization: Bearer <token>.
 
 This is a working foundation, not yet a production-ready case-management deployment:
 - Email notification records are queued in the database; SMTP delivery and advocate response portal are not implemented yet.
-- File upload and evidence object storage are not yet connected. The existing ID image/OCR interaction should remain client-side until a privacy-preserving verification provider and legal basis are agreed.
-- Assignment field is supported by the API/database; a staff assignment selector and workload routing UI should be added.
+- Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage in PostgreSQL. The existing ID image/OCR interaction remains client-side; do not upload identity scans until a privacy-preserving verification provider and legal basis are agreed.
+- Staff assignment is available in the case detail workspace; workload balancing and automatic routing are not implemented yet.
 - Public dashboard uses aggregated totals and category/month series; suppress small groups before publication to reduce re-identification risk.
 - ADR and tribunal are workflow statuses only; approved templates, statutory timelines and authorised human decisions must be validated with ACC/legal subject-matter experts.
 - No public advocate rankings or guilt scores. Complaint volume is not proof of misconduct.
