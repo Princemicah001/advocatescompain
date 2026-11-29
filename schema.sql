@@ -267,3 +267,40 @@ CREATE TABLE IF NOT EXISTS management_ai_runs (
  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS management_ai_runs_created_idx ON management_ai_runs(created_at DESC);
+
+
+-- Seed the relevant Advocates Act Part X extract as Pending, never auto-verified.
+-- The linked Kenya Law publication is a 31 December 2022 version; a reviewer must
+-- inspect the current consolidated law and subsequent amendments before verification.
+INSERT INTO legal_sources(title,citation,source_type,authority_level,source_url,source_text,search_text,version_label,verification_status)
+SELECT
+ 'Advocates Act, 1989 — Part X: Complaints Commission',
+ 'Advocates Act, No. 18 of 1989, sections 53–54 (Part X)',
+ 'Act','Primary legislation',
+ 'https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication',
+ '[PENDING HUMAN VERIFICATION — Kenya Law publication labelled as at 31 December 2022. Check the current consolidated version and all amendments before use.]
+
+Section 53 — Establishment of Complaints Commission.
+(1) There is hereby established a Complaints Commission (in this Part referred to as the Commission) which shall consist of such commissioner or commissioners as shall be appointed by the President for the purpose of enquiring into complaints against any advocate, firm of advocates, or any member or employees thereof.
+(2) If a single commissioner is appointed under subsection (1) he shall be a person who is qualified to be appointed as a Judge of the High Court under Chapter IV of the Constitution, and if more than one commissioner is appointed then one shall be so qualified.
+(3) The Commission may require any person whom it considers necessary for the purpose of carrying out its duties to assist it.
+(4) The Commission shall receive and consider complaints regarding the conduct of an advocate, firm of advocates, or any member or employee thereof. The published extract sets out pathways including rejection where there is no substance; referral to the Disciplinary Committee where a disciplinary offence appears; notification to the advocate or firm and a request for an answer within a reasonable period specified by the Commission; investigation after that period, including powers to summon witnesses, require documents and examine witnesses on oath; and advice to the complainant where the proper remedy is court redress.
+(5) In cases not appearing serious or aggravated, the Commission shall endeavour to promote reconciliation and encourage and facilitate amicable settlement.
+(6) The publication contains a provision for reimbursement of expenses in specified circumstances, subject to the amount and conditions in the applicable current law. The 2022 PDF text states a monetary limit; do not rely on that amount without checking amendments.
+(7) The Commission may issue a warrant for levy of an amount ordered under this section, subject to the statutory conditions.
+(8) A party aggrieved by a Commission decision or order under this section may appeal to the High Court; the determination of that appeal is final.
+(9) The Commission shall publish a quarterly report in the form prescribed by rules under section 54.
+Section 54 — Secretary and staff of Commission and rules relating thereto.
+(1) There shall be a secretary to the Commission appointed by the Attorney-General.
+(2) The Attorney-General shall provide such public officers as are necessary for the proper and efficient exercise of the Commission''s duties and functions.
+(3) The Attorney-General may make rules regulating the structure and operation of the Commission and carrying into effect its functions under Part X.
+
+[This is a limited research extract, not the complete Act. Confirm wording, numbering, amendments, current monetary limits, subsidiary legislation and applicable case law against the current official source.]',
+ 'Advocates Act Complaints Commission section 53 section 54 jurisdiction complaint investigation referral Disciplinary Committee reconciliation settlement quarterly report secretary rules',
+ 'Kenya Law publication version as at 31 December 2022; not current-verified',
+ 'Pending'
+WHERE NOT EXISTS (
+ SELECT 1 FROM legal_sources
+ WHERE source_url='https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication'
+   AND citation='Advocates Act, No. 18 of 1989, sections 53–54 (Part X)'
+);
