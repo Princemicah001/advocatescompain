@@ -21,7 +21,8 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 ### Case management
 - Staff authentication using bcrypt password hashes and signed JWTs.
 - Roles: admin, officer, investigator and reviewer.
-- Case register with search, status/priority filters, triage-score ranking and operational reports grouped by category, county, status and open-case age.
+- Case register with search, status/priority filters, operational scoring, structured stage transitions, case tasks, due-date reminders, workload-based assignment recommendations and operational reports.
+- Dedicated Operations Centre at `/operations`: management KPIs, monthly trends, category and county analytics, county-centroid map, stage-duration reporting, officer workload, task queues, case scoring, email failure retry and verified Kenyan legal research.
 - Case detail view, encrypted complaint payload and encrypted evidence files, case history, assignment, internal notes, public progress updates and review of complainant follow-up / withdrawal requests.
 - Status progression: Received → Under review → Awaiting response → Investigation → ADR review / Tribunal referral → Resolved / Closed.
 - Audit log for sign-in, case views, updates and AI brief generation.
@@ -30,7 +31,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 ### Groq AI
 - Groq Chat Completions API for complaint category, priority and administrative triage recommendations.
 - Groq vision model `qwen/qwen3.8-27b` for ID and consented image-evidence OCR, using the existing `GROQ_API_KEY`.
-- Officer-facing AI case brief with allegations, supplied facts, investigation issues, evidence gaps, fair-process checks and suggested next administrative steps.
+- Officer-facing AI case brief and casework assistant, including a Kenyan legal issue-analysis mode that retrieves only human-verified legal-source records and constrains citations to those supplied sources.
 - Case-grounded AI casework assistant with five workflows: ask questions about a case, build an administrative action plan, review extracted evidence, build an event chronology, and draft neutral correspondence for officer approval.
 - The assistant uses the encrypted complaint record, recorded case events and available extracted evidence. It redacts contact details and common identity-number patterns before sending context to Groq, labels source references, and says when the file does not contain an answer.
 - Each case-specific AI operation requires an explicit officer confirmation before material is sent to the configured Groq provider; the confirmation is recorded with the encrypted interaction. The existing AI brief action uses the same confirmation.
@@ -95,6 +96,17 @@ Never commit .env, database credentials, Groq keys, JWT secrets or encryption ke
 | POST | /api/auth/login | Public, rate limited | Staff login |
 | GET | /api/auth/me | Staff | Current token identity |
 | GET | /api/staff/overview | Staff | Dashboard metrics |
+| GET | /api/staff/operations/overview | Staff | Operational KPIs, workload, county/category trends and stage durations |
+| GET/POST | /api/staff/tasks | Staff | List/create operational tasks |
+| PATCH | /api/staff/tasks/:id | Staff | Update task status, assignee or due date |
+| GET | /api/staff/assignment/recommendations | Admin/reviewer | Workload-based assignment recommendations |
+| POST | /api/staff/cases/:id/assign | Admin/reviewer | Approve recommended case assignment |
+| POST | /api/staff/cases/:id/workflow/transition | Staff | Record validated case-stage transition |
+| POST/GET | /api/staff/cases/:id/score | Staff | Calculate/read operational score |
+| GET/POST | /api/staff/legal/sources | Staff/admin/reviewer | List or add legal source records |
+| PATCH | /api/staff/legal/sources/:id/verify | Admin/reviewer | Verify, supersede or reject legal authority |
+| POST | /api/staff/legal/research | Staff + provider consent | Search verified legal library and generate cited analysis |
+| GET | /api/staff/legal/research/history | Staff | View research-run metadata |
 | GET | /api/staff/cases | Staff | Search/filter case register |
 | GET | /api/staff/cases/:id | Staff | Case record and internal history |
 | PATCH | /api/staff/cases/:id | Staff | Update status, priority, assignment or due date |
@@ -116,11 +128,20 @@ Staff endpoints require Authorization: Bearer <token>.
 This is a working foundation, not yet a production-ready case-management deployment:
 - Email receipts and status-change notifications use the Brevo HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Delivery is at-least-once: a rare timeout after provider acceptance can produce a duplicate. The advocate response portal is not implemented yet.
 - Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage. Evidence extraction runs in a background queue: PDF.js reads PDF text and Tesseract.js OCRs scanned pages locally; Mammoth extracts DOCX text; Groq Qwen 3.8 reads image evidence only when the user consents. Extracted text is encrypted at rest and visible only to authenticated staff.
-- Staff assignment is available in the case detail workspace; workload balancing and automatic routing are not implemented yet.
+- Assignment recommendations rank active officers by recorded active-case load, open tasks, declared speciality and configured capacity. Assignment remains a human supervisor decision; the system does not autonomously allocate cases.
+- Intake creates administrative review tasks. Stage transitions create stage-specific tasks. Staff-set task due dates trigger email reminders 24 hours before due and once after becoming overdue. These are operational reminders, not statutory deadlines.
+- Operational case scores separately estimate urgency, complexity, intake completeness, evidence extraction readiness and processing risk. They are not credibility, liability or misconduct scores.
+- The county map is an illustrative centroid plot, not an official county-boundary GIS layer. Reports are derived from recorded case data.
 - Public dashboard uses aggregated totals and category/month series; suppress small groups before publication to reduce re-identification risk.
-- ADR and tribunal are workflow statuses only; approved templates, statutory timelines and authorised human decisions must be validated with ACC/legal subject-matter experts.
+- ADR and tribunal workflows currently create structured review tasks and record stage transitions; approved templates, statutory timelines, statutory powers and authorised human decisions must be validated with ACC/legal subject-matter experts.
 - No public advocate rankings or guilt scores. Complaint volume is not proof of misconduct.
 - Add integration tests, CSRF strategy if cookie sessions are adopted, backup/restore drills, monitoring, retention/deletion policies, DPIA, access reviews and security testing before real personal data is processed.
+
+## Operations Centre and legal-source governance
+
+The legal library accepts source text and metadata from recognised official HTTPS domains, including Kenya Law, the Judiciary, Parliament and other listed institutions. New records remain Pending until an admin or reviewer verifies the citation, source text, court/authority classification and effective dates. AI legal research and case legal-analysis retrieve only Verified sources; outputs are saved with a source manifest and require human legal review. The application does not automatically scrape or refresh legislation, so reviewers must re-check amendments, current versions, repeals and subsequent judicial treatment. Kenya Law identifies itself as the official source of Law Reports and Consolidated Laws of Kenya: https://new.kenyalaw.org/.
+
+The Operations Centre uses the browser session created by staff sign-in. Open `/operations` from the staff workspace. The county plot uses selected county centroids for orientation; it is not a surveyed boundary map. Email task reminders are based only on due dates entered by staff.
 
 ## Privacy and AI governance
 
