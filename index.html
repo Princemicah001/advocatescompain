@@ -453,6 +453,36 @@ header.sticky>div:first-child{gap:8px}
   .acc-hero>div.relative{padding-left:15px!important;padding-right:15px!important}
 }
 </style>
+
+<style id="mobile-controls-and-compact-layout">
+@media(max-width:640px){
+  body:has(#landingView:not(.hidden))>header.sticky{display:none!important}
+  .acc-service-nav-inner{display:flex!important;flex-direction:column;align-items:stretch;gap:0!important}
+  .acc-nav-links{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;width:100%;overflow:visible!important;gap:0!important}
+  .acc-nav-links a{display:flex!important;justify-content:center;align-items:center;text-align:center;white-space:normal!important;min-width:0;min-height:44px!important;padding:7px 5px!important;font-size:11px!important;line-height:1.2!important;border-right:1px solid #dedbd3;border-bottom:1px solid #dedbd3}
+  .acc-nav-links a:nth-child(3n){border-right:0}
+  .acc-accessibility{display:flex!important;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px!important;padding:7px 10px!important;min-height:44px;background:#f7f6f2;border-top:1px solid #dedbd3}
+  .acc-accessibility label{font-size:11px;font-weight:700;color:#354653}
+  .acc-accessibility input[type=range]{width:clamp(90px,28vw,145px);height:28px;accent-color:#173449;touch-action:pan-x}
+  .acc-accessibility output{min-width:36px;font-size:11px;font-variant-numeric:tabular-nums;color:#354653}
+  .acc-accessibility button{width:auto!important;min-width:34px;height:32px!important;padding:0 8px;border-radius:3px;font-size:12px}
+  .acc-hero>div.relative>div>div.inline-flex{display:none!important}
+  #idScanCard [role=tablist]{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important}
+  #idScanCard .id-mode-tab{display:flex;align-items:center;justify-content:center;min-width:0;min-height:50px!important;padding:9px 7px!important;font-size:13px!important;line-height:1.25}
+  #formView input:not([type=checkbox]):not([type=radio]):not([type=file]),#formView select{min-height:50px!important;font-size:16px!important;padding:12px 13px!important}
+  #formView textarea{font-size:16px!important}
+}
+@media(max-width:380px){
+  .acc-nav-links a{font-size:10px!important;padding-left:3px!important;padding-right:3px!important}
+  .acc-accessibility{gap:5px!important}
+  .acc-accessibility input[type=range]{width:84px}
+  #idScanCard .id-mode-tab{font-size:12px!important}
+}
+@media(min-width:641px){
+  .acc-accessibility input[type=range]{width:110px;height:24px;accent-color:#173449}
+  .acc-accessibility output{min-width:36px;font-size:11px;font-variant-numeric:tabular-nums}
+}
+</style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
@@ -514,16 +544,18 @@ header.sticky>div:first-child{gap:8px}
             <div class="acc-service-nav-inner">
                 <div class="acc-nav-links">
                     <a href="#home">Home</a>
-                    <a href="#filing-guidelines">About the Commission</a>
-                    <a href="#how-to-complain">How to complain</a>
-                    <a href="#complaint-tracking">Track a complaint</a>
+                    <a href="#filing-guidelines">About ACC</a>
+                    <a href="#how-to-complain">Filing Guide</a>
+                    <a href="#complaint-tracking">Track Complaint</a>
                     <a href="#acc-contact">Contact</a>
                 </div>
                 <div class="acc-accessibility" aria-label="Text size controls">
-                    <span>Text size</span>
+                    <label for="accTextSize">Text size</label>
                     <button type="button" onclick="setAccTextScale(-1)" aria-label="Decrease text size">A−</button>
-                    <button type="button" onclick="setAccTextScale(0)" aria-label="Reset text size">A</button>
+                    <input id="accTextSize" type="range" min="90" max="120" step="5" value="100" oninput="setAccTextScaleValue(this.value)" aria-label="Adjust page text size">
+                    <output id="accTextSizeValue" for="accTextSize">100%</output>
                     <button type="button" onclick="setAccTextScale(1)" aria-label="Increase text size">A+</button>
+                    <button type="button" onclick="setAccTextScale(0)" aria-label="Reset text size">Reset</button>
                 </div>
             </div>
         </nav>
@@ -552,11 +584,11 @@ header.sticky>div:first-child{gap:8px}
                     </div>
 
                     <h2 class="text-3xl sm:text-5xl font-semibold tracking-tight text-white leading-[1.12]">
-                        Upholding Integrity &amp; Accountability in Legal Practice.
+                        Accountability in Legal Practice.
                     </h2>
 
                     <p class="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-xl">
-                        Submit a complaint about an advocate, follow its progress and access filing guidance.
+                        File a complaint. Track its progress.
                     </p>
 
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
@@ -1508,9 +1540,18 @@ header.sticky>div:first-child{gap:8px}
     <script>
         (function(){
             let scale=1;
-            window.setAccTextScale=function(direction){
-                scale=direction===0?1:Math.max(.9,Math.min(1.2,scale+(direction>0?.05:-.05)));
+            function applyScale(value){
+                scale=Math.max(.9,Math.min(1.2,Number(value)/100));
                 document.documentElement.style.fontSize=(16*scale)+'px';
+                const slider=document.getElementById('accTextSize');
+                const output=document.getElementById('accTextSizeValue');
+                if(slider) slider.value=String(Math.round(scale*100));
+                if(output) output.textContent=Math.round(scale*100)+'%';
+            }
+            window.setAccTextScaleValue=applyScale;
+            window.setAccTextScale=function(direction){
+                const current=Math.round(scale*100);
+                applyScale(direction===0?100:current+(direction>0?5:-5));
             };
         })();
     </script>
