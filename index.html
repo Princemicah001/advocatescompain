@@ -370,6 +370,78 @@ header.sticky>div:first-child{gap:8px}
 }
 @media(prefers-reduced-motion:reduce){.acc-hero *,#landingView *{scroll-behavior:auto!important}}
 </style>
+<style id="home-typography-hierarchy">
+/* Refined homepage type scale: preserve the main message, quieten supporting copy. */
+#landingView .gov-masthead-copy span,
+#landingView .gov-masthead-commission span{font-size:10px;letter-spacing:.08em}
+#landingView .gov-masthead-copy strong{font-size:18px;line-height:1.2}
+#landingView .gov-masthead-copy small,
+#landingView .gov-masthead-commission small{font-size:11px;line-height:1.45}
+#landingView .gov-masthead-commission strong{font-size:14px}
+#landingView .gov-masthead-mark{font-size:9px;padding:8px 10px}
+#landingView .acc-nav-links a{font-size:13px}
+#landingView .acc-hero h2{font-size:clamp(2.35rem,4.1vw,3.55rem);line-height:1.12;max-width:660px}
+#landingView .acc-hero p{font-size:15px;line-height:1.65;max-width:560px}
+#landingView .acc-hero button,
+#landingView .acc-hero a{font-size:13px;min-height:46px}
+#landingView .acc-hero .grid{padding-top:18px}
+#landingView .acc-hero .grid span{font-size:10px}
+#landingView .acc-hero .grid div>span:last-child{font-size:13px}
+#landingView>section:nth-of-type(2)>div{padding-top:20px;padding-bottom:20px}
+#landingView>section:nth-of-type(2) p{font-size:11px;letter-spacing:.07em;margin-bottom:13px}
+#landingView>section:nth-of-type(2) .grid{gap:12px}
+#landingView>section:nth-of-type(2) .grid>div{padding:13px}
+#landingView>section:nth-of-type(2) .grid>div span{font-size:9px}
+#landingView>section:nth-of-type(2) .grid>div span:last-child{font-size:11px;line-height:1.45}
+#landingView .acc-section-heading{margin-bottom:18px}
+#landingView .acc-section-heading>span{font-size:10px;letter-spacing:.12em}
+#landingView .acc-section-heading h2{font-size:clamp(1.55rem,2.5vw,1.95rem);line-height:1.22;margin:6px 0}
+#landingView .acc-section-heading p{font-size:14px;line-height:1.6}
+#landingView .acc-service-grid{margin-top:22px}
+#landingView .acc-service-item{min-height:174px;padding:18px 17px;gap:8px}
+#landingView .acc-service-number{font-size:10px}
+#landingView .acc-service-item strong{font-size:17px;line-height:1.3}
+#landingView .acc-service-item>span:nth-of-type(2){font-size:12.5px;line-height:1.55}
+#landingView .acc-service-item>b{font-size:12px}
+#landingView #filing-guidelines h3{font-size:clamp(1.55rem,2.5vw,1.95rem);line-height:1.25}
+#landingView #filing-guidelines h4{font-size:15px}
+#landingView #filing-guidelines p{font-size:14px;line-height:1.75}
+#landingView #filing-guidelines .text-xs{font-size:11px!important}
+#landingView #filing-guidelines .text-sm{font-size:14px!important}
+#landingView #public-intelligence h3{font-size:clamp(1.55rem,2.5vw,1.95rem);line-height:1.25}
+#landingView #public-intelligence p{font-size:13px;line-height:1.65}
+#landingView #public-intelligence .grid>div{padding:16px}
+#landingView #public-intelligence .grid strong{font-size:29px}
+#landingView #complaint-tracking h4{font-size:18px}
+#landingView #complaint-tracking{padding:20px}
+@media(max-width:768px){
+ #landingView .gov-masthead-copy strong{font-size:15px}
+ #landingView .gov-masthead-copy small{font-size:10px}
+ #landingView .acc-hero h2{font-size:clamp(2.05rem,7vw,2.7rem)}
+ #landingView .acc-hero p{font-size:14px}
+ #landingView .acc-hero button,#landingView .acc-hero a{font-size:12px}
+ #landingView .acc-service-item{min-height:158px}
+ #landingView .acc-service-item strong{font-size:15px}
+ #landingView .acc-service-item>span:nth-of-type(2){font-size:12px}
+}
+@media(max-width:480px){
+ #landingView .gov-masthead-copy span{font-size:8px}
+ #landingView .gov-masthead-copy strong{font-size:13px}
+ #landingView .gov-masthead-copy small{font-size:9px}
+ #landingView .acc-hero h2{font-size:clamp(1.95rem,8.5vw,2.35rem);line-height:1.14}
+ #landingView .acc-hero p{font-size:13px;line-height:1.6}
+ #landingView .acc-hero .grid div>span:last-child{font-size:11px}
+ #landingView .acc-section-heading h2{font-size:1.5rem}
+ #landingView .acc-section-heading p{font-size:13px}
+ #landingView .acc-service-item strong{font-size:14px}
+ #landingView .acc-service-item>span:nth-of-type(2){font-size:11px}
+ #landingView .acc-service-item>b{font-size:11px}
+ #landingView #filing-guidelines h3,
+ #landingView #public-intelligence h3{font-size:1.5rem}
+ #landingView #filing-guidelines p{font-size:13px}
+ #landingView #public-intelligence p{font-size:12px}
+}
+</style>
 <style id="form-mobile-camera-overrides">
 #formView input:not([type=checkbox]):not([type=radio]):not([type=file]),#formView select,#formView textarea{font-size:16px;min-height:46px;max-width:100%;width:100%}
 #formView textarea{min-height:130px;line-height:1.6}
