@@ -28,6 +28,9 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Groq Chat Completions API for complaint category, priority and administrative triage recommendations.
 - Groq vision model `qwen/qwen3.8-27b` for ID and consented image-evidence OCR, using the existing `GROQ_API_KEY`.
 - Officer-facing AI case brief with allegations, supplied facts, investigation issues, evidence gaps, fair-process checks and suggested next administrative steps.
+- Case-grounded AI casework assistant with five workflows: ask questions about a case, build an administrative action plan, review extracted evidence, build an event chronology, and draft neutral correspondence for officer approval.
+- The assistant uses the encrypted complaint record, recorded case events and available extracted evidence. It redacts contact details and common identity-number patterns before sending context to Groq, labels source references, and says when the file does not contain an answer.
+- AI prompts and responses are encrypted at rest in `ai_case_interactions`; staff member, mode, timestamp and source manifest are available in the case's AI history and audit trail. AI does not change case status, assign officers or send correspondence automatically.
 - AI outputs are recommendations. The system does not determine liability, decide ADR suitability, issue sanctions or file tribunal charges.
 - If GROQ_API_KEY is absent, complaint intake uses a rules-based fallback and the AI brief endpoint returns 503.
 
@@ -90,7 +93,9 @@ Never commit .env, database credentials, Groq keys, JWT secrets or encryption ke
 | GET | /api/staff/cases/:id | Staff | Case record and internal history |
 | PATCH | /api/staff/cases/:id | Staff | Update status, priority, assignment or due date |
 | POST | /api/staff/cases/:id/events | Staff | Add internal note |
-| POST | /api/staff/cases/:id/ai-brief | Staff + Groq | Generate AI case brief |
+| POST | /api/staff/cases/:id/ai-brief | Staff + Groq | Generate encrypted AI case brief |
+| POST | /api/staff/cases/:id/ai-assistant | Staff + Groq | Ask case questions, plan work, review evidence, create chronology or draft correspondence |
+| GET | /api/staff/cases/:id/ai-history | Staff | Read encrypted saved AI casework interactions |
 | GET | /api/staff/notifications?status=failed | Admin | Inspect email delivery failures |
 | POST | /api/staff/notifications/:id/retry | Admin | Manually retry a failed email |
 | GET/POST | /api/staff/users | Admin | List/create staff users |
