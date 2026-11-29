@@ -78,3 +78,6 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS iv BYTEA;
 ALTER TABLE case_documents ADD COLUMN IF NOT EXISTS auth_tag BYTEA;
+
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS submission_key UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS cases_submission_key_unique ON cases(submission_key) WHERE submission_key IS NOT NULL;
