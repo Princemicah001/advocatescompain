@@ -1707,7 +1707,11 @@ header.sticky>div:first-child{gap:8px}
                 let filled=0;
                 Object.keys(map).forEach(key=>{
                     const field=document.getElementById(map[key]),value=result.fields[key];
-                    if(field&&value){field.value=String(value).toUpperCase();filled++;}
+                    if(!field||!value)return;
+                    if(key==='county'&&field.tagName==='SELECT'){
+                        const option=[...field.options].find(item=>item.value.toLowerCase()===String(value).trim().toLowerCase());
+                        if(option){field.value=option.value;syncCountyAddress();filled++;}
+                    } else {field.value=String(value).toUpperCase();filled++;}
                 });
                 saveDraft(false);
                 status.innerHTML='<span class="inline-flex items-center gap-2 font-semibold text-emerald-800"><span aria-hidden="true">✓</span> ID details processed</span>';
