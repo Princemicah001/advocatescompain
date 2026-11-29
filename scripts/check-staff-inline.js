@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const files = ['staff.html', 'tracking.html', 'index.html'];
+const files = ['staff.html', 'tracking.html', 'index.html', 'operations.html'];
 let checked = 0;
 
 for (const file of files) {
