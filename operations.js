@@ -1,4 +1,4 @@
-module.exports=function registerOperations({app,pool,auth,roles,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson}){
+module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson}){
  const PRIORITIES=['Low','Normal','High','Urgent'];
  const ALLOWED_TRANSITIONS={
   'Received':['Under review'],
@@ -156,7 +156,7 @@ module.exports=function registerOperations({app,pool,auth,roles,clean,audit,send
   const r=await pool.query("UPDATE legal_sources SET verification_status=$1,verified_by=$2,verified_at=CASE WHEN $1='Verified' THEN NOW() ELSE verified_at END,updated_at=NOW() WHERE id=$3 RETURNING id,title,citation,verification_status,verified_at",[status,req.user.id,req.params.id]);
   if(!r.rowCount)return res.status(404).json({error:'Legal source not found.'});await audit(req,'legal_source.verify','legal_source',req.params.id,{status});res.json({source:r.rows[0]});
  });
- app.post('/api/staff/legal/research',auth,async(req,res)=>{
+ app.post('/api/staff/legal/research',auth,rateLimit({windowMs:60000,limit:8,standardHeaders:true,legacyHeaders:false}),async(req,res)=>{
   try{
    const query=clean(req.body.query,500),caseId=clean(req.body.case_id||'',80);
    if(query.length<4)return res.status(400).json({error:'Enter a legal research question of at least four characters.'});
