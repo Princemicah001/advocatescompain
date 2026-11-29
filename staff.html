@@ -365,7 +365,7 @@ function showAiHistory(index){const item=aiHistoryCache[index];if(item)showAiRes
 async function loadAiHistory(id){
  const host=$('aiHistory');if(!host)return;
  try{const d=await api('/staff/cases/'+id+'/ai-history');if(currentCaseId!==id)return;aiHistoryCache=d.interactions||[];
-  host.innerHTML='<h4>Saved AI casework</h4><div class="ai-history-list">'+(aiHistoryCache.length?aiHistoryCache.map((x,i)=>'<button type="button" onclick="showAiHistory('+i+')"><strong>'+esc(x.title||x.mode||'AI interaction')+'</strong><br><span class="sub">'+esc(x.mode)+' · '+new Date(x.generated_at).toLocaleString()+'</span></button>').join(''):'<span class="sub">No AI casework has been generated for this case yet.</span>')+'</div>';
+  host.innerHTML='<h4>Saved AI casework</h4><div class="ai-history-list">'+(aiHistoryCache.length?aiHistoryCache.map((x,i)=>'<button type="button" onclick="showAiHistory('+i+')"><strong>'+esc(x.title||x.mode||'AI interaction')+'</strong><br><span class="sub">'+esc(x.mode)+' · '+esc(x.actor_name||'Staff member')+' · '+new Date(x.generated_at).toLocaleString()+'</span></button>').join(''):'<span class="sub">No AI casework has been generated for this case yet.</span>')+'</div>';
  }catch(e){host.innerHTML='<h4>Saved AI casework</h4><span class="sub">'+esc(e.message)+'</span>';}
 }
 async function runCaseAI(mode){
