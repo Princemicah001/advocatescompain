@@ -58,32 +58,136 @@ function startEmailQueueWorker(){
  return timer;
 }
 
-async function extractIdentityWithQwen(front,back){
- if(!process.env.QWEN_API_KEY)throw Object.assign(new Error('ID scanning is not configured yet. You can enter your details manually.'),{status:503});
- const base=(process.env.QWEN_BASE_URL||'https://dashscope-intl.aliyuncs.com/compatible-mode/v1').replace(/\/+$/,'');
- const image=(f)=>'data:'+(f.mimetype||'image/jpeg')+';base64,'+f.buffer.toString('base64');
+const GROQ_VISION_MODEL=process.env.GROQ_VISION_MODEL||'qwen/qwen3.8-27b';
+const DOCUMENT_QUEUE_POLL_MS=Math.max(5000,Math.min(120000,Number.parseInt(process.env.DOCUMENT_QUEUE_POLL_MS||'15000',10)||15000));
+const DOCUMENT_MAX_ATTEMPTS=3;
+const DOCUMENT_MAX_TEXT_CHARS=90000;
+const OCR_MAX_PAGES=Math.max(1,Math.min(20,Number.parseInt(process.env.OCR_MAX_PAGES||'12',10)||12));
+let tesseractWorkerPromise=null;
+let documentQueueRunning=false;
+
+async function groqVision(content,maxTokens=1200,timeoutMs=25000){
+ if(!process.env.GROQ_API_KEY)throw Object.assign(new Error('Groq AI is not configured. Add GROQ_API_KEY in Render environment variables.'),{status:503});
+ const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+  method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
+  body:JSON.stringify({model:GROQ_VISION_MODEL,messages:[
+   {role:'system',content:'You are a precise OCR and document-transcription engine. Extract only content visible in the supplied image. Never invent, infer or complete missing text. Return valid JSON only.'},
+   {role:'user',content}
+  ],temperature:0.1,max_tokens:maxTokens,reasoning_effort:'none',response_format:{type:'json_object'}}),
+  signal:AbortSignal.timeout(timeoutMs)
+ });
+ if(!response.ok){const detail=(await response.text()).slice(0,350);throw Object.assign(new Error('Groq vision returned HTTP '+response.status+(detail?': '+detail:'')),{status:502});}
+ const payload=await response.json(),raw=payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content;
+ if(!raw)throw new Error('Groq vision returned no text.');
+ return String(raw);
+}
+function parseModelJson(raw){
+ let value=String(raw||'').trim(),fence=String.fromCharCode(96).repeat(3);
+ value=value.replace(new RegExp('^'+fence+'(?:json)?\\s*','i'),'').replace(new RegExp('\\s*'+fence+'$'),'');
+ const first=value.indexOf('{'),last=value.lastIndexOf('}');
+ if(first<0||last<first)throw new Error('The OCR model returned invalid structured text.');
+ return JSON.parse(value.slice(first,last+1));
+}
+async function extractIdentityWithGroq(front,back){
+ const image=file=>'data:'+(file.mimetype||'image/jpeg')+';base64,'+file.buffer.toString('base64');
  const content=[
-  {type:'text',text:'Read the front and back of this Kenyan National ID or passport. Extract only text that is visibly present. Do not infer missing values, citizenship, authenticity, address, county or any other fact. If a field is unclear, return an empty string and low confidence. Return JSON only with keys: document_type, full_name, id_number, date_of_birth, sex, nationality, place_of_issue, county, sub_county, division, location, sub_location, confidence (object with a 0 to 1 score for each extracted field), warnings (array). Use uppercase for names and document numbers. Never invent a value. Do not treat OCR as proof of identity or document authenticity.'},
+  {type:'text',text:'Read the front and back of this Kenyan National ID or passport. Transcribe only visible text. Do not infer or guess missing details, citizenship, authenticity, address or county. Return JSON with: document_type, full_name, id_number, date_of_birth, sex, nationality, place_of_issue, county, sub_county, division, location, sub_location, confidence (0 to 1 per field), warnings (array). Use empty strings for unclear fields. This is transcription only, not identity authentication.'},
   {type:'image_url',image_url:{url:image(front),detail:'high'}},
   {type:'image_url',image_url:{url:image(back),detail:'high'}}
  ];
- const response=await fetch(base+'/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.QWEN_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.QWEN_MODEL||'qwen3-vl-plus',messages:[{role:'system',content:'You are a careful document transcription engine. Output valid JSON only. Extract visible text without guessing.'},{role:'user',content}],temperature:0.1,max_tokens:900}),signal:AbortSignal.timeout(22000)});
- if(!response.ok)throw Object.assign(new Error('The ID text service is temporarily unavailable ('+response.status+'). Please try again or enter details manually.'),{status:502});
- const payload=await response.json(),raw=payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content;
- if(!raw)throw Object.assign(new Error('No text was returned. Try clearer images or enter details manually.'),{status:502});
- let parsed;
- try{parsed=JSON.parse(String(raw).trim());}
- catch{throw Object.assign(new Error('The ID text could not be interpreted. Please retry or enter details manually.'),{status:502});}
+ const parsed=parseModelJson(await groqVision(content,1100,25000));
  const confidence=parsed.confidence&&typeof parsed.confidence==='object'?parsed.confidence:{};
  const value=(v,n=180)=>typeof v==='string'?clean(v,n):'';
  const fields={fullName:value(parsed.full_name),idNumber:value(parsed.id_number,24),dateOfBirth:value(parsed.date_of_birth,30),sex:value(parsed.sex,20),nationality:value(parsed.nationality,40),placeOfIssue:value(parsed.place_of_issue,100),county:value(parsed.county,100),subCounty:value(parsed.sub_county,100),division:value(parsed.division,100),location:value(parsed.location,100),subLocation:value(parsed.sub_location,100)};
  const allowed={};
  for(const [k,v] of Object.entries(fields)){
-  const confidenceKey=k.replace(/[A-Z]/g,m=>'_'+m.toLowerCase()),score=Number(confidence[k]||confidence[confidenceKey]||0);
+  const confidenceKey=k.replace(/[A-Z]/g,m=>'_'+m.toLowerCase()),score=Number(confidence[k]??confidence[confidenceKey]??0);
   const valid=k==='idNumber'?(/^[0-9]{6,10}$/.test(v)||/^[A-Z0-9]{7,12}$/.test(v)):k==='fullName'?v.trim().split(/\s+/).length>=2:v.length>0;
   allowed[k]=v&&valid&&score>=0.62?v:'';
  }
  return{documentType:value(parsed.document_type,60)||'Unclear',fields:allowed,confidence,warnings:Array.isArray(parsed.warnings)?parsed.warnings.slice(0,5).map(x=>clean(x,180)):[]};
+}
+async function getTesseractWorker(){
+ if(!tesseractWorkerPromise){
+  tesseractWorkerPromise=(async()=>{const {createWorker}=await import('tesseract.js');return createWorker(process.env.OCR_LANGUAGE||'eng',1,{cacheMethod:'write'});})().catch(error=>{tesseractWorkerPromise=null;throw error;});
+ }
+ return tesseractWorkerPromise;
+}
+async function extractPdfText(buffer,documentId){
+ const canvasModule=await import('@napi-rs/canvas');
+ if(!globalThis.DOMMatrix&&canvasModule.DOMMatrix)globalThis.DOMMatrix=canvasModule.DOMMatrix;
+ if(!globalThis.ImageData&&canvasModule.ImageData)globalThis.ImageData=canvasModule.ImageData;
+ if(!globalThis.Path2D&&canvasModule.Path2D)globalThis.Path2D=canvasModule.Path2D;
+ const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+ const pdf=await pdfjs.getDocument({data:new Uint8Array(buffer),useSystemFonts:true,verbosity:0}).promise;
+ const pageLimit=Math.min(pdf.numPages,OCR_MAX_PAGES),parts=[];
+ let worker=null,ocrPages=0;
+ try{
+  for(let pageNumber=1;pageNumber<=pageLimit;pageNumber++){
+   const page=await pdf.getPage(pageNumber),content=await page.getTextContent();
+   const digitalText=(content.items||[]).map(item=>item.str||'').join(' ').replace(/[ \t]+/g,' ').trim();
+   let pageText=digitalText;
+   if(digitalText.replace(/\s/g,'').length<30){
+    if(!worker)worker=await getTesseractWorker();
+    const viewport=page.getViewport({scale:1.8}),canvas=canvasModule.createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height)),context=canvas.getContext('2d');
+    await page.render({canvas,canvasContext:context,viewport}).promise;
+    const recognition=await worker.recognize(canvas.toBuffer('image/png'));
+    pageText=String(recognition.data&&recognition.data.text||'').trim();
+    canvas.width=1;canvas.height=1;ocrPages++;
+   }
+   if(pageText)parts.push('[Page '+pageNumber+']\n'+pageText);
+   await pool.query('UPDATE case_documents SET extraction_progress=$2 WHERE id=$1 AND extraction_status=$3',[documentId,Math.round(pageNumber/pageLimit*95),'processing']);
+   page.cleanup();
+  }
+  if(pdf.numPages>pageLimit)parts.push('[Only the first '+pageLimit+' of '+pdf.numPages+' pages were processed.]');
+  return{text:parts.join('\n\n').slice(0,DOCUMENT_MAX_TEXT_CHARS),method:ocrPages?'PDF.js + Tesseract.js':'PDF.js text layer',pages_processed:pageLimit,total_pages:pdf.numPages,ocr_pages:ocrPages};
+ }finally{try{await pdf.destroy();}catch{}}
+}
+async function extractDocumentText(document){
+ const buffer=decryptFile(document);
+ if(document.mime_type==='application/pdf')return extractPdfText(buffer,document.id);
+ if(['image/jpeg','image/png','image/webp'].includes(document.mime_type)){
+  const dataUrl='data:'+document.mime_type+';base64,'+buffer.toString('base64');
+  const parsed=parseModelJson(await groqVision([
+   {type:'text',text:'Transcribe all readable text in this evidence image faithfully. Preserve reading order, headings, dates, names, reference numbers and paragraph breaks. Do not summarise or infer missing text. Return JSON with keys: text and document_type.'},
+   {type:'image_url',image_url:{url:dataUrl,detail:'high'}}
+  ],3500,30000));
+  return{text:clean(parsed.text,DOCUMENT_MAX_TEXT_CHARS),method:'Groq '+GROQ_VISION_MODEL,document_type:clean(parsed.document_type,100)};
+ }
+ if(document.mime_type==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'){
+  const mammoth=require('mammoth'),result=await mammoth.extractRawText({buffer});
+  return{text:clean(result.value,DOCUMENT_MAX_TEXT_CHARS),method:'Mammoth DOCX text extraction'};
+ }
+ throw new Error('No text extractor is configured for this file type.');
+}
+async function processDocumentQueue(){
+ if(documentQueueRunning)return;
+ documentQueueRunning=true;
+ try{
+  const claimed=await pool.query(
+   "WITH candidate AS (SELECT id FROM case_documents WHERE extraction_status IN ('queued','failed') AND extraction_attempts < $1 AND next_extraction_at IS NOT NULL AND next_extraction_at <= NOW() ORDER BY uploaded_at LIMIT 1 FOR UPDATE SKIP LOCKED) UPDATE case_documents d SET extraction_status='processing',extraction_progress=1,extraction_attempts=d.extraction_attempts+1,extraction_error=NULL,updated_at=NOW() FROM candidate c WHERE d.id=c.id RETURNING d.*",
+   [DOCUMENT_MAX_ATTEMPTS]
+  );
+  if(!claimed.rowCount)return;
+  const document=claimed.rows[0];
+  try{
+   const result=await extractDocumentText(document),textValue=String(result.text||'').trim();
+   if(textValue.length<3)throw new Error('No readable text was detected. The file remains available for manual review.');
+   await pool.query("UPDATE case_documents SET extraction_status='completed',extraction_progress=100,extracted_text_enc=$2,extraction_method=$3,extraction_error=NULL,extraction_completed_at=NOW(),next_extraction_at=NULL,updated_at=NOW() WHERE id=$1",[document.id,enc(textValue),clean(result.method,100)]);
+   console.log('[document OCR] completed',document.filename,result.method,'chars='+textValue.length);
+  }catch(error){
+   const attempt=Number(document.extraction_attempts)||1,retry=attempt<DOCUMENT_MAX_ATTEMPTS,message=clean(error.message||'Document extraction failed.',350);
+   await pool.query("UPDATE case_documents SET extraction_status=$2,extraction_error=$3,next_extraction_at=CASE WHEN $4 THEN NOW()+($5 * INTERVAL '1 minute') ELSE NULL END,updated_at=NOW() WHERE id=$1",[document.id,retry?'queued':'failed',message,retry,attempt*2]);
+   console.error('[document OCR]',document.filename,message);
+  }
+ }catch(error){console.error('[document queue worker]',error.message);}
+ finally{documentQueueRunning=false;}
+}
+function startDocumentExtractionWorker(){
+ processDocumentQueue().catch(error=>console.error('[document queue startup]',error.message));
+ const timer=setInterval(()=>processDocumentQueue().catch(error=>console.error('[document queue poll]',error.message)),DOCUMENT_QUEUE_POLL_MS);
+ if(typeof timer.unref==='function')timer.unref();
+ return timer;
 }
 
 const STATUSES=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],PRIORITIES=['Low','Normal','High','Urgent'],CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
@@ -108,9 +212,9 @@ app.post('/api/public/id-extract',idUpload.fields([{name:'front',maxCount:1},{na
  try{
   if(!req.body||req.body.consent!=='true')return res.status(400).json({error:'Consent is required before sending ID images for extraction.'});
   if(!front||!back)return res.status(400).json({error:'Capture or select both the front and back of the ID.'});
-  const result=await extractIdentityWithQwen(front,back);
-  res.json({...result,provider:'Qwen Vision',imageHandling:'Images were processed in memory for extraction and are not saved in the complaint database.'});
- }catch(e){console.error('[Qwen ID extraction]',e.message);res.status(e.status||502).json({error:e.message||'Unable to read the ID images.'});}
+  const result=await extractIdentityWithGroq(front,back);
+  res.json({...result,provider:'Groq '+GROQ_VISION_MODEL,imageHandling:'Images were processed in memory for extraction and are not saved in the complaint database.'});
+ }catch(e){console.error('[Groq ID extraction]',e.message);res.status(e.status||502).json({error:e.message||'Unable to read the ID images.'});}
  finally{for(const f of [].concat(files.front||[],files.back||[])){try{f.buffer.fill(0);}catch{}}}
 });
 
@@ -128,7 +232,15 @@ app.post('/api/public/complaints',upload.array('evidence',5),async(req,res)=>{
   client=await pool.connect();await client.query('BEGIN');
   const inserted=await client.query('INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,submission_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,reference,status,priority,category,received_at',[ref,ai.category,clean(d.s1_county,100)||null,adv,clean(d.s2_firm_name,180)||null,'Received',ai.priority,ai.summary,enc(d),JSON.stringify(ai),idempotencyKey]);
   const c=inserted.rows[0];
-  for(const file of(req.files||[])){const encrypted=encryptFile(file.buffer);await client.query('INSERT INTO case_documents(case_id,filename,mime_type,byte_size,content,iv,auth_tag) VALUES($1,$2,$3,$4,$5,$6,$7)',[c.id,clean(path.basename(file.originalname),180),file.mimetype,file.size,encrypted.data,encrypted.iv,encrypted.tag]);}
+  for(const file of(req.files||[])){
+   const encrypted=encryptFile(file.buffer),imageFile=['image/jpeg','image/png'].includes(file.mimetype),imageConsent=req.body&&req.body.evidence_image_ocr_consent==='true';
+   const extractionStatus=imageFile&&!imageConsent?'skipped_consent':'queued';
+   const extractionMethod=imageFile&&!imageConsent?'Image AI extraction skipped — consent not given':null;
+   await client.query('INSERT INTO case_documents(case_id,filename,mime_type,byte_size,content,iv,auth_tag,extraction_status,extraction_method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[
+    c.id,clean(path.basename(file.originalname),180),file.mimetype,file.size,encrypted.data,encrypted.iv,encrypted.tag,extractionStatus,extractionMethod
+   ]);
+   try{file.buffer.fill(0);}catch{}
+  }
   const complainantBody='Dear '+name+',\n\nYour complaint has been received. Your tracking reference is: '+ref+'\n\nVisit '+(process.env.PUBLIC_APP_URL||'the complaints portal')+' and enter this reference to follow its progress. We will email you when its status changes.\n\nPlease keep this reference safe. Submission is not a finding that the allegations are established.';
   const complainantQueue=await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[c.id,email,'Complaint received — '+ref,complainantBody,'email','queued']);
   const respondentBody='Dear Advocate,\n\nA complaint naming you has been lodged with the Advocates Complaints Commission prototype and is recorded as pending initial review. Reference: '+ref+'.\n\nThis notice is not a finding of misconduct or liability. Any formal request for a response and relevant particulars will be communicated through the appropriate Commission process. Please preserve records relevant to the matter.\n\nAdvocates Complaints Commission — Demonstration Environment.';
@@ -136,6 +248,7 @@ app.post('/api/public/complaints',upload.array('evidence',5),async(req,res)=>{
   const adminEmail=clean(process.env.ADMIN_EMAIL,180).toLowerCase();let adminQueue=null,adminBody='';
   if(adminEmail&&adminEmail!==email&&adminEmail!==advEmail){adminBody='A new complaint has been received.\n\nReference: '+ref+'\nComplainant: '+name+'\nAdvocate: '+adv+'\nCategory: '+ai.category+'\nInitial priority: '+ai.priority+'\n\nOpen the staff case-management workspace to review, assign and follow up. AI triage is advisory only.';adminQueue=await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[c.id,adminEmail,'New complaint received — '+ref,adminBody,'email','queued']);}
   await client.query('COMMIT');client.release();client=null;
+  setImmediate(()=>processDocumentQueue().catch(e=>console.error('[document queue trigger]',e.message)));
   let complainantNotice={sent:false,pending:true},respondentNotice={sent:false,pending:false},adminNotice={sent:false,pending:false};
   const emailJobs=[sendCaseEmail(c.id,email,'Complaint received — '+ref,complainantBody,complainantQueue.rows[0].id).then(result=>{complainantNotice={sent:!!result.sent,pending:!!result.queued};}).catch(e=>{console.error('[complainant receipt]',e.message);})];
   if(advEmail)emailJobs.push(sendCaseEmail(c.id,advEmail,'Notice of pending complaint — '+ref,respondentBody,respondentQueue.rows[0].id).then(result=>{respondentNotice={sent:!!result.sent,pending:!!result.queued};}).catch(e=>{console.error('[respondent notice]',e.message);respondentNotice={sent:false,pending:true};}));
@@ -169,7 +282,7 @@ app.get('/api/staff/cases',auth,async(req,res)=>{
 app.get('/api/staff/cases/:id',auth,async(req,res)=>{
  const r=await pool.query('SELECT c.*,u.full_name assigned_name FROM cases c LEFT JOIN staff_users u ON u.id=c.assigned_to WHERE c.id=$1 OR c.reference=$1',[req.params.id]);
  if(!r.rowCount)return res.status(404).json({error:'Case not found.'});
- const c=r.rows[0],[ev,docs]=await Promise.all([pool.query('SELECT e.*,u.full_name actor_name FROM case_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE case_id=$1 ORDER BY created_at DESC',[c.id]),pool.query('SELECT id,filename,mime_type,byte_size,uploaded_at FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at DESC',[c.id])]);
+ const c=r.rows[0],[ev,docs]=await Promise.all([pool.query('SELECT e.*,u.full_name actor_name FROM case_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE case_id=$1 ORDER BY created_at DESC',[c.id]),pool.query('SELECT id,filename,mime_type,byte_size,uploaded_at,extraction_status,extraction_progress,extraction_method,extraction_error,extraction_completed_at FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at DESC',[c.id])]);
  let complaint={},aiBrief=null;
  try{complaint=dec(c.complaint_data_enc);}catch{complaint={error:'Could not decrypt. Check APP_ENCRYPTION_KEY.'};}
  try{if(c.ai_brief_enc)aiBrief=dec(c.ai_brief_enc);}catch{aiBrief={error:'Saved AI brief could not be decrypted.'};}
@@ -177,8 +290,33 @@ app.get('/api/staff/cases/:id',auth,async(req,res)=>{
  await audit(req,'case.view','case',c.id);
  res.json({case:{...c,complaint,ai_brief:aiBrief},events:ev.rows,documents:docs.rows});
 });
+app.get('/api/staff/documents/:id/text',auth,async(req,res)=>{
+ const r=await pool.query('SELECT extracted_text_enc,extraction_status,extraction_method,extraction_completed_at FROM case_documents WHERE id=$1',[req.params.id]);
+ if(!r.rowCount)return res.status(404).json({error:'Document not found.'});
+ if(r.rows[0].extraction_status!=='completed'||!r.rows[0].extracted_text_enc)return res.status(409).json({error:'Text extraction is not complete yet.'});
+ const textValue=dec(r.rows[0].extracted_text_enc);
+ await audit(req,'document.extraction.view','document',req.params.id);
+ res.json({text:textValue,method:r.rows[0].extraction_method,completed_at:r.rows[0].extraction_completed_at});
+});
 app.get('/api/staff/documents/:id',auth,async(req,res)=>{const r=await pool.query('SELECT filename,mime_type,content,iv,auth_tag FROM case_documents WHERE id=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'Document not found.'});const row=r.rows[0];if(!row.iv||!row.auth_tag)return res.status(410).json({error:'This legacy document is not encrypted and is unavailable through this endpoint.'});const data=decryptFile(row);res.setHeader('Content-Type',row.mime_type);res.setHeader('Content-Disposition','attachment; filename="'+row.filename.replace(/[^a-zA-Z0-9._-]/g,'_')+'"');res.send(data);});
-app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),async(req,res)=>{const c=await pool.query('SELECT id FROM cases WHERE id=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});const docs=[];for(const f of(req.files||[])){const ef=encryptFile(f.buffer),r=await pool.query('INSERT INTO case_documents(case_id,filename,mime_type,byte_size,content,iv,auth_tag) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,mime_type,byte_size,uploaded_at',[c.rows[0].id,clean(path.basename(f.originalname),180),f.mimetype,f.size,ef.data,ef.iv,ef.tag]);docs.push(r.rows[0]);}await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.rows[0].id,req.user.id,'Evidence uploaded',docs.length+' evidence file(s) uploaded.',JSON.stringify({document_ids:docs.map(x=>x.id)})]);await audit(req,'case.documents.upload','case',c.rows[0].id,{count:docs.length});res.status(201).json({documents:docs});});
+app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),async(req,res)=>{
+ const c=await pool.query('SELECT id FROM cases WHERE id=$1 OR reference=$1',[req.params.id]);
+ if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
+ const docs=[];
+ for(const f of(req.files||[])){
+  const encrypted=encryptFile(f.buffer),imageFile=['image/jpeg','image/png'].includes(f.mimetype);
+  const extractionStatus=imageFile&&req.body.image_ocr_consent!=='true'?'skipped_consent':'queued';
+  const extractionMethod=extractionStatus==='skipped_consent'?'Image AI extraction skipped — consent not given':null;
+  const r=await pool.query('INSERT INTO case_documents(case_id,filename,mime_type,byte_size,content,iv,auth_tag,extraction_status,extraction_method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,filename,mime_type,byte_size,uploaded_at,extraction_status,extraction_progress,extraction_method',[
+   c.rows[0].id,clean(path.basename(f.originalname),180),f.mimetype,f.size,encrypted.data,encrypted.iv,encrypted.tag,extractionStatus,extractionMethod
+  ]);
+  docs.push(r.rows[0]);try{f.buffer.fill(0);}catch{}
+ }
+ await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.rows[0].id,req.user.id,'Evidence uploaded',docs.length+' evidence file(s) uploaded.',JSON.stringify({document_ids:docs.map(x=>x.id)})]);
+ await audit(req,'case.documents.upload','case',c.rows[0].id,{count:docs.length});
+ setImmediate(()=>processDocumentQueue().catch(e=>console.error('[document queue trigger]',e.message)));
+ res.status(201).json({documents:docs});
+});
 app.patch('/api/staff/cases/:id',auth,async(req,res)=>{const r=await pool.query('SELECT * FROM cases WHERE id=$1 OR reference=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'Case not found.'});const c=r.rows[0],sets=[],v=[];for(const f of ['status','priority','assigned_to','due_at'])if(req.body[f]!==undefined){if(f==='status'&&!STATUSES.includes(req.body[f]))continue;if(f==='priority'&&!PRIORITIES.includes(req.body[f]))continue;v.push(req.body[f]||null);sets.push(f+'=$'+v.length);}if(!sets.length)return res.status(400).json({error:'No valid updates supplied.'});sets.push('updated_at=NOW()');if(req.body.status==='Resolved'||req.body.status==='Closed')sets.push('resolved_at=NOW()');v.push(c.id);const u=await pool.query('UPDATE cases SET '+sets.join(',')+' WHERE id=$'+v.length+' RETURNING id,reference,status,priority,assigned_to,updated_at,due_at',v);if(req.body.status&&req.body.status!==c.status){await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'Status changed','Status changed from '+c.status+' to '+req.body.status+'.',JSON.stringify({from:c.status,to:req.body.status})]);try{const payload=dec(c.complaint_data_enc),to=clean(payload.s1_email||payload.complainant_email,180).toLowerCase();await sendCaseEmail(c.id,to,'Complaint update — '+c.reference,'Your complaint '+c.reference+' has a status update.\n\nPrevious status: '+c.status+'\nCurrent status: '+req.body.status+'\n\nUse your reference on the complaints portal to follow progress. This is an administrative update, not a determination on the merits.');}catch(e){console.error('[status email]',e.message);}}if(req.body.priority&&req.body.priority!==c.priority)await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'Priority changed','Priority changed from '+c.priority+' to '+req.body.priority+'.',JSON.stringify({from:c.priority,to:req.body.priority})]);await audit(req,'case.update','case',c.id,{fields:Object.keys(req.body)});res.json({case:u.rows[0]});});
 app.post('/api/staff/cases/:id/events',auth,async(req,res)=>{const c=await pool.query('SELECT id FROM cases WHERE id=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});const d=clean(req.body.description,1800);if(!d)return res.status(400).json({error:'Description required.'});const e=await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING *',[c.rows[0].id,req.user.id,clean(req.body.event_type||'Officer note',80),d,JSON.stringify({visibility:'internal'})]);await audit(req,'case.event.create','case',c.rows[0].id);res.status(201).json({event:e.rows[0]});});
 app.post('/api/staff/cases/:id/ai-brief',auth,async(req,res)=>{
@@ -211,5 +349,5 @@ app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{const r=await po
 app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),p=String(req.body.password||''),role=req.body.role;if(!n||!e||p.length<12||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Name, email, role and password (12+ characters) required.'});try{const r=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,full_name,email,role,active',[n,e,await bcrypt.hash(p,12),role]);await audit(req,'staff.create','user',r.rows[0].id);res.status(201).json({user:r.rows[0]});}catch(x){if(x.code==='23505')return res.status(409).json({error:'Email already exists.'});throw x;}});
 app.get('/api/public/statistics',async(req,res)=>{try{const [a,b,c]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Resolved')::int resolved,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed'))::int active FROM cases"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*)>=3 ORDER BY count DESC'),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') month,COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")]);res.json({totals:a.rows[0],categories:b.rows,monthly:c.rows,privacy:'Aggregated statistics only; personal identities are not published.'});}catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}});
 app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{console.error(err);const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');const status=err.code==='LIMIT_FILE_SIZE'?413:err.code==='LIMIT_FILE_COUNT'||invalidFile?400:500;res.status(status).json({error:status===413?'Each evidence or ID image must be within the upload size limit.':status===400?(err.message||'Invalid upload.'): 'Unexpected server error.'});});
-init().then(()=>{startEmailQueueWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; email queue '+(process.env.BREVO_API_KEY&&process.env.BREVO_SENDER_EMAIL?'enabled':'waiting for Brevo configuration')));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
-process.on('SIGTERM',async()=>{await pool.end();process.exit(0);});
+init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; vision '+GROQ_VISION_MODEL+'; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
+process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
