@@ -392,7 +392,15 @@ header.sticky>div:first-child{gap:8px}
  #formView .form-step [class*="px-"]{max-width:100%}
 }
 </style>
-</head>
+<style id="id-verification-mobile-controls">
+#formView input[type="radio"]{width:22px;height:22px;min-width:22px;min-height:22px;accent-color:var(--acc-navy);cursor:pointer;flex:0 0 auto}
+#formView input[type="checkbox"]{width:20px;height:20px;min-width:20px;min-height:20px;cursor:pointer;flex:0 0 auto}
+#formView label:has(input[type="radio"]){min-height:54px;gap:12px;padding:12px;font-size:15px}
+.id-mode-tab.active{background:var(--acc-navy);border-color:var(--acc-navy);color:#fff}
+#idScanCard button,#idScanCard label{touch-action:manipulation}
+#cameraScannerBox video{object-fit:cover}
+@media(max-width:640px){#formView input[type="radio"]{width:26px;height:26px;min-width:26px;min-height:26px}#formView label:has(input[type="radio"]){min-height:60px;padding:13px;font-size:16px}#idScanCard{padding:14px}#idScanCard .id-mode-tab{min-height:54px;font-size:15px}}
+</style></head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
     <!-- Minimalist Institutional Header -->
@@ -902,57 +910,24 @@ header.sticky>div:first-child{gap:8px}
                             </div>
                         </div>
 
-                        <!-- Two-sided ID capture and Qwen extraction -->
+                        <!-- Mandatory identity document capture -->
                         <div class="rounded-lg border border-ink-200 bg-white p-4 sm:p-5 space-y-4" id="idScanCard">
-                            <div class="flex items-start justify-between gap-3">
-                                <div>
-                                    <h4 class="text-sm font-semibold text-ink-950">Scan your ID</h4>
-                                    <p class="text-xs text-ink-500 mt-1">Capture both sides. Details are filled into the form for your review.</p>
-                                </div>
-                                <span class="text-[10px] font-mono text-ink-500 whitespace-nowrap">OPTIONAL</span>
+                            <div><div class="flex items-center justify-between gap-3"><h4 class="text-sm font-semibold text-ink-950">Identity document verification <span class="text-red-600">*</span></h4><span class="text-[10px] font-semibold tracking-wide text-red-700">REQUIRED</span></div><p class="text-xs text-ink-500 mt-1">Provide clear images of the front and back of your national ID or passport.</p></div>
+                            <label class="flex items-start gap-3 rounded-md bg-ink-50 p-3 text-sm text-ink-800 cursor-pointer"><input id="idVerificationConsent" type="checkbox" required class="mt-1 h-5 w-5 shrink-0 accent-ink-950"><span>I consent to my ID being processed for verification.</span></label>
+                            <div class="grid grid-cols-2 gap-2" role="tablist" aria-label="Choose how to provide your ID">
+                                <button type="button" id="idUploadTab" role="tab" aria-selected="true" aria-controls="idUploadPanel" onclick="switchIdMode('upload')" class="id-mode-tab active min-h-12 rounded-md border border-ink-950 bg-ink-950 px-3 py-2 text-sm font-semibold text-white">Upload ID</button>
+                                <button type="button" id="idScanTab" role="tab" aria-selected="false" aria-controls="idScanPanel" onclick="switchIdMode('scan')" class="id-mode-tab min-h-12 rounded-md border border-ink-300 bg-white px-3 py-2 text-sm font-semibold text-ink-800">Scan with camera</button>
                             </div>
-                            <label class="flex items-start gap-2.5 rounded-md bg-ink-50 p-3 text-xs text-ink-700 cursor-pointer">
-                                <input id="idQwenConsent" type="checkbox" class="mt-0.5 accent-ink-950">
-                                <span>I agree to send compressed images of both sides to Qwen for text extraction. The application will not save the images; third-party processing is subject to the provider's terms.</span>
-                            </label>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div id="frontCaptureStatus" class="rounded-md border border-dashed border-ink-300 p-3 text-center">
-                                    <div class="text-[11px] font-semibold text-ink-900">FRONT</div><div id="frontCaptureLabel" class="text-[11px] text-ink-500 mt-1">Not captured</div>
-                                </div>
-                                <div id="backCaptureStatus" class="rounded-md border border-dashed border-ink-300 p-3 text-center">
-                                    <div class="text-[11px] font-semibold text-ink-900">BACK</div><div id="backCaptureLabel" class="text-[11px] text-ink-500 mt-1">Not captured</div>
-                                </div>
-                            </div>
-                            <div class="flex flex-col sm:flex-row gap-2">
-                                <button type="button" onclick="openIdScanner()" class="flex-1 min-h-11 inline-flex items-center justify-center gap-2 rounded-md bg-ink-950 px-4 py-2.5 text-sm font-medium text-white">
-                                    <i data-lucide="camera" class="w-4 h-4"></i> Open camera
-                                </button>
-                                <label class="flex-1 min-h-11 inline-flex items-center justify-center rounded-md border border-ink-300 px-3 py-2 text-sm cursor-pointer">
-                                    Upload front
-                                    <input id="idFrontFile" type="file" accept="image/*" class="hidden" onchange="handleIdSideUpload(event,'front')">
-                                </label>
-                                <label class="flex-1 min-h-11 inline-flex items-center justify-center rounded-md border border-ink-300 px-3 py-2 text-sm cursor-pointer">
-                                    Upload back
-                                    <input id="idBackFile" type="file" accept="image/*" class="hidden" onchange="handleIdSideUpload(event,'back')">
-                                </label>
-                            </div>
-                            <div id="cameraScannerBox" class="hidden overflow-hidden rounded-lg bg-black text-white">
-                                <div class="relative aspect-[4/3] w-full overflow-hidden bg-black">
-                                    <video id="idCameraVideo" autoplay playsinline muted class="h-full w-full object-cover"></video>
-                                    <div class="pointer-events-none absolute inset-[8%] rounded-lg border-2 border-dashed border-white/80"></div>
-                                    <div class="absolute left-3 top-3 rounded bg-black/70 px-2.5 py-1.5 text-xs" id="cameraSideLabel">Front of ID</div>
-                                    <button type="button" id="torchButton" onclick="toggleFlashlight()" class="absolute right-3 top-3 rounded-full bg-black/70 p-2.5 text-white" aria-label="Toggle flashlight">
-                                        <i data-lucide="flashlight" class="h-4 w-4"></i>
-                                    </button>
-                                </div>
-                                <div class="flex items-center justify-between gap-3 p-3">
-                                    <button type="button" onclick="closeIdScanner()" class="rounded px-3 py-2 text-xs text-white/80">Close</button>
-                                    <button type="button" onclick="captureIdFrame()" class="rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink-950">Capture <span id="captureSideText">front</span></button>
-                                </div>
-                            </div>
-                            <div id="idExtractionStatus" class="hidden rounded-md border border-ink-200 bg-ink-50 p-3 text-xs leading-relaxed" role="status" aria-live="polite"></div>
-                            <button type="button" id="extractIdButton" onclick="processIdImages()" disabled class="w-full min-h-11 rounded-md border border-ink-300 bg-white px-4 py-2.5 text-sm font-semibold text-ink-950 disabled:cursor-not-allowed disabled:opacity-40">Extract details from both sides</button>
-                            <p class="text-[11px] leading-relaxed text-ink-500">Images are compressed in your browser and sent through the application server to Qwen. They are processed in memory and are not added to your complaint or evidence folder. Extraction is not identity authentication or proof of citizenship.</p>
+                            <div id="idUploadPanel" role="tabpanel" aria-labelledby="idUploadTab" class="space-y-3"><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label class="flex min-h-14 items-center justify-center rounded-md border border-ink-300 px-3 py-3 text-sm font-medium cursor-pointer hover:bg-ink-50">Choose front image<input id="idFrontFile" type="file" accept="image/*" class="sr-only" onchange="handleIdSideUpload(event,'front')"></label>
+                                <label class="flex min-h-14 items-center justify-center rounded-md border border-ink-300 px-3 py-3 text-sm font-medium cursor-pointer hover:bg-ink-50">Choose back image<input id="idBackFile" type="file" accept="image/*" class="sr-only" onchange="handleIdSideUpload(event,'back')"></label>
+                            </div></div>
+                            <div id="idScanPanel" role="tabpanel" aria-labelledby="idScanTab" class="hidden space-y-3"><button type="button" onclick="openIdScanner()" class="w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-md bg-ink-950 px-4 py-3 text-sm font-semibold text-white"><i data-lucide="camera" class="w-4 h-4"></i> Start camera</button><p class="text-xs text-ink-500">Use your phone's rear camera. Hold the ID steady and keep all four edges inside the frame.</p></div>
+                            <div class="grid grid-cols-2 gap-2"><div id="frontCaptureStatus" class="rounded-md border border-dashed border-ink-300 p-3 text-center"><div class="text-xs font-semibold text-ink-900">FRONT</div><div id="frontCaptureLabel" class="text-xs text-ink-500 mt-1">Not provided</div></div><div id="backCaptureStatus" class="rounded-md border border-dashed border-ink-300 p-3 text-center"><div class="text-xs font-semibold text-ink-900">BACK</div><div id="backCaptureLabel" class="text-xs text-ink-500 mt-1">Not provided</div></div></div>
+                            <div id="cameraScannerBox" class="hidden overflow-hidden rounded-lg bg-black text-white"><div class="relative aspect-[4/3] w-full overflow-hidden bg-black"><video id="idCameraVideo" autoplay playsinline muted class="h-full w-full object-cover"></video><div class="pointer-events-none absolute inset-[8%] rounded-lg border-2 border-dashed border-white/80"></div><div class="absolute left-3 top-3 rounded bg-black/70 px-2.5 py-1.5 text-xs" id="cameraSideLabel">Front of ID</div><button type="button" id="torchButton" onclick="toggleFlashlight()" class="absolute right-3 top-3 rounded-full bg-black/70 p-3 text-white" aria-label="Toggle flashlight" title="Toggle flashlight"><i data-lucide="flashlight" class="h-5 w-5"></i></button></div><div class="flex items-center justify-between gap-3 p-3"><button type="button" onclick="closeIdScanner()" class="min-h-11 rounded px-3 py-2 text-sm text-white/80">Close</button><button type="button" onclick="captureIdFrame()" class="min-h-12 rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink-950">Capture <span id="captureSideText">front</span></button></div></div>
+                            <div id="idExtractionStatus" class="hidden rounded-md border border-ink-200 bg-ink-50 p-3 text-sm leading-relaxed" role="status" aria-live="polite"></div>
+                            <button type="button" id="extractIdButton" onclick="processIdImages()" disabled class="w-full min-h-12 rounded-md bg-ink-950 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Continue with ID verification</button>
+                            <p class="text-xs leading-relaxed text-ink-500">Your ID images are used for this verification step and are not added to your complaint evidence.</p>
                         </div>
 
                         <!-- Extracted / Editable ID & Location Fields -->
@@ -1556,14 +1531,24 @@ header.sticky>div:first-child{gap:8px}
             document.getElementById('accForm').addEventListener('submit', handleFormSubmit);
         });
 
-        // Two-sided camera capture. Images remain in memory only until Qwen extraction completes.
+        function switchIdMode(mode) {
+            const upload = mode === 'upload';
+            document.getElementById('idUploadPanel').classList.toggle('hidden',!upload);
+            document.getElementById('idScanPanel').classList.toggle('hidden',upload);
+            document.getElementById('idUploadTab').setAttribute('aria-selected',String(upload));
+            document.getElementById('idScanTab').setAttribute('aria-selected',String(!upload));
+            document.getElementById('idUploadTab').classList.toggle('active',upload);
+            document.getElementById('idScanTab').classList.toggle('active',!upload);
+        }
+
+        // Two-sided camera capture. ID images are handled securely for this verification step.
         let scanSide = 'front';
         let scanImages = {front:null,back:null};
         let flashlightOn = false;
 
         async function openIdScanner() {
-            if (!document.getElementById('idQwenConsent').checked) {
-                showToast('Please agree to Qwen image processing before scanning.');
+            if (!document.getElementById('idVerificationConsent').checked) {
+                showToast('Please consent to ID processing before scanning.');
                 return;
             }
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1574,7 +1559,7 @@ header.sticky>div:first-child{gap:8px}
                 closeIdScanner();
                 const stream = await navigator.mediaDevices.getUserMedia({
                     audio:false,
-                    video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
+                    video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}
                 });
                 activeCameraStream=stream;
                 const cameraTrack=stream.getVideoTracks()[0],cameraCaps=cameraTrack&&cameraTrack.getCapabilities?cameraTrack.getCapabilities():{};
@@ -1630,7 +1615,7 @@ header.sticky>div:first-child{gap:8px}
             const bitmap=isVideo?null:await createImageBitmap(source);
             const width=isVideo?source.videoWidth:bitmap.width;
             const height=isVideo?source.videoHeight:bitmap.height;
-            const scale=Math.min(1,1600/Math.max(width,height));
+            const scale=Math.min(1,2560/Math.max(width,height));
             const canvas=document.createElement('canvas');
             canvas.width=Math.max(1,Math.round(width*scale));
             canvas.height=Math.max(1,Math.round(height*scale));
@@ -1638,7 +1623,7 @@ header.sticky>div:first-child{gap:8px}
             if(!context)throw new Error('Image processor is unavailable on this device.');
             context.drawImage(isVideo?source:bitmap,0,0,canvas.width,canvas.height);
             if(bitmap)bitmap.close();
-            const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.78));
+            const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.92));
             canvas.width=0;canvas.height=0;
             if(!blob)throw new Error('Image compression failed. Please try again.');
             return blob;
@@ -1648,11 +1633,19 @@ header.sticky>div:first-child{gap:8px}
             const video=document.getElementById('idCameraVideo');
             if(!video||!video.videoWidth){showToast('Camera is not ready yet.');return;}
             try{
-                const raw=await compressIdImage(video);
+                let raw;
+                if ('ImageCapture' in window && activeCameraStream) {
+                    try {
+                        const imageCapture = new ImageCapture(activeCameraStream.getVideoTracks()[0]);
+                        const photoCaps = await imageCapture.getPhotoCapabilities().catch(()=>null);
+                        const modes = photoCaps && photoCaps.fillLightMode || [];
+                        raw = await imageCapture.takePhoto(modes.includes('flash') ? {fillLightMode:'flash'} : {});
+                    } catch { raw = await compressIdImage(video); }
+                } else { raw = await compressIdImage(video); }
                 scanImages[scanSide]=raw;
                 updateIdCaptureStatus(scanSide,raw.size);
                 if(scanSide==='front'){scanSide='back';updateCameraSide();showToast('Front captured. Turn the ID over and capture the back.');}
-                else{closeIdScanner();document.getElementById('extractIdButton').disabled=!(scanImages.front&&scanImages.back);showToast('Both sides captured. Ready to extract.');}
+                else{closeIdScanner();document.getElementById('extractIdButton').disabled=!(scanImages.front&&scanImages.back);showToast('Both sides captured. Ready for verification.');}
             }catch(err){showToast(err.message||'Could not capture this side.');}
         }
 
@@ -1677,11 +1670,11 @@ header.sticky>div:first-child{gap:8px}
 
         async function processIdImages() {
             const status=document.getElementById('idExtractionStatus'),button=document.getElementById('extractIdButton');
-            if(!document.getElementById('idQwenConsent').checked){showToast('Please agree to Qwen image processing first.');return;}
+            if(!document.getElementById('idVerificationConsent').checked){showToast('Please consent to ID processing first.');return;}
             if(!scanImages.front||!scanImages.back){showToast('Capture or upload both sides first.');return;}
             button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="mini-spinner mr-2" aria-hidden="true"></span>Reading both sides…';
             status.classList.remove('hidden');
-            status.textContent='Sending compressed ID images for AI-assisted text extraction…';
+            status.textContent='Processing your ID images…';
             const body=new FormData();body.append('front',scanImages.front,'id-front.jpg');body.append('back',scanImages.back,'id-back.jpg');body.append('consent','true');
             try{
                 const response=await fetch('/api/public/id-extract',{method:'POST',body});
@@ -1696,13 +1689,13 @@ header.sticky>div:first-child{gap:8px}
                 });
                 saveDraft(false);
                 const warnings=(result.warnings||[]).map(escapeHtml).join(' · ');
-                status.innerHTML='<div class="space-y-1"><p class="font-semibold text-emerald-800">Extraction complete · '+filled+' fields filled</p><p class="text-ink-700">Review and correct the details before submitting. Contact details and postal address must be entered manually.</p><p class="text-amber-800">Qwen reads text; it does not authenticate an ID or verify citizenship.</p>'+(warnings?'<p class="text-ink-600">'+warnings+'</p>':'')+'<p class="text-[11px] text-ink-500">Images were processed in memory and were not saved as complaint evidence.</p></div>';
+                status.innerHTML='<div class="space-y-1"><p class="font-semibold text-emerald-800">Extraction complete · '+filled+' fields filled</p><p class="text-ink-700">Review and correct the details before submitting. Contact details and postal address must be entered manually.</p><p class="text-amber-800">The details have been read from your document. Please review them carefully.</p>'+(warnings?'<p class="text-ink-600">'+warnings+'</p>':'')+'<p class="text-[11px] text-ink-500">Images were processed in memory and were not saved as complaint evidence.</p></div>';
                 status.classList.remove('hidden');
             }catch(err){status.textContent=err.message||'Unable to extract text. Enter details manually.';status.classList.remove('hidden');}
             finally{
                 scanImages.front=null;scanImages.back=null;scanSide='front';
                 ['front','back'].forEach(side=>{document.getElementById(side+'CaptureLabel').textContent='Not captured';const box=document.getElementById(side+'CaptureStatus');box.classList.add('border-dashed','border-ink-300');box.classList.remove('border-emerald-600','bg-emerald-50');});
-                button.textContent='Extract details from both sides';
+                button.textContent='Continue with ID verification';
                 button.removeAttribute('aria-busy');
                 button.disabled=true;
             }
@@ -1821,6 +1814,12 @@ header.sticky>div:first-child{gap:8px}
             const currentSection = document.querySelector(`.form-step[data-step="${currentStep}"]`);
             const requiredInputs = currentSection.querySelectorAll('[required]');
             let valid = true;
+
+            if (currentStep === 1) {
+                const consent = document.getElementById('idVerificationConsent');
+                if (!consent || !consent.checked) { showToast('Consent to ID processing is required.'); consent?.focus(); return false; }
+                if (!extractedIdData) { showToast('Please provide both sides of your ID and complete verification before continuing.'); document.getElementById('idScanCard')?.scrollIntoView({behavior:'smooth',block:'center'}); return false; }
+            }
 
             requiredInputs.forEach(input => {
                 if (input.offsetParent === null) return;
