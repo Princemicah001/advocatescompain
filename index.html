@@ -611,8 +611,8 @@ header.sticky>div:first-child{gap:8px}
                                 <line x1="14" y1="14" x2="17" y2="14"/>
                             </svg>
                         </div>
-                        <h4 class="font-semibold text-sm text-ink-950">Scan &amp; Verify ID</h4>
-                        <p class="text-xs text-ink-500 leading-relaxed">Scan or upload your National ID/Passport to auto-extract your administrative location and confirm your legal name.</p>
+                        <h4 class="font-semibold text-sm text-ink-950">Use ID to fill your details</h4>
+                        <p class="text-xs text-ink-500 leading-relaxed">Optional on-device text extraction. Your ID image is not uploaded, retained or attached to the complaint. This does not authenticate the document.</p>
                     </div>
 
                     <div class="p-5 rounded-md border border-ink-200 bg-ink-50/40 space-y-3">
@@ -1912,7 +1912,7 @@ header.sticky>div:first-child{gap:8px}
                     }
                 });
 
-                if (Array.isArray(data._supportingDocs)) supportingDocs = data._supportingDocs;
+                if (Array.isArray(data._supportingDocs)) supportingDocs = data._supportingDocs.filter(doc => !/COPY OF NATIONAL ID|COPY OF PASSPORT/i.test(String(doc)));
                 if (data._currentStep) currentStep = data._currentStep;
 
                 if (data.s1_on_behalf === 'YES') toggleConditional('behalfBox', true);
