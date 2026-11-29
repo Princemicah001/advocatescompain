@@ -11,7 +11,10 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Optional two-sided ID capture with rear camera, supported-device flashlight, in-browser image compression and transient Groq Qwen 3.8 vision extraction. ID images are not stored by this application; explicit consent is required before sending them to Groq.
 - Transactional complaint submission, generated ACC reference and idempotent retry handling.
 - Optional neutral pending-complaint email notice to the advocate when an advocate email address is supplied; this is a notice, not a full complaint/evidence disclosure.
-- Public case tracking by a high-entropy reference (current status and public-safe event timeline only).
+- Dedicated private case-tracking portal at `/track`. The reference acts as a bearer access key; new references contain 128 bits of random entropy. The portal shows the submitted complaint particulars, respondent, recorded handling stage, evidence-file register, published activity and staff responses. Internal notes, private contact details and identity numbers are not exposed.
+- Complainants can send a concern to the Commission, follow up with the advocate, or notify both. Advocate disclosure requires explicit consent and an advocate email address on file. Messages are encrypted in the case-request table and in the notification outbox.
+- Formal withdrawal requests are sent to the Commission for review. A tracking request does not itself withdraw or close a complaint. An authorised staff member must approve it; approval records the `Withdrawn` case outcome and publishes a response.
+- Optional AI progress evaluation explains only the status and published activity visible in the tracking portal. The complainant must consent before case context is sent to Groq. The evaluation is encrypted at rest and is not a finding about delay, misconduct or the merits of the complaint.
 - Complainant email is required. The system sends an immediate receipt with the tracking reference and follow-up emails when staff change the case status, provided Brevo API credentials and a verified sender are configured.
 - Aggregated public statistics; no personal identities are exposed.
 
@@ -19,7 +22,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Staff authentication using bcrypt password hashes and signed JWTs.
 - Roles: admin, officer, investigator and reviewer.
 - Case register with search, status/priority filters, triage-score ranking and operational reports grouped by category, county, status and open-case age.
-- Case detail view, encrypted complaint payload and encrypted evidence files, case history, assignment and internal notes.
+- Case detail view, encrypted complaint payload and encrypted evidence files, case history, assignment, internal notes, public progress updates and review of complainant follow-up / withdrawal requests.
 - Status progression: Received → Under review → Awaiting response → Investigation → ADR review / Tribunal referral → Resolved / Closed.
 - Audit log for sign-in, case views, updates and AI brief generation.
 - Admin API for creating staff users.
@@ -74,7 +77,7 @@ The server runs on port 3000 by default. The database schema is applied automati
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
 7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD and GROQ_API_KEY. Optional vision/OCR settings: `GROQ_VISION_MODEL`, `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
-8. Add BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME and PUBLIC_APP_URL in Render. Verify the sender address/domain in Brevo before expecting delivery. The application calls Brevo over HTTPS and does not use SMTP.
+8. Add BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, PUBLIC_APP_URL and optionally COMMISSION_NOTIFICATION_EMAIL in Render. Set COMMISSION_NOTIFICATION_EMAIL to the mailbox that should receive public escalations and withdrawal requests; when blank, ADMIN_EMAIL is used. Verify the sender address/domain in Brevo before expecting delivery. The application calls Brevo over HTTPS and does not use SMTP.
 9. Deploy and confirm /api/health returns database connected and AI enabled.
 
 Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
@@ -85,7 +88,9 @@ Never commit .env, database credentials, Groq keys, JWT secrets or encryption ke
 |---|---|---|---|
 | GET | /api/health | Public | Service and database health |
 | POST | /api/public/complaints | Public, rate limited | Submit a complaint |
-| GET | /api/public/track/:reference | Public, rate limited | Track public-safe case status |
+| GET | /api/public/track/:reference | Public, rate limited | Open the private case tracking record |
+| POST | /api/public/track/:reference/requests | Public, rate limited | Submit Commission / advocate follow-up or withdrawal request |
+| POST | /api/public/track/:reference/ai-progress | Public + Groq consent | Evaluate recorded case progress |
 | GET | /api/public/statistics | Public | Aggregated statistics |
 | POST | /api/auth/login | Public, rate limited | Staff login |
 | GET | /api/auth/me | Staff | Current token identity |
@@ -94,6 +99,9 @@ Never commit .env, database credentials, Groq keys, JWT secrets or encryption ke
 | GET | /api/staff/cases/:id | Staff | Case record and internal history |
 | PATCH | /api/staff/cases/:id | Staff | Update status, priority, assignment or due date |
 | POST | /api/staff/cases/:id/events | Staff | Add internal note |
+| GET | /api/staff/cases/:id/public-requests | Staff | Review complainant follow-up and withdrawal requests |
+| POST | /api/staff/cases/:id/public-updates | Staff | Publish a complainant-visible update and email it |
+| PATCH | /api/staff/public-requests/:id | Staff | Respond to a request or approve / decline withdrawal |
 | POST | /api/staff/cases/:id/ai-brief | Staff + Groq | Generate encrypted AI case brief |
 | POST | /api/staff/cases/:id/ai-assistant | Staff + Groq | Ask case questions, plan work, review evidence, create chronology or draft correspondence |
 | GET | /api/staff/cases/:id/ai-history | Staff | Read encrypted saved AI casework interactions |
