@@ -5,28 +5,373 @@
 @media(max-width:900px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.cols{grid-template-columns:1fr}.scoregrid{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:560px){.wrap{padding:20px 12px}.top{padding:12px}.brand b{font-size:14px}.brand small{font-size:9px}.top button{font-size:11px;padding:7px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{padding:12px}.metric strong{font-size:25px}.panel{padding:13px}.formgrid{grid-template-columns:1fr}.scoregrid{grid-template-columns:repeat(2,1fr)}.head{align-items:start;flex-direction:column}}
 </style></head><body>
-<header class="top"><div class="brand"><b>Commission Operations Intelligence</b><small>CASE PROCESSING · WORKFLOW · LEGAL RESEARCH · MANAGEMENT DATA</small></div><div class="top-actions"><button onclick="location.href='/staff'">Case workspace</button><button onclick="logout()">Sign out</button></div></header>
-<section id="login" class="login hidden"><div class="eyebrow">Authorised personnel only</div><h1 style="font:600 26px Georgia;color:var(--navy)">Staff session required</h1><p class="muted">Sign in through the staff workspace first, then reopen this page.</p><button class="btn" onclick="location.href='/staff'">Open staff sign in</button></section>
-<main id="app" class="wrap hidden"><div class="head"><div><div class="eyebrow">Institutional intelligence</div><h1>Operations centre</h1><p>Live operational records, workload and verified legal materials.</p></div><div class="actions"><span id="lastUpdated" class="muted"></span><button class="btn secondary" onclick="refreshAll()">Refresh</button></div></div>
-<nav class="tabs"><button class="tab active" data-tab="overview" onclick="showTab('overview')">Overview</button><button class="tab" data-tab="workflow" onclick="showTab('workflow')">Workflow & tasks</button><button class="tab" data-tab="assignment" onclick="showTab('assignment')">Assignment & scoring</button><button class="tab" data-tab="legal" onclick="showTab('legal')">Kenyan legal research</button><button class="tab" data-tab="email" onclick="showTab('email')">Email delivery</button></nav>
-<section id="tab-overview">
-<div class="grid"><div class="metric"><span>Total complaints</span><strong id="total">—</strong></div><div class="metric"><span>Active caseload</span><strong id="active">—</strong></div><div class="metric"><span>New intake</span><strong id="received">—</strong></div><div class="metric"><span>Overdue cases</span><strong id="overdueCases">—</strong></div><div class="metric"><span>Open tasks</span><strong id="openTasks">—</strong></div></div>
-<div class="cols"><div class="panel"><h2>Intake and concluded cases</h2><div id="monthly" class="bars"></div></div><div class="panel"><h2>Task control</h2><div class="grid" style="grid-template-columns:repeat(2,1fr)"><div class="metric"><span>In progress</span><strong id="inProgress">—</strong></div><div class="metric"><span>Blocked</span><strong id="blocked">—</strong></div><div class="metric"><span>Overdue tasks</span><strong id="overdueTasks">—</strong></div><div class="metric"><span>Concluded cases</span><strong id="concluded">—</strong></div></div><p class="muted">Task due dates are set by authorised staff from actual notices, orders or approved operational targets. The system does not invent statutory deadlines.</p></div></div>
-<div class="cols"><div class="panel"><h2>County distribution map</h2><div class="mapbox"><svg id="countyMap" viewBox="0 0 560 390" role="img" aria-label="Illustrative county centroid map showing complaint counts"><path d="M100 25 L230 18 L330 55 L420 90 L455 170 L430 260 L355 345 L250 370 L155 325 L90 240 L70 145 Z" fill="#e8ece8" stroke="#bdc7c2" stroke-width="2"/><g id="mapDots"></g></svg></div><p class="map-note">County centroid plot for operational orientation, not a cadastral or boundary map. County totals are shown below.</p><div id="countyBars" class="bars"></div></div><div class="panel"><h2>Case category distribution</h2><div id="categories" class="bars"></div><h2 style="margin-top:24px">Time spent between recorded stages</h2><div id="stageDuration" class="bars"></div><p class="muted">Stage duration is calculated from recorded transitions. Missing historical transitions are not estimated.</p></div></div>
+<header class="top">
+  <div class="brand">
+    <b>Commission Administration</b>
+    <small>ADVOCATES COMPLAINTS · CASE OVERSIGHT</small>
+  </div>
+  <div class="top-actions">
+    <a class="top-link" href="/staff">Manage complaints</a>
+    <button onclick="logout()">Sign out</button>
+  </div>
+</header>
 
-<div class="panel"><h2>Ask the management intelligence assistant</h2><p class="muted">Ask questions about aggregate case volumes, backlog, stage delays, county trends, task performance and officer workload. The assistant cannot access complainant narratives or make findings about advocates.</p><form id="managementForm"><div class="field"><label>Management question</label><textarea name="question" required minlength="5" maxlength="500" placeholder="Which stages are taking the longest, and where is the backlog concentrated?"></textarea></div><label class="muted"><input type="checkbox" name="provider_consent" required> I authorise aggregated operational data to be sent to the configured AI provider for this query.</label><p><button class="btn">Ask management assistant</button></p></form><div id="managementResult"></div></div>
-<div class="panel"><h2>Officer workload</h2><div class="table-wrap"><table><thead><tr><th>Officer</th><th>Role</th><th>Active cases</th><th>Open tasks</th><th>Capacity</th><th>Workload</th></tr></thead><tbody id="workload"></tbody></table></div></div>
+<section id="login" class="login hidden">
+  <div class="eyebrow">Secure staff access</div>
+  <h1>Sign in required</h1>
+  <p class="muted">Sign in to the staff workspace before opening administration.</p>
+  <a class="btn" href="/staff">Go to staff sign in</a>
 </section>
-<section id="tab-workflow" class="hidden"><div class="cols"><div class="panel"><h2>Work queue</h2><div class="formgrid"><div class="field"><label>Task status</label><select id="taskStatus" onchange="loadTasks()"><option value="">All active and completed</option><option>Open</option><option>In progress</option><option>Blocked</option><option>Completed</option><option>Cancelled</option></select></div><div class="field"><label>Queue filter</label><select id="taskOverdue" onchange="loadTasks()"><option value="">All tasks</option><option value="true">Overdue only</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Task</th><th>Case</th><th>Assignee</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody id="tasks"></tbody></table></div></div>
-<div class="panel"><h2>Create operational task</h2><form id="taskForm"><div class="field"><label>Case reference</label><input name="case_id" placeholder="ACC-2026-…" required></div><div class="field"><label>Task title</label><input name="title" required minlength="4"></div><div class="field"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div><div class="formgrid"><div class="field"><label>Priority</label><select name="priority"><option>Normal</option><option>Low</option><option>High</option><option>Urgent</option></select></div><div class="field"><label>Due date (optional)</label><input name="due_at" type="datetime-local"></div></div><div class="field"><label>Assign to (optional)</label><select name="assigned_to" id="taskAssignee"><option value="">Unassigned</option></select></div><button class="btn">Create task</button><div id="taskMessage" class="muted"></div></form></div></div>
-<div class="panel"><h2>Move a case through its workflow</h2><p class="muted">Every stage change requires a recorded reason and is written to the case history. The available next stages are validated by the server.</p><form id="transitionForm" class="formgrid"><div class="field"><label>Case reference</label><input name="case_id" required placeholder="ACC-2026-…"></div><div class="field"><label>New stage</label><select name="to_status"><option>Under review</option><option>Awaiting response</option><option>Investigation</option><option>ADR review</option><option>Tribunal referral</option><option>Resolved</option><option>Closed</option></select></div><div class="field" style="grid-column:1/-1"><label>Reason / recorded action</label><textarea name="reason" required minlength="10"></textarea></div><div><button class="btn">Record transition</button><span id="transitionMessage" class="muted"></span></div></form></div></section>
-<section id="tab-assignment" class="hidden"><div class="cols"><div class="panel"><h2>Workload-based assignment</h2><p class="muted">Recommendations consider active case count, open tasks, declared specialities and configured staff capacity. A supervisor must approve every assignment.</p><form id="recommendForm"><div class="field"><label>Case reference</label><input name="case_id" placeholder="ACC-2026-…" required></div><button class="btn">Calculate recommendations</button></form><div id="recommendations"></div></div><div class="panel"><h2>Operational case scoring</h2><p class="muted">Scores describe urgency, complexity, intake completeness, evidence extraction readiness and processing risk. They do not assess truth, credibility or misconduct.</p><form id="scoreForm"><div class="field"><label>Case reference</label><input name="case_id" placeholder="ACC-2026-…" required></div><button class="btn">Calculate score</button></form><div id="scoreResult"></div></div></div></section>
-<section id="tab-legal" class="hidden"><div class="panel"><h2>Authoritative Kenyan legal portals</h2><p class="muted">Use the National Council for Law Reporting as the primary source for consolidated legislation and reported judgments. These links open the official repository; source text must still be checked, versioned and verified before AI use.</p><div class="actions"><a href="https://new.kenyalaw.org/legislation/" target="_blank" rel="noopener noreferrer">Laws of Kenya</a><a href="https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication" target="_blank" rel="noopener noreferrer">Advocates Act (2022 consolidation; verify amendments)</a><a href="https://new.kenyalaw.org/" target="_blank" rel="noopener noreferrer">Kenya Law case law and gazettes</a></div><p class="muted">The Kenya Law legislation index also lists the Advocates (Complaints Commission) (Structure and Procedure) Rules, Legal Notice 213 of 2003. Confirm the current version and amendments at the source.</p></div><div class="notice">AI legal research is limited to source text entered into this library and explicitly verified by an authorised reviewer. The prototype does not scrape the web or assume that an unverified link is current law. Verify amendments, effective dates, court hierarchy and the full judgment or statute before relying on any result.</div>
-<div class="cols"><div class="panel"><h2>Research Kenyan law</h2><form id="researchForm"><div class="field"><label>Legal question</label><textarea name="query" required minlength="4" maxlength="500" placeholder="Example: What statutory provisions govern the Advocates Complaints Commission's jurisdiction and procedure?"></textarea></div><div class="field"><label>Link to case (optional)</label><input name="case_id" placeholder="ACC reference"></div><label class="muted"><input type="checkbox" name="provider_consent" required> I am authorised to send this question and retrieved legal extracts to the configured AI provider.</label><p><button class="btn">Research verified sources</button></p></form><div id="researchResult"></div></div>
-<div class="panel"><h2>Add an authoritative source</h2><p class="muted">Use an official Kenyan institution source. A reviewer must verify the exact text, citation and current version before AI can retrieve it.</p><form id="sourceForm"><div class="field"><label>Title</label><input name="title" required></div><div class="field"><label>Legal citation</label><input name="citation" required placeholder="e.g. Act / case citation"></div><div class="formgrid"><div class="field"><label>Source type</label><select name="source_type"><option>Constitution</option><option>Act</option><option>Regulation</option><option>Judgment</option><option>Practice direction</option><option>Other</option></select></div><div class="field"><label>Authority level</label><select name="authority_level"><option>Primary legislation</option><option>Secondary legislation</option><option>Binding</option><option>Persuasive</option><option>Reference</option></select></div></div><div class="field"><label>Court (if judgment)</label><input name="court"></div><div class="field"><label>Official source URL (HTTPS)</label><input name="source_url" type="url" required placeholder="https://new.kenyalaw.org/…"></div><div class="field"><label>Version / edition</label><input name="version_label"></div><div class="formgrid"><div class="field"><label>Effective from</label><input name="effective_from" type="date"></div><div class="field"><label>Effective to (optional)</label><input name="effective_to" type="date"></div></div><div class="field"><label>Verified source text</label><textarea name="source_text" required minlength="80" maxlength="100000" placeholder="Paste the official text or relevant extract, preserving section and paragraph numbering."></textarea></div><button class="btn">Save as pending source</button><div id="sourceMessage" class="muted"></div></form></div></div>
-<div class="panel"><div class="actions" style="justify-content:space-between"><h2>Legal source register</h2><button class="btn secondary" onclick="loadSources()">Refresh sources</button></div><div id="sources"></div></div></section>
-<section id="tab-email" class="hidden"><div class="panel"><h2>Failed transactional emails</h2><p class="muted">Admin-only queue view. Failed messages can be retried after checking Brevo credentials, verified sender and recipient.</p><div id="emailQueue" class="muted">Loading…</div></div></section>
-<div class="footer">Confidential operational workspace. All statistics derive from recorded system data. AI outputs and workload scores are advisory; authorised officers retain decision-making responsibility.</div></main>
+
+<main id="app" class="wrap admin-layout hidden">
+  <aside class="tabs" aria-label="Administration sections">
+    <div class="nav-label">WORKSPACE</div>
+    <button class="tab active" data-tab="overview" onclick="showTab('overview')"><span class="nav-number">01</span><span>Dashboard</span></button>
+    <button class="tab" data-tab="workflow" onclick="showTab('workflow')"><span class="nav-number">02</span><span>Tasks</span></button>
+    <button class="tab" data-tab="assignment" onclick="showTab('assignment')"><span class="nav-number">03</span><span>Case support</span></button>
+    <div class="nav-divider"></div>
+    <div class="nav-label">RESOURCES</div>
+    <button class="tab" data-tab="legal" onclick="showTab('legal')"><span class="nav-number">04</span><span>Legal resources</span></button>
+    <button class="tab" data-tab="email" onclick="showTab('email')"><span class="nav-number">05</span><span>Email issues</span></button>
+    <div class="sidebar-note"><strong>Administration</strong><span>Use the case workspace for reviewing and handling individual complaints.</span><a href="/staff">Open case workspace →</a></div>
+  </aside>
+
+  <div class="head">
+    <div>
+      <div class="eyebrow">ADMINISTRATION</div>
+      <h1 id="pageTitle">Dashboard</h1>
+      <p id="pageDescription">A clear view of current work and what needs attention.</p>
+    </div>
+    <div class="head-actions">
+      <span id="lastUpdated" class="muted"></span>
+      <button class="btn secondary" onclick="refreshAll()">Refresh</button>
+    </div>
+  </div>
+
+  <section id="tab-overview" class="page-section">
+    <div class="section-intro">
+      <div><h2>At a glance</h2><p>Current complaint volumes and outstanding work.</p></div>
+      <a class="text-link" href="/staff">Open complaints workspace →</a>
+    </div>
+    <div class="grid overview-metrics">
+      <div class="metric"><span>Total complaints</span><strong id="total">—</strong></div>
+      <div class="metric"><span>Active cases</span><strong id="active">—</strong></div>
+      <div class="metric"><span>New complaints</span><strong id="received">—</strong></div>
+      <div class="metric attention-metric"><span>Overdue cases</span><strong id="overdueCases">—</strong></div>
+      <div class="metric"><span>Open tasks</span><strong id="openTasks">—</strong></div>
+    </div>
+
+    <div class="cols overview-panels">
+      <div class="panel">
+        <div class="panel-heading"><div><h2>Monthly activity</h2><p>New complaints and concluded cases.</p></div></div>
+        <div id="monthly" class="bars"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-heading"><div><h2>Task status</h2><p>Work currently assigned across the team.</p></div><button class="inline-link" onclick="showTab('workflow')">View tasks →</button></div>
+        <div class="mini-metrics">
+          <div><span>In progress</span><strong id="inProgress">—</strong></div>
+          <div><span>Blocked</span><strong id="blocked">—</strong></div>
+          <div><span>Overdue</span><strong id="overdueTasks">—</strong></div>
+          <div><span>Concluded cases</span><strong id="concluded">—</strong></div>
+        </div>
+        <p class="muted helper-note">Due dates are entered by authorised staff from actual notices or approved work targets. The system does not create statutory deadlines.</p>
+      </div>
+    </div>
+
+    <details class="expandable">
+      <summary><span><strong>View detailed reports</strong><small>County distribution, complaint categories and stage timings</small></span><span class="summary-arrow">+</span></summary>
+      <div class="detail-content">
+        <div class="cols report-cols">
+          <div class="panel">
+            <h2>Complaints by county</h2>
+            <div class="mapbox"><svg id="countyMap" viewBox="0 0 560 390" role="img" aria-label="Illustrative county centroid map showing complaint counts"><path d="M100 25 L230 18 L330 55 L420 90 L455 170 L430 260 L355 345 L250 370 L155 325 L90 240 L70 145 Z" fill="#e8ece8" stroke="#bdc7c2" stroke-width="2"/><g id="mapDots"></g></svg></div>
+            <p class="map-note">Illustrative county-centroid view, not an official boundary map.</p>
+            <div id="countyBars" class="bars"></div>
+          </div>
+          <div class="panel">
+            <h2>Complaint categories</h2><div id="categories" class="bars"></div>
+            <div class="subsection"><h2>Time between recorded stages</h2><div id="stageDuration" class="bars"></div><p class="muted">Calculated from recorded transitions. Missing history is not estimated.</p></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="expandable">
+      <summary><span><strong>Officer workload</strong><small>Active cases, open tasks and recorded capacity</small></span><span class="summary-arrow">+</span></summary>
+      <div class="detail-content">
+        <div class="table-wrap"><table><thead><tr><th>Officer</th><th>Role</th><th>Active cases</th><th>Open tasks</th><th>Capacity</th><th>Workload</th></tr></thead><tbody id="workload"></tbody></table></div>
+      </div>
+    </details>
+
+    <details class="expandable">
+      <summary><span><strong>Ask the management assistant</strong><small>Ask questions about aggregate workload and service trends</small></span><span class="summary-arrow">+</span></summary>
+      <div class="detail-content">
+        <p class="muted">The assistant uses aggregated operational data. It cannot access complainant narratives or make findings about advocates.</p>
+        <form id="managementForm">
+          <div class="field"><label>What would you like to understand?</label><textarea name="question" required minlength="5" maxlength="500" placeholder="For example: Which stages have the largest backlog?"></textarea></div>
+          <label class="consent-line"><input type="checkbox" name="provider_consent" required> I authorise aggregated operational data to be sent to the configured AI provider for this question.</label>
+          <button class="btn">Ask assistant</button>
+        </form>
+        <div id="managementResult"></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="tab-workflow" class="page-section hidden">
+    <div class="section-intro"><div><h2>Tasks and follow-ups</h2><p>See what is pending, who is handling it and what is overdue.</p></div><button class="btn" onclick="document.getElementById('createTaskDetails').open=true;document.getElementById('createTaskDetails').scrollIntoView({behavior:'smooth',block:'start'})">Create task</button></div>
+    <div class="panel">
+      <div class="panel-heading"><div><h2>Work queue</h2><p>Update a task's status directly from the list.</p></div></div>
+      <div class="filters">
+        <div class="field"><label for="taskStatus">Show tasks</label><select id="taskStatus" onchange="loadTasks()"><option value="">All tasks</option><option>Open</option><option>In progress</option><option>Blocked</option><option>Completed</option><option>Cancelled</option></select></div>
+        <div class="field"><label for="taskOverdue">Due date</label><select id="taskOverdue" onchange="loadTasks()"><option value="">Any due date</option><option value="true">Overdue only</option></select></div>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Task</th><th>Complaint</th><th>Assigned to</th><th>Due</th><th>Status</th><th>Update</th></tr></thead><tbody id="tasks"></tbody></table></div>
+    </div>
+    <details id="createTaskDetails" class="expandable">
+      <summary><span><strong>Create a task</strong><small>Assign a specific action to an officer</small></span><span class="summary-arrow">+</span></summary>
+      <div class="detail-content">
+        <form id="taskForm" class="form-card">
+          <div class="field"><label>Complaint reference</label><input name="case_id" placeholder="ACC-2026-…" required></div>
+          <div class="field"><label>Task title</label><input name="title" required minlength="4" placeholder="e.g. Review submitted evidence"></div>
+          <div class="field"><label>Instructions (optional)</label><textarea name="description" maxlength="1500" placeholder="Describe what needs to be done."></textarea></div>
+          <div class="formgrid">
+            <div class="field"><label>Priority</label><select name="priority"><option>Normal</option><option>Low</option><option>High</option><option>Urgent</option></select></div>
+            <div class="field"><label>Due date (optional)</label><input name="due_at" type="datetime-local"></div>
+          </div>
+          <div class="field"><label>Assign to (optional)</label><select name="assigned_to" id="taskAssignee"><option value="">Unassigned</option></select></div>
+          <div class="actions"><button class="btn">Create task</button><span id="taskMessage" class="muted" role="status"></span></div>
+        </form>
+      </div>
+    </details>
+    <details class="expandable">
+      <summary><span><strong>Change a complaint's stage</strong><small>Record a formal workflow transition and reason</small></span><span class="summary-arrow">+</span></summary>
+      <div class="detail-content">
+        <p class="notice">Every stage change is recorded in the complaint history. Only valid next stages are accepted.</p>
+        <form id="transitionForm" class="form-card">
+          <div class="formgrid">
+            <div class="field"><label>Complaint reference</label><input name="case_id" required placeholder="ACC-2026-…"></div>
+            <div class="field"><label>New stage</label><select name="to_status"><option>Under review</option><option>Awaiting response</option><option>Investigation</option><option>ADR review</option><option>Tribunal referral</option><option>Resolved</option><option>Closed</option></select></div>
+          </div>
+          <div class="field"><label>Reason / action taken</label><textarea name="reason" required minlength="10" placeholder="Record why the stage is changing."></textarea></div>
+          <div class="actions"><button class="btn">Record stage change</button><span id="transitionMessage" class="muted" role="status"></span></div>
+        </form>
+      </div>
+    </details>
+  </section>
+
+  <section id="tab-assignment" class="page-section hidden">
+    <div class="section-intro"><div><h2>Case support</h2><p>Tools for supervisors to allocate work and identify cases needing attention.</p></div></div>
+    <div class="cols support-cols">
+      <div class="panel">
+        <h2>Suggest an officer</h2>
+        <p class="muted">Compare available workload before making an assignment. A supervisor must approve the final choice.</p>
+        <form id="recommendForm"><div class="field"><label>Complaint reference</label><input name="case_id" placeholder="ACC-2026-…" required></div><button class="btn">Find suitable officers</button></form>
+        <div id="recommendations"></div>
+      </div>
+      <div class="panel">
+        <h2>Review case priority</h2>
+        <p class="muted">The score helps organise attention. It is not a finding about truth, credibility or misconduct.</p>
+        <form id="scoreForm"><div class="field"><label>Complaint reference</label><input name="case_id" placeholder="ACC-2026-…" required></div><button class="btn secondary">Calculate attention score</button></form>
+        <div id="scoreResult"></div>
+      </div>
+    </div>
+    <p class="notice">These tools provide administrative guidance only. Authorised staff remain responsible for decisions and assignments.</p>
+  </section>
+
+  <section id="tab-legal" class="page-section hidden">
+    <div class="section-intro"><div><h2>Legal resources</h2><p>Use official Kenyan legal materials and keep the internal reference library reviewed.</p></div></div>
+    <div class="panel">
+      <h2>Official legal websites</h2>
+      <div class="resource-links">
+        <a href="https://new.kenyalaw.org/legislation/" target="_blank" rel="noopener noreferrer"><strong>Laws of Kenya</strong><span>Legislation and consolidated laws ↗</span></a>
+        <a href="https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication" target="_blank" rel="noopener noreferrer"><strong>Advocates Act</strong><span>2022 consolidation; check later amendments ↗</span></a>
+        <a href="https://new.kenyalaw.org/" target="_blank" rel="noopener noreferrer"><strong>Kenya Law</strong><span>Judgments, legislation and gazettes ↗</span></a>
+      </div>
+      <p class="notice">Verify the current version, amendments and exact source text before relying on any material. The internal AI library only uses text entered and verified by an authorised reviewer.</p>
+    </div>
+    <div class="panel">
+      <div class="panel-heading"><div><h2>Legal source library</h2><p>Review the verification status of saved materials.</p></div><button class="btn secondary" onclick="loadSources()">Refresh list</button></div>
+      <div id="sources"></div>
+    </div>
+    <details class="expandable">
+      <summary><span><strong>Research a legal question</strong><small>Search the verified internal library with AI assistance</small></span><span class="summary-arrow">+</span></summary>
+      <div class="detail-content">
+        <form id="researchForm" class="form-card">
+          <div class="field"><label>Legal question</label><textarea name="query" required minlength="4" maxlength="500" placeholder="Enter the legal issue you need to research."></textarea></div>
+          <div class="field"><label>Link to complaint (optional)</label><input name="case_id" placeholder="Complaint reference"></div>
+          <label class="consent-line"><input type="checkbox" name="provider_consent" required> I am authorised to send this question and retrieved legal extracts to the configured AI provider.</label>
+          <button class="btn">Research verified sources</button>
+        </form>
+        <div id="researchResult"></div>
+      </div>
+    </details>
+    <details class="expandable">
+      <summary><span><strong>Add a legal source</strong><small>Save an official legal extract for review</small></span><span class="summary-arrow">+</span></summary>
+      <div class="detail-content">
+        <p class="muted">A reviewer must verify the citation, source, exact text and current version before AI can retrieve it.</p>
+        <form id="sourceForm" class="form-card">
+          <div class="field"><label>Title</label><input name="title" required></div>
+          <div class="field"><label>Legal citation</label><input name="citation" required placeholder="e.g. Act / case citation"></div>
+          <div class="formgrid">
+            <div class="field"><label>Source type</label><select name="source_type"><option>Constitution</option><option>Act</option><option>Regulation</option><option>Judgment</option><option>Practice direction</option><option>Other</option></select></div>
+            <div class="field"><label>Authority level</label><select name="authority_level"><option>Primary legislation</option><option>Secondary legislation</option><option>Binding</option><option>Persuasive</option><option>Reference</option></select></div>
+          </div>
+          <div class="field"><label>Court (if judgment)</label><input name="court"></div>
+          <div class="field"><label>Official source URL (HTTPS)</label><input name="source_url" type="url" required placeholder="https://new.kenyalaw.org/…"></div>
+          <div class="field"><label>Version / edition</label><input name="version_label"></div>
+          <div class="formgrid">
+            <div class="field"><label>Effective from</label><input name="effective_from" type="date"></div>
+            <div class="field"><label>Effective to (optional)</label><input name="effective_to" type="date"></div>
+          </div>
+          <div class="field"><label>Verified source text</label><textarea name="source_text" required minlength="80" maxlength="100000" placeholder="Paste the official text, preserving section and paragraph numbering."></textarea></div>
+          <div class="actions"><button class="btn">Save for verification</button><span id="sourceMessage" class="muted" role="status"></span></div>
+        </form>
+      </div>
+    </details>
+  </section>
+
+  <section id="tab-email" class="page-section hidden">
+    <div class="section-intro"><div><h2>Email issues</h2><p>Review messages that could not be delivered and retry them after fixing the cause.</p></div><button class="btn secondary" onclick="loadEmailQueue()">Refresh list</button></div>
+    <div class="panel">
+      <h2>Failed messages</h2>
+      <p class="muted">Check the sender setup and recipient address before retrying a message.</p>
+      <div id="emailQueue" class="muted">Loading messages…</div>
+    </div>
+  </section>
+
+  <div class="footer">Confidential administration workspace. Reports reflect recorded system data. AI outputs and workload scores are advisory; authorised officers retain decision-making responsibility.</div>
+</main>
+
+<style id="admin-simple-redesign">
+:root{--admin-ink:#202b33;--admin-navy:#173448;--admin-muted:#6b7780;--admin-line:#e1e5e6;--admin-paper:#f6f7f6;--admin-red:#943744;--admin-gold:#a98342;--admin-green:#27634a}
+body{background:var(--admin-paper);color:var(--admin-ink);font-size:14px;line-height:1.55}
+.top{padding:14px max(20px,calc((100vw - 1480px)/2));min-height:68px;border-bottom:3px solid var(--admin-red)}
+.brand b{font-size:16px;letter-spacing:.01em}.brand small{font-size:10px;letter-spacing:.09em}
+.top-actions{align-items:center}.top-link{color:#fff;text-decoration:none;border:1px solid #ffffff60;padding:8px 12px;font-size:12px}.top button{font-size:12px}
+.wrap.admin-layout{width:min(1480px,100%);max-width:none;margin:0 auto;padding:26px 28px 36px;display:grid;grid-template-columns:224px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:34px;row-gap:0;align-items:start}
+.wrap.admin-layout.hidden{display:none!important}
+.head{grid-column:2;grid-row:1;align-items:center;margin:0 0 22px;padding:4px 0 17px;border-bottom:1px solid var(--admin-line)}
+.head h1{font:600 clamp(26px,2.8vw,34px)/1.15 Arial,Helvetica,sans-serif;letter-spacing:-.035em;color:var(--admin-navy);margin:5px 0 7px}
+.head p{font-size:13px;color:var(--admin-muted)}
+.head-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.head-actions .muted{font-size:11px}
+.tabs{grid-column:1;grid-row:1 / span 20;position:sticky;top:18px;display:flex;flex-direction:column;gap:5px;align-self:start;margin:0;padding:13px 0 16px;border:0;border-right:1px solid var(--admin-line);min-height:calc(100vh - 112px);overflow:visible}
+.nav-label{padding:4px 12px 7px;color:#88939a;font-size:9px;font-weight:800;letter-spacing:.14em}
+.nav-divider{height:1px;background:var(--admin-line);margin:11px 14px}
+.tab{display:flex;align-items:center;gap:11px;text-align:left;width:calc(100% - 12px);min-height:43px;padding:10px 12px;border:0;border-radius:5px;color:#586670;font-size:13px;font-weight:600;white-space:normal}
+.tab:hover{background:#edf1f2;color:var(--admin-navy)}
+.tab.active{background:#eaf0f2;color:var(--admin-navy);border:0;box-shadow:inset 3px 0 var(--admin-red)}
+.nav-number{color:#99a3a8;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums}
+.tab.active .nav-number{color:var(--admin-red)}
+.sidebar-note{margin:auto 15px 0 12px;padding:13px 0 0;border-top:1px solid var(--admin-line);display:grid;gap:6px}
+.sidebar-note strong{font-size:11px;color:var(--admin-navy)}
+.sidebar-note span{font-size:11px;line-height:1.5;color:var(--admin-muted)}
+.sidebar-note a,.text-link{color:#36596d;font-size:11px;font-weight:700;text-decoration:none}
+.page-section{grid-column:2;grid-row:2;min-width:0}
+.section-intro{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:2px 0 15px}
+.section-intro h2{font:700 18px Arial,sans-serif;color:var(--admin-navy);letter-spacing:-.02em;margin:0 0 4px}
+.section-intro p,.panel-heading p{margin:0;color:var(--admin-muted);font-size:12px}
+.section-intro>.btn{flex:0 0 auto}
+.overview-metrics{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.metric{padding:15px 16px;border:1px solid var(--admin-line);border-radius:5px;background:#fff;min-width:0}
+.metric span{font-size:11px;color:var(--admin-muted)}
+.metric strong{font:700 27px Arial,sans-serif;letter-spacing:-.04em;color:var(--admin-navy);margin-top:7px;font-variant-numeric:tabular-nums}
+.attention-metric strong{color:var(--admin-red)}
+.cols{grid-template-columns:1.15fr .85fr;gap:13px}
+.panel{border:1px solid var(--admin-line);border-radius:5px;padding:17px;margin:0 0 13px;min-width:0;box-shadow:none}
+.panel h2{font:700 15px Arial,sans-serif;color:var(--admin-navy);letter-spacing:-.01em;margin:0 0 9px}
+.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.panel-heading h2{margin:0 0 4px}
+.inline-link{border:0;background:none;color:#36596d;font-size:11px;font-weight:700;padding:5px}
+.mini-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.mini-metrics>div{padding:10px 11px;background:#f6f8f8;border:1px solid #edf0f0;border-radius:4px}
+.mini-metrics span{display:block;font-size:10px;color:var(--admin-muted)}
+.mini-metrics strong{display:block;margin-top:3px;font-size:20px;color:var(--admin-navy);font-variant-numeric:tabular-nums}
+.helper-note{margin:12px 0 0;font-size:10px;line-height:1.5}
+.bars{gap:9px}.bar{grid-template-columns:minmax(85px,1fr) 1.7fr 32px;gap:8px;font-size:11px}.rail{height:7px;background:#edf0f1}.rail i{background:#557386}
+.expandable{margin:12px 0;border:1px solid var(--admin-line);border-radius:5px;background:#fff;overflow:hidden}
+.expandable>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 16px;cursor:pointer}
+.expandable>summary::-webkit-details-marker{display:none}
+.expandable>summary>span:first-child{display:grid;gap:3px}
+.expandable>summary strong{font-size:12px;color:var(--admin-navy)}
+.expandable>summary small{font-size:11px;color:var(--admin-muted)}
+.summary-arrow{width:23px;height:23px;display:grid;place-items:center;border:1px solid var(--admin-line);border-radius:50%;color:var(--admin-muted);font-size:16px;line-height:1;flex:0 0 auto}
+.expandable[open] .summary-arrow{transform:rotate(45deg)}
+.detail-content{padding:2px 16px 16px;border-top:1px solid #f0f2f2}
+.detail-content>.cols{margin-top:14px}
+.subsection{border-top:1px solid var(--admin-line);margin-top:20px;padding-top:17px}
+.filters{display:grid;grid-template-columns:repeat(2,minmax(170px,240px));gap:12px;margin:0 0 10px}
+.filters .field{margin:0}.filters label{font-size:10px;color:var(--admin-muted)}
+.table-wrap{border:1px solid #edf0f1;border-radius:4px}
+table{min-width:680px}
+th{background:#f7f8f8;color:#66737b;font-size:9px;letter-spacing:.08em;padding:10px}
+td{padding:11px 10px;border-color:#edf0f1;font-size:12px}
+td select{max-width:145px;min-height:34px;border:1px solid var(--admin-line);border-radius:3px;padding:5px;background:#fff}
+.field{gap:5px;margin:11px 0}
+.field label{font-size:11px;color:#46545c}
+.field input,.field select,.field textarea{border:1px solid #d5dcdf;border-radius:4px;padding:10px 11px;min-height:41px;font-size:13px;background:#fff}
+.field textarea{min-height:90px}
+.formgrid{gap:0 13px}
+.form-card{max-width:760px}
+.btn{border-radius:4px;padding:10px 14px;font-size:12px;font-weight:700}
+.btn.secondary{background:#f1f4f4;border:1px solid #dce2e4;color:#29475a}
+.btn:hover{filter:brightness(.97)}
+.text-link{white-space:nowrap}
+.notice{border:1px solid #eee6d5;border-left:3px solid var(--admin-gold);border-radius:3px;background:#faf8f3;color:#665d4e;padding:10px 12px;font-size:11px;line-height:1.55}
+.consent-line{display:flex;align-items:flex-start;gap:8px;color:var(--admin-muted);font-size:11px;line-height:1.5;margin:12px 0}
+.consent-line input{margin:2px 0 0;flex:0 0 auto}
+.resource-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:13px 0}
+.resource-links a{display:grid;gap:5px;padding:12px;border:1px solid var(--admin-line);border-radius:4px;text-decoration:none;background:#fbfcfc}
+.resource-links a:hover{border-color:#a9b8bf;background:#f5f8f8}
+.resource-links strong{font-size:12px;color:var(--admin-navy)}
+.resource-links span{font-size:10px;color:var(--admin-muted)}
+.source{padding:12px 0;border-color:var(--admin-line)}
+.source a{font-size:11px}
+.result{border-radius:4px;font-size:12px;line-height:1.65}
+.scoregrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.scorebox{border:1px solid var(--admin-line);border-radius:4px;background:#f7f9f9}
+.login{border-radius:5px;box-shadow:none}.login h1{font-family:Arial,sans-serif;color:var(--admin-navy)}
+.footer{grid-column:2;grid-row:3;padding:15px 0;font-size:10px;color:#879197}
+#emailQueue{font-size:12px}
+.mapbox{border-color:var(--admin-line);border-radius:4px}
+@media(max-width:1050px){.wrap.admin-layout{grid-template-columns:184px minmax(0,1fr);column-gap:22px;padding:22px 18px}.overview-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.cols{grid-template-columns:1fr}}
+@media(max-width:720px){
+ .wrap.admin-layout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto 1fr;padding:15px 13px 26px;row-gap:0}
+ .head{grid-column:1;grid-row:1;align-items:flex-start;flex-direction:row;flex-wrap:wrap;margin-bottom:13px;padding-bottom:13px}
+ .head h1{font-size:26px}.head-actions{gap:7px}
+ .tabs{grid-column:1;grid-row:2;position:sticky;top:0;z-index:5;min-height:0;display:flex;flex-direction:row;gap:4px;overflow-x:auto;overflow-y:hidden;padding:8px 0 9px;margin:0 -13px 13px;padding-left:13px;padding-right:13px;background:var(--admin-paper);border-right:0;border-bottom:1px solid var(--admin-line);scrollbar-width:thin}
+ .nav-label,.nav-divider,.sidebar-note{display:none}
+ .tab{width:auto;min-height:38px;flex:0 0 auto;padding:8px 11px;gap:7px;font-size:11px;background:#eef1f2}
+ .tab.active{box-shadow:inset 0 -2px var(--admin-red)}
+ .nav-number{display:none}
+ .page-section{grid-column:1;grid-row:3;min-width:0}
+ .footer{grid-column:1;grid-row:4}
+ .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .metric{padding:12px}.metric strong{font-size:24px}
+ .overview-panels{grid-template-columns:1fr}
+ .section-intro{align-items:flex-start}
+ .section-intro h2{font-size:17px}
+ .section-intro p{max-width:480px}
+ .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .resource-links{grid-template-columns:1fr}
+ .resource-links a{padding:11px}
+ .support-cols{grid-template-columns:1fr}
+ .detail-content{padding:2px 12px 13px}
+ .panel{padding:14px}
+ .head-actions #lastUpdated{display:none}
+}
+@media(max-width:420px){
+ .top{padding:11px 12px}.brand b{font-size:13px}.brand small{font-size:8px}
+ .top-actions{gap:5px}.top-link,.top button{font-size:10px;padding:7px 8px}
+ .head{gap:8px}.head h1{font-size:24px}.head p{font-size:11px}
+ .head-actions .btn{padding:8px 10px}
+ .section-intro{gap:8px}.section-intro>.btn{font-size:10px;padding:8px}
+ .metric strong{font-size:22px}.metric span{font-size:10px}
+ .filters{grid-template-columns:1fr}
+ .formgrid{grid-template-columns:1fr}
+ .scoregrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+
 <script>
 const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
 function logout(){localStorage.removeItem(tokenKey);location.href='/staff';}
