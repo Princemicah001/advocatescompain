@@ -347,7 +347,7 @@ app.post('/api/staff/cases/:id/ai-assistant',auth,rateLimit({windowMs:60000,limi
   if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI casework is unavailable. Configure GROQ_API_KEY in Render.'});
   const mode=clean(req.body.mode||'ask',32),config=CASE_AI_MODES[mode];
   if(!config)return res.status(400).json({error:'Unsupported AI casework operation.'});
-  const question=clean(req.body.question||'',1600);
+  const question=redactForAI(clean(req.body.question||'',1600));
   if(mode==='ask'&&!question)return res.status(400).json({error:'Enter a question about this case.'});
   if(mode==='correspondence'&&!question)return res.status(400).json({error:'Describe the recipient and purpose of the draft correspondence.'});
   const found=await pool.query('SELECT id,reference,category,county,status,priority,summary,complaint_data_enc,ai_analysis,received_at,updated_at FROM cases WHERE id=$1 OR reference=$1',[req.params.id]);
@@ -381,7 +381,7 @@ app.post('/api/staff/cases/:id/ai-assistant',auth,rateLimit({windowMs:60000,limi
     try{extracted=redactForAI(String(dec(doc.extracted_text_enc)||''));}catch{availability='decryption_failed';}
    }
    const clipped=extracted.slice(0,Math.max(0,remaining));remaining-=clipped.length;
-   sources.push({id,label:clean(doc.filename,160)+(clipped?' — extracted text':' — '+availability)});
+   sources.push({id,label:'Evidence document '+(index+1)+(clipped?' — extracted text':' — '+availability)});
    return{id,filename:clean(doc.filename,160),status:availability,extraction_method:clean(doc.extraction_method||'',100),uploaded_at:doc.uploaded_at,extracted_text:clipped||null};
   });
   const context={case:record,case_history:eventContext,evidence_documents:documentContext};
@@ -423,8 +423,8 @@ app.get('/api/staff/cases/:id/ai-history',auth,async(req,res)=>{
  try{
   const c=await pool.query('SELECT id FROM cases WHERE id=$1 OR reference=$1',[req.params.id]);
   if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
-  const r=await pool.query('SELECT id,mode,interaction_enc,source_manifest,created_at FROM ai_case_interactions WHERE case_id=$1 ORDER BY created_at DESC LIMIT 12',[c.rows[0].id]);
-  const interactions=r.rows.map(row=>{let saved={};try{saved=dec(row.interaction_enc)||{};}catch{saved={title:'Saved AI interaction',result:{answer:'This saved interaction cannot be decrypted. Check APP_ENCRYPTION_KEY.'}};}return{id:row.id,mode:row.mode,question:saved.question||'',title:saved.title||'AI casework',result:saved.result||{},model:saved.model||'',generated_at:saved.generated_at||row.created_at,sources:row.source_manifest||[]};});
+  const r=await pool.query('SELECT a.id,a.mode,a.interaction_enc,a.source_manifest,a.created_at,u.full_name actor_name FROM ai_case_interactions a LEFT JOIN staff_users u ON u.id=a.actor_id WHERE a.case_id=$1 ORDER BY a.created_at DESC LIMIT 12',[c.rows[0].id]);
+  const interactions=r.rows.map(row=>{let saved={};try{saved=dec(row.interaction_enc)||{};}catch{saved={title:'Saved AI interaction',result:{answer:'This saved interaction cannot be decrypted. Check APP_ENCRYPTION_KEY.'}};}return{id:row.id,mode:row.mode,question:saved.question||'',title:saved.title||'AI casework',result:saved.result||{},model:saved.model||'',actor_name:row.actor_name||'Staff member',generated_at:saved.generated_at||row.created_at,sources:row.source_manifest||[]};});
   await audit(req,'case.ai_history.view','case',c.rows[0].id);
   res.json({interactions});
  }catch(error){console.error('[AI casework history]',error.message);res.status(503).json({error:'AI casework history is temporarily unavailable.'});}
