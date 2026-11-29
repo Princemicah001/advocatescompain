@@ -182,18 +182,119 @@ table{min-width:720px}
  .data{gap:9px}
 }
 </style>
+
+<style id="ai-casework-responsive">
+:root{--acc-ink:#202c35;--acc-navy:#142b3b;--acc-blue:#34566b;--acc-paper:#f5f3ed;--acc-line:#d9d7d0;--acc-gold:#a98342}
+.ai-overview{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:26px;padding:24px 26px;margin:0 0 18px;background:#fff;border:1px solid var(--acc-line);border-left:4px solid var(--acc-gold)}
+.ai-overview h2{font:700 clamp(20px,2.2vw,26px)/1.2 Arial,sans-serif;color:var(--acc-navy);margin:5px 0}
+.ai-overview p{margin:7px 0 0;color:#58636c;max-width:760px;font-size:14px}
+.ai-capabilities{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+.ai-capabilities span{font-size:11px;padding:5px 9px;background:#f4f2ec;border:1px solid #e5e0d5;color:#334654}
+.ai-status{display:grid;gap:6px;min-width:150px;text-align:right}
+.ai-status strong{font-size:12px;color:#5c6a73}
+.ai-status small{font-size:11px;color:#72808a}
+.ai-status .ready{color:#276246}.ai-status .offline{color:#9a342c}
+.case-cards{display:none}
+.case-card{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--acc-line);padding:15px;margin:0;color:var(--acc-ink);cursor:pointer}
+.case-card+.case-card{margin-top:9px}
+.case-card:focus-visible,.ai-workspace button:focus-visible,.btn:focus-visible{outline:3px solid #b58a36;outline-offset:2px}
+.case-card-top,.case-card-bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0}
+.case-card-ref{font-weight:800;color:var(--acc-blue);font-size:13px;overflow-wrap:anywhere}
+.case-card-name{font-size:14px;font-weight:700;margin:8px 0 2px;overflow-wrap:anywhere}
+.case-card-firm{font-size:12px;color:#68757e;overflow-wrap:anywhere}
+.case-card-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.case-card-meta .pill{font-size:10px}
+.case-card-score{font:700 11px ui-monospace,monospace;color:#4b5b66}
+.ai-workspace{background:#f8f7f2;border:1px solid #dedbd2;padding:0!important;margin:20px 0}
+.ai-workspace-head{padding:18px 18px 14px;border-bottom:1px solid #e2dfd6;background:#fff}
+.ai-workspace-head .eyebrow{color:#8a6b32}
+.ai-workspace-head h3{font:700 20px/1.2 Arial,sans-serif;margin:5px 0;color:var(--acc-navy)}
+.ai-workspace-head p{font-size:13px;line-height:1.55;color:#596771;margin:7px 0 0}
+.ai-workspace-body{padding:16px 18px}
+.ai-workspace-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ai-tool{border:1px solid #d8d6ce;background:#fff;color:#213848;padding:10px 11px;text-align:left;font-size:12px;font-weight:700;min-height:52px}
+.ai-tool:hover{background:#f1eee5;border-color:#b6a37d}
+.ai-tool small{display:block;font-weight:400;font-size:10px;color:#6d7880;margin-top:3px}
+.ai-question{margin-top:15px}
+.ai-question label{display:block;font-size:12px;font-weight:700;color:#334654;margin-bottom:6px}
+.ai-question textarea{width:100%;min-height:82px;resize:vertical;border:1px solid #cfcfc9;background:#fff;padding:11px;font-size:14px;line-height:1.5}
+.ai-question .btn{margin-top:8px}
+.ai-result{margin-top:15px;background:#fff;border:1px solid #dedbd2;padding:16px;min-width:0}
+.ai-result h4{font:700 17px/1.3 Arial,sans-serif;color:var(--acc-navy);margin:0 0 10px}
+.ai-result p{font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai-result-block{margin-top:14px;padding-top:12px;border-top:1px solid #ece9e1}
+.ai-result-block h5{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#586771;margin:0 0 7px}
+.ai-result-block ul{margin:0;padding-left:19px}
+.ai-result-block li{font-size:12px;line-height:1.6;margin:4px 0}
+.ai-draft{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f7f4;border:1px solid #e5e2da;padding:12px;font-size:12px;line-height:1.65;max-height:360px;overflow:auto}
+.ai-source{display:inline-block;margin:3px 4px 0 0;padding:4px 7px;background:#f1f3f4;color:#475761;font-size:10px;border:1px solid #e1e4e4}
+.ai-disclaimer{font-size:11px;color:#6f777c;margin-top:12px;line-height:1.55}
+.ai-history{margin-top:14px;padding-top:12px;border-top:1px solid #e2dfd6}
+.ai-history h4{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#5d6a72;margin:0 0 8px}
+.ai-history-list{display:grid;gap:6px}
+.ai-history-list button{border:1px solid #e1dfd8;background:#fff;text-align:left;padding:9px 10px;font-size:11px;color:#40515c}
+.ai-history-list button:hover{border-color:#b9a77e;background:#fbfaf7}
+.ai-state{font-size:11px;color:#66737b;margin-top:7px}
+.ai-loading{color:#5d6e78;font-size:12px;padding:14px 0}
+.ai-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.drawer-head{position:sticky;top:-1px;background:#fff;z-index:3;padding:10px 0 15px}
+#dBody{min-width:0}
+#dBody .section{min-width:0}
+@media(max-width:900px){.ai-overview{grid-template-columns:minmax(0,1fr);gap:12px}.ai-status{text-align:left}}
+@media(max-width:700px){
+ .table-wrap{display:none}
+ .case-cards{display:block;padding:0 12px 12px}
+ .ai-overview{padding:18px 16px;gap:10px}
+ .ai-capabilities{gap:6px}
+ .ai-capabilities span{font-size:10px}
+ .case-card{padding:13px}
+ .case-card-name{font-size:13px}
+ .ai-workspace-head{padding:15px 13px 12px}
+ .ai-workspace-body{padding:13px}
+ .ai-workspace-tools{grid-template-columns:minmax(0,1fr)}
+ .ai-tool{min-height:46px;padding:9px 10px}
+ .ai-question textarea{font-size:16px}
+ .ai-result{padding:13px}
+ .ai-result p{font-size:13px}
+ .drawer-head{padding:7px 0 13px}
+}
+@media(max-width:480px){
+ .ai-overview h2{font-size:20px}
+ .ai-overview p{font-size:12px}
+ .ai-capabilities span{padding:4px 6px}
+ .case-card-top{align-items:flex-start}
+ .case-card-bottom{align-items:flex-start;flex-direction:column;gap:6px}
+ #detail{align-items:stretch}
+ .drawer{width:100vw;max-width:100vw;height:100dvh;min-height:100%;padding:calc(12px + env(safe-area-inset-top)) 13px calc(18px + env(safe-area-inset-bottom));box-shadow:none}
+ .drawer h2{font-size:20px}
+ .drawer-head .close{min-height:42px;padding:8px 12px}
+ .data{grid-template-columns:minmax(0,1fr)}
+ .data div{padding:11px}
+ .section{padding:15px 0}
+ .section h3{font-size:16px}
+ .section .actions,.ai-action-row{display:grid;grid-template-columns:minmax(0,1fr)}
+ .section .actions .btn,.ai-action-row .btn{width:100%}
+ .ai-result-block li{font-size:13px}
+ #pagination{align-items:flex-start;flex-direction:column}
+ #pagination .actions{width:100%}
+ #pagination .actions button{flex:1}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+
 </head><body>
 <header class="mast"><div class="brand"><img class="crest-image" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya" referrerpolicy="no-referrer" decoding="async" onerror="this.hidden=true"><div><b>ADVOCATES COMPLAINTS COMMISSION</b><small>STAFF CASE MANAGEMENT · DEMONSTRATION ENVIRONMENT</small></div></div><button id="logout" class="hidden" onclick="logout()">Sign out</button></header>
 <section id="loginView" class="login"><div class="eyebrow">Authorised personnel only</div><h1>Staff sign in</h1><p style="color:#657386;font-size:13px">Manage complaints and case progress.</p><form id="loginForm"><div class="field"><label>Email address</label><input name="email" type="email" autocomplete="username" required></div><div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div><button class="btn" style="width:100%">Sign in securely</button><div id="loginError" class="error"></div></form><p class="notice">Authorised staff only. Activity is logged.</p></section>
 <main id="appView" class="wrap hidden"><div class="heading"><div><div class="eyebrow">Commission operations</div><h1>Case management overview</h1><p>Review complaints and manage casework.</p></div><button class="btn secondary" onclick="loadAll()">↻ Refresh data</button></div>
+<section class="ai-overview" aria-labelledby="aiOverviewTitle"><div><div class="eyebrow">AI casework engine</div><h2 id="aiOverviewTitle">Case intelligence for every stage of review.</h2><p>Interrogate the case record, examine extracted evidence, build a chronology, generate a practical action plan and prepare neutral correspondence. AI supports the officer; it does not determine liability.</p><div class="ai-capabilities"><span>Case questions</span><span>Evidence review</span><span>Chronology</span><span>Action planning</span><span>Correspondence drafts</span></div></div><div class="ai-status"><strong id="aiStatus" aria-live="polite">Checking AI availability…</strong><small>Groq casework assistant</small></div></section>
 <div class="grid"><div class="stat"><span>Total complaints</span><strong id="total">0</strong><em>All cases</em></div><div class="stat"><span>Active cases</span><strong id="active">0</strong><em>Open cases</em></div><div class="stat"><span>New submissions</span><strong id="received">0</strong><em>New cases</em></div><div class="stat"><span>Priority attention</span><strong id="priority">0</strong><em>High priority</em></div><div class="stat"><span>Resolved</span><strong id="resolved">0</strong><em>Completed</em></div></div>
 <div class="charts"><div class="panel chart"><h3>Complaint categories</h3><div id="categories"></div></div><div class="panel chart"><h3>Monthly intake</h3><div id="monthly"></div></div></div><div class="charts" style="margin-top:0"><div class="panel chart"><h3>Open case age</h3><div id="aging"></div></div><div class="panel chart"><h3>Cases by county</h3><div id="county"></div></div></div>
-<div class="panel"><div class="panel-head"><h2>Complaint register</h2><div class="filters"><input id="search" placeholder="Search reference, advocate or firm…" oninput="debouncedSearch()"><select id="statusFilter" onchange="loadCases()"><option value="">All statuses</option><option>Received</option><option>Under review</option><option>Awaiting response</option><option>Investigation</option><option>ADR review</option><option>Tribunal referral</option><option>Resolved</option><option>Closed</option></select><select id="priorityFilter" onchange="loadCases()"><option value="">All priorities</option><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Respondent</th><th>Category</th><th>Priority</th><th>Triage score</th><th>Status</th><th>Received</th></tr></thead><tbody id="caseRows"><tr><td colspan="7" class="empty">Loading cases…</td></tr></tbody></table></div><div id="pagination" class="panel-head" style="border-top:1px solid var(--line);border-bottom:0"><span id="pageInfo" class="sub"></span><div class="actions"><button class="btn secondary" onclick="changePage(-1)">Previous</button><button class="btn secondary" onclick="changePage(1)">Next</button></div></div></div>
+<div class="panel"><div class="panel-head"><h2>Complaint register</h2><div class="filters"><input id="search" placeholder="Search reference, advocate or firm…" oninput="debouncedSearch()"><select id="statusFilter" onchange="loadCases()"><option value="">All statuses</option><option>Received</option><option>Under review</option><option>Awaiting response</option><option>Investigation</option><option>ADR review</option><option>Tribunal referral</option><option>Resolved</option><option>Closed</option></select><select id="priorityFilter" onchange="loadCases()"><option value="">All priorities</option><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Respondent</th><th>Category</th><th>Priority</th><th>Triage score</th><th>Status</th><th>Received</th></tr></thead><tbody id="caseRows"><tr><td colspan="7" class="empty">Loading cases…</td></tr></tbody></table></div><div id="caseCards" class="case-cards" aria-label="Cases"></div><div id="pagination" class="panel-head" style="border-top:1px solid var(--line);border-bottom:0"><span id="pageInfo" class="sub"></span><div class="actions"><button class="btn secondary" onclick="changePage(-1)">Previous</button><button class="btn secondary" onclick="changePage(1)">Next</button></div></div></div>
 <div class="panel"><div class="panel-head"><h2>Recent activity</h2></div><div id="activity" class="activity"></div></div>
 <p class="notice">AI suggestions require officer review. Complaints remain allegations until determined.</p></main>
 <div id="detail" class="detail hidden" onclick="if(event.target===this)closeDetail()"><aside class="drawer"><div class="drawer-head"><div><div class="eyebrow">Case record</div><h2 id="dRef">Case details</h2><div id="dMeta" class="sub"></div></div><button class="close" onclick="closeDetail()">Close</button></div><div id="dBody"></div></aside></div>
 <script>
-const API='/api',tokenKey='lis_staff_token';let token=localStorage.getItem(tokenKey),page=1,pages=1,searchTimer,documentPollTimer=null,activeCaseId=null;
+const API='/api',tokenKey='lis_staff_token';let token=localStorage.getItem(tokenKey),page=1,pages=1,searchTimer,documentPollTimer=null,activeCaseId=null,currentCaseId=null,aiHistoryCache=[];
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error(d.error||'Session expired');}if(!r.ok)throw Error(d.error||'Request failed');return d;}
 function showApp(){ $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');loadAll();}
@@ -232,15 +333,59 @@ function startDocumentPolling(caseId,documents){
   }catch(e){console.error('[OCR progress]',e.message);}
  },2500);
 }
-async function loadAll(){try{const d=await api('/staff/overview');for(const k of ['total','active','received','priority','resolved'])$(k).textContent=Number(d.counts[k]||0).toLocaleString();renderBars('categories',d.categories.map(x=>[x.category,x.count]));renderBars('monthly',d.monthly.map(x=>[x.month,x.count]));$('activity').innerHTML=d.activity.length?d.activity.map(x=>'<article><b>'+esc(x.event_type)+' · '+esc(x.reference)+'</b><p>'+esc(x.description)+' · '+new Date(x.created_at).toLocaleString()+'</p></article>').join(''):'<p class="empty">No activity recorded yet.</p>';try{const report=await api('/staff/reports');renderBars('aging',report.openCaseAge.map(x=>[x.label,x.count]));renderBars('county',report.byCounty.slice(0,8).map(x=>[x.label,x.count]));}catch(e){console.error('Reports unavailable',e);}await loadCases();}catch(e){console.error(e);}}
+async function checkAiStatus(){const status=$('aiStatus');try{const r=await fetch('/api/health'),d=await r.json();if(d.ai){status.textContent='AI assistant available';status.className='ready';}else{status.textContent='AI not configured';status.className='offline';}}catch{status.textContent='AI status unavailable';status.className='offline';}}
+async function loadAll(){checkAiStatus();try{const d=await api('/staff/overview');for(const k of ['total','active','received','priority','resolved'])$(k).textContent=Number(d.counts[k]||0).toLocaleString();renderBars('categories',d.categories.map(x=>[x.category,x.count]));renderBars('monthly',d.monthly.map(x=>[x.month,x.count]));$('activity').innerHTML=d.activity.length?d.activity.map(x=>'<article><b>'+esc(x.event_type)+' · '+esc(x.reference)+'</b><p>'+esc(x.description)+' · '+new Date(x.created_at).toLocaleString()+'</p></article>').join(''):'<p class="empty">No activity recorded yet.</p>';try{const report=await api('/staff/reports');renderBars('aging',report.openCaseAge.map(x=>[x.label,x.count]));renderBars('county',report.byCounty.slice(0,8).map(x=>[x.label,x.count]));}catch(e){console.error('Reports unavailable',e);}await loadCases();}catch(e){console.error(e);}}
 function renderBars(id,items){const max=Math.max(1,...items.map(x=>x[1]));$(id).innerHTML=items.length?items.map(x=>'<div class="barrow"><span>'+esc(x[0])+'</span><div class="track"><div class="fill" style="width:'+Math.round(x[1]/max*100)+'%"></div></div><b>'+x[1]+'</b></div>').join(''):'<div class="empty">No records yet.</div>';}
-async function loadCases(){try{const p=new URLSearchParams({page,limit:20,q:$('search').value,status:$('statusFilter').value,priority:$('priorityFilter').value});const d=await api('/staff/cases?'+p);pages=Math.max(1,d.pages);$('pageInfo').textContent='Page '+page+' of '+pages+' · '+d.total+' cases';$('caseRows').innerHTML=d.cases.length?d.cases.map(c=>'<tr class="case-row" onclick="openCase(\''+c.id+'\')"><td><div class="ref">'+esc(c.reference)+'</div><div class="sub">'+esc(c.summary||'')+'</div></td><td><b>'+esc(c.advocate_name)+'</b><div class="sub">'+esc(c.firm_name||'')+'</div></td><td>'+esc(c.category)+'</td><td><span class="pill '+esc(c.priority)+'">'+esc(c.priority)+'</span></td><td><span class="score" title="Administrative urgency only">'+Number(c.triage_score||0)+'/100</span></td><td><span class="pill '+esc(c.status.replaceAll(' ',' .'))+'">'+esc(c.status)+'</span></td><td>'+new Date(c.received_at).toLocaleDateString()+'</td></tr>').join(''):'<tr><td colspan="7" class="empty">No cases match these filters.</td></tr>';}catch(e){$('caseRows').innerHTML='<tr><td colspan="7" class="empty">'+esc(e.message)+'</td></tr>';}}
+async function loadCases(){try{
+ const p=new URLSearchParams({page,limit:20,q:$('search').value,status:$('statusFilter').value,priority:$('priorityFilter').value});
+ const d=await api('/staff/cases?'+p);pages=Math.max(1,d.pages);
+ $('pageInfo').textContent='Page '+page+' of '+pages+' · '+d.total+' cases';
+ $('caseRows').innerHTML=d.cases.length?d.cases.map(c=>'<tr class="case-row" onclick="openCase(\''+c.id+'\')"><td><div class="ref">'+esc(c.reference)+'</div><div class="sub">'+esc(c.summary||'')+'</div></td><td><b>'+esc(c.advocate_name)+'</b><div class="sub">'+esc(c.firm_name||'')+'</div></td><td>'+esc(c.category)+'</td><td><span class="pill '+esc(c.priority)+'">'+esc(c.priority)+'</span></td><td><span class="score" title="Administrative urgency only">'+Number(c.triage_score||0)+'/100</span></td><td><span class="pill '+esc(c.status.replaceAll(' ',' .'))+'">'+esc(c.status)+'</span></td><td>'+new Date(c.received_at).toLocaleDateString()+'</td></tr>').join(''):'<tr><td colspan="7" class="empty">No cases match these filters.</td></tr>';
+ $('caseCards').innerHTML=d.cases.length?d.cases.map(c=>'<button type="button" class="case-card" onclick="openCase(\''+c.id+'\')"><div class="case-card-top"><span class="case-card-ref">'+esc(c.reference)+'</span><span class="pill '+esc(c.priority)+'">'+esc(c.priority)+'</span></div><div class="case-card-name">'+esc(c.advocate_name||'Respondent not recorded')+'</div><div class="case-card-firm">'+esc(c.firm_name||'Firm not supplied')+'</div><div class="case-card-meta"><span class="pill">'+esc(c.status)+'</span><span class="case-card-score">Urgency '+Number(c.triage_score||0)+'/100</span></div><div class="sub" style="margin-top:9px">'+esc(c.category)+' · '+new Date(c.received_at).toLocaleDateString()+'</div><div class="sub">'+esc(c.summary||'Open case record and AI casework')+'</div></button>').join(''):'<div class="empty">No cases match these filters.</div>';
+ }catch(e){$('caseRows').innerHTML='<tr><td colspan="7" class="empty">'+esc(e.message)+'</td></tr>';$('caseCards').innerHTML='<div class="empty">'+esc(e.message)+'</div>';}}
 function debouncedSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{page=1;loadCases();},300)}function changePage(n){page=Math.min(pages,Math.max(1,page+n));loadCases();}
-async function openCase(id){stopDocumentPolling();$('detail').classList.remove('hidden');$('dBody').innerHTML='<div class="empty"><span class="mini-spinner"></span>Loading case record…</div>';try{const [d,dir]=await Promise.all([api('/staff/cases/'+id),api('/staff/directory')]),c=d.case,form=c.complaint||{};$('dRef').textContent=c.reference;$('dMeta').textContent=c.category+' · Received '+new Date(c.received_at).toLocaleString();$('dBody').innerHTML='<div class="section"><div class="data"><div><small>Current status</small><b>'+esc(c.status)+'</b></div><div><small>Priority</small><b>'+esc(c.priority)+'</b></div><div><small>Triage score</small><b>'+Number(c.ai_analysis&&c.ai_analysis.triage_score||({Urgent:90,High:70,Normal:45,Low:25}[c.priority]||0))+'/100</b></div><div><small>Advocate / respondent</small><b>'+esc(c.advocate_name)+'</b></div><div><small>Firm</small><b>'+esc(c.firm_name||'Not supplied')+'</b></div><div><small>County</small><b>'+esc(c.county||'Not supplied')+'</b></div><div><small>Assigned officer</small><b>'+esc(c.assigned_name||'Unassigned')+'</b></div></div></div><div class="section"><h3>Case actions</h3><div class="field"><label>Assign to officer</label><select id="assignOfficer"><option value="">Unassigned</option>'+dir.users.map(u=>'<option value="'+esc(u.id)+'" '+(u.id===c.assigned_to?'selected':'')+'>'+esc(u.full_name)+' · '+esc(u.role)+'</option>').join('')+'</select></div><div class="field"><label>Update status</label><select id="editStatus">'+['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'].map(x=>'<option '+(x===c.status?'selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="field"><label>Priority (officer-reviewed)</label><select id="editPriority">'+['Low','Normal','High','Urgent'].map(x=>'<option '+(x===c.priority?'selected':'')+'>'+x+'</option>').join('')+'</select></div><button class="btn" onclick="saveCase(\''+c.id+'\')">Save case changes</button> <button class="btn secondary" onclick="generateBrief(\''+c.id+'\')">Generate AI case brief</button></div><div class="section"><h3>Complainant and filing details</h3><div class="data"><div><small>Complainant</small><b>'+esc(form.s1_fullname||'—')+'</b></div><div><small>Email</small><b>'+esc(form.s1_email||'—')+'</b></div><div><small>Telephone</small><b>'+esc(form.s1_mobile||'—')+'</b></div><div><small>National ID</small><b>'+esc(form.s1_id_number?'Stored in encrypted complaint record':'—')+'</b></div><div><small>Relationship</small><b>'+esc(form.s2_relationship||'—')+'</b></div><div><small>Matter type</small><b>'+esc(form.s3_work_type||'—')+'</b></div></div></div>'+renderEvidenceSection(d.documents)+'<div class="section"><h3>Complaint narrative</h3><div class="narrative">'+esc(form.s5_complaint_details||form.s5_complaint||form.complaint||'No narrative available.')+'</div></div><div class="section"><h3>AI intake assessment</h3><div class="notice">Triage score ranks administrative urgency for officer attention. It does not score credibility or decide liability.</div><div class="ai">'+esc(JSON.stringify(c.ai_analysis||{},null,2))+'</div><p class="notice">AI output is an unverified administrative aid, not a finding of misconduct.</p><div id="brief">'+(c.ai_brief&&c.ai_brief.brief?'<h3 style="margin-top:15px">Saved AI-assisted case brief</h3><div class="ai">'+esc(c.ai_brief.brief)+'</div><p class="sub">Generated '+new Date(c.ai_brief.generated_at).toLocaleString()+' · '+esc(c.ai_brief.model)+'</p>':'')+'</div></div><div class="section"><h3>Internal case note</h3><textarea id="caseNote" rows="3" style="width:100%;border:1px solid #c7d1dc;padding:10px" placeholder="Record an action, review note or follow-up…"></textarea><button class="btn secondary" style="margin-top:8px" onclick="addNote(\''+c.id+'\')">Add note</button></div><div class="section"><h3>Case history</h3><div class="timeline">'+(d.events.length?d.events.map(e=>'<article><b>'+esc(e.event_type)+'</b><p>'+esc(e.description)+'</p><p>'+new Date(e.created_at).toLocaleString()+' · '+esc(e.actor_name||'System')+'</p></article>').join(''):'No history yet.')+'</div></div>';$('detail').classList.remove('hidden');startDocumentPolling(c.id,d.documents);}catch(e){$('dBody').innerHTML='<p class="error">'+esc(e.message)+'</p>';}}
+async function openCase(id){stopDocumentPolling();currentCaseId=id;aiHistoryCache=[];$('detail').classList.remove('hidden');$('dBody').innerHTML='<div class="empty"><span class="mini-spinner"></span>Loading case record…</div>';try{const [d,dir]=await Promise.all([api('/staff/cases/'+id),api('/staff/directory')]),c=d.case,form=c.complaint||{};$('dRef').textContent=c.reference;$('dMeta').textContent=c.category+' · Received '+new Date(c.received_at).toLocaleString();$('dBody').innerHTML='<div class="section"><div class="data"><div><small>Current status</small><b>'+esc(c.status)+'</b></div><div><small>Priority</small><b>'+esc(c.priority)+'</b></div><div><small>Triage score</small><b>'+Number(c.ai_analysis&&c.ai_analysis.triage_score||({Urgent:90,High:70,Normal:45,Low:25}[c.priority]||0))+'/100</b></div><div><small>Advocate / respondent</small><b>'+esc(c.advocate_name)+'</b></div><div><small>Firm</small><b>'+esc(c.firm_name||'Not supplied')+'</b></div><div><small>County</small><b>'+esc(c.county||'Not supplied')+'</b></div><div><small>Assigned officer</small><b>'+esc(c.assigned_name||'Unassigned')+'</b></div></div></div><div class="section"><h3>Case actions</h3><div class="field"><label>Assign to officer</label><select id="assignOfficer"><option value="">Unassigned</option>'+dir.users.map(u=>'<option value="'+esc(u.id)+'" '+(u.id===c.assigned_to?'selected':'')+'>'+esc(u.full_name)+' · '+esc(u.role)+'</option>').join('')+'</select></div><div class="field"><label>Update status</label><select id="editStatus">'+['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'].map(x=>'<option '+(x===c.status?'selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="field"><label>Priority (officer-reviewed)</label><select id="editPriority">'+['Low','Normal','High','Urgent'].map(x=>'<option '+(x===c.priority?'selected':'')+'>'+x+'</option>').join('')+'</select></div><button class="btn" onclick="saveCase(\''+c.id+'\')">Save case changes</button> <button class="btn secondary" onclick="generateBrief(\''+c.id+'\')">Generate AI case brief</button></div><div class="section ai-workspace" id="aiWorkspace"><div class="ai-workspace-head"><div class="eyebrow">Case intelligence · Groq AI</div><h3>AI casework assistant</h3><p>Work against this complaint's submitted record, case history and available extracted evidence. Choose a workflow or ask a specific question.</p><div class="ai-state" id="caseAiState">Ready for officer-led analysis.</div></div><div class="ai-workspace-body"><div class="ai-workspace-tools"><button class="ai-tool" onclick="runCaseAI('action_plan')">Build case action plan<small>Investigation steps, owners, fairness checks and information requests</small></button><button class="ai-tool" onclick="runCaseAI('evidence_review')">Review evidence<small>Compare available documents with the complaint and identify gaps</small></button><button class="ai-tool" onclick="runCaseAI('chronology')">Build chronology<small>Organise recorded events without inventing dates</small></button><button class="ai-tool" onclick="runCaseAI('correspondence')">Draft correspondence<small>Prepare a neutral officer-reviewed communication</small></button></div><div class="ai-question"><label for="aiQuestion">Ask the AI assistant about this case</label><textarea id="aiQuestion" maxlength="1600" placeholder="Example: What information is still missing before this complaint can be assessed?"></textarea><button class="btn" onclick="runCaseAI('ask')">Ask about this case</button></div><div id="aiCaseResult" class="ai-result hidden" aria-live="polite"></div><div class="ai-history" id="aiHistory"><h4>Saved AI casework</h4><div class="ai-history-list"><span class="sub">Loading saved interactions…</span></div></div><p class="ai-disclaimer">AI outputs are encrypted and saved to this case for audit and later review. Verify every source and recommendation. No AI output changes case status, makes findings or sends correspondence automatically.</p></div></div><div class="section"><h3>Complainant and filing details</h3><div class="data"><div><small>Complainant</small><b>'+esc(form.s1_fullname||'—')+'</b></div><div><small>Email</small><b>'+esc(form.s1_email||'—')+'</b></div><div><small>Telephone</small><b>'+esc(form.s1_mobile||'—')+'</b></div><div><small>National ID</small><b>'+esc(form.s1_id_number?'Stored in encrypted complaint record':'—')+'</b></div><div><small>Relationship</small><b>'+esc(form.s2_relationship||'—')+'</b></div><div><small>Matter type</small><b>'+esc(form.s3_work_type||'—')+'</b></div></div></div>'+renderEvidenceSection(d.documents)+'<div class="section"><h3>Complaint narrative</h3><div class="narrative">'+esc(form.s5_complaint_details||form.s5_complaint||form.complaint||'No narrative available.')+'</div></div><div class="section"><h3>AI intake assessment</h3><div class="notice">Triage score ranks administrative urgency for officer attention. It does not score credibility or decide liability.</div><div class="ai">'+esc(JSON.stringify(c.ai_analysis||{},null,2))+'</div><p class="notice">AI output is an unverified administrative aid, not a finding of misconduct.</p><div id="brief">'+(c.ai_brief&&c.ai_brief.brief?'<h3 style="margin-top:15px">Saved AI-assisted case brief</h3><div class="ai">'+esc(c.ai_brief.brief)+'</div><p class="sub">Generated '+new Date(c.ai_brief.generated_at).toLocaleString()+' · '+esc(c.ai_brief.model)+'</p>':'')+'</div></div><div class="section"><h3>Internal case note</h3><textarea id="caseNote" rows="3" style="width:100%;border:1px solid #c7d1dc;padding:10px" placeholder="Record an action, review note or follow-up…"></textarea><button class="btn secondary" style="margin-top:8px" onclick="addNote(\''+c.id+'\')">Add note</button></div><div class="section"><h3>Case history</h3><div class="timeline">'+(d.events.length?d.events.map(e=>'<article><b>'+esc(e.event_type)+'</b><p>'+esc(e.description)+'</p><p>'+new Date(e.created_at).toLocaleString()+' · '+esc(e.actor_name||'System')+'</p></article>').join(''):'No history yet.')+'</div></div>';$('detail').classList.remove('hidden');startDocumentPolling(c.id,d.documents);loadAiHistory(c.id);}catch(e){$('dBody').innerHTML='<p class="error">'+esc(e.message)+'</p>';}}
 async function saveCase(id){try{await api('/staff/cases/'+id,{method:'PATCH',body:JSON.stringify({status:$('editStatus').value,priority:$('editPriority').value,assigned_to:$('assignOfficer').value||null})});await openCase(id);await loadAll();}catch(e){alert(e.message);}}
 async function addNote(id){const description=$('caseNote').value.trim();if(!description)return alert('Enter a note first.');try{await api('/staff/cases/'+id+'/events',{method:'POST',body:JSON.stringify({description})});await openCase(id);await loadAll();}catch(e){alert(e.message);}}
+
+function aiList(items){return Array.isArray(items)&&items.length?'<ul>'+items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="sub">None identified from the available record.</p>';}
+function showAiResult(interaction){
+ const result=interaction.result||{},sources=interaction.sources||[],sourceMap=new Map(sources.map(x=>[x.id,x.label]));
+ const refs=(result.source_refs||[]).map(id=>sourceMap.has(id)?'<span class="ai-source">'+esc(id)+' · '+esc(sourceMap.get(id))+'</span>':'').join('');
+ $('aiCaseResult').classList.remove('hidden');
+ $('aiCaseResult').innerHTML='<div class="eyebrow">Saved AI output · '+esc(interaction.mode||'casework')+'</div><h4>'+esc(result.title||interaction.title||'AI casework response')+'</h4><div class="ai">'+esc(result.answer||'No response text returned.')+'</div>'+
+ (result.key_points&&result.key_points.length?'<div class="ai-result-block"><h5>Key points</h5>'+aiList(result.key_points)+'</div>':'')+
+ (result.recommended_next_steps&&result.recommended_next_steps.length?'<div class="ai-result-block"><h5>Suggested administrative next steps</h5>'+aiList(result.recommended_next_steps)+'</div>':'')+
+ (result.evidence_gaps&&result.evidence_gaps.length?'<div class="ai-result-block"><h5>Evidence gaps</h5>'+aiList(result.evidence_gaps)+'</div>':'')+
+ (result.draft_text?'<div class="ai-result-block"><h5>Draft · officer review required</h5><pre id="aiDraftText" class="ai-draft">'+esc(result.draft_text)+'</pre><button class="btn secondary" style="margin-top:8px" onclick="copyAiDraft()">Copy draft</button></div>':'')+
+ (refs?'<div class="ai-result-block"><h5>Record sources</h5>'+refs+'</div>':'')+
+ '<p class="ai-disclaimer">'+esc(result.limitations||'Verify against the source record. AI does not make determinations.')+'</p><p class="sub">Generated '+(interaction.generated_at?new Date(interaction.generated_at).toLocaleString():'just now')+' · '+esc(interaction.model||'Groq AI')+'</p>';
+}
+function showAiHistory(index){const item=aiHistoryCache[index];if(item)showAiResult(item);}
+async function loadAiHistory(id){
+ const host=$('aiHistory');if(!host)return;
+ try{const d=await api('/staff/cases/'+id+'/ai-history');if(currentCaseId!==id)return;aiHistoryCache=d.interactions||[];
+  host.innerHTML='<h4>Saved AI casework</h4><div class="ai-history-list">'+(aiHistoryCache.length?aiHistoryCache.map((x,i)=>'<button type="button" onclick="showAiHistory('+i+')"><strong>'+esc(x.title||x.mode||'AI interaction')+'</strong><br><span class="sub">'+esc(x.mode)+' · '+new Date(x.generated_at).toLocaleString()+'</span></button>').join(''):'<span class="sub">No AI casework has been generated for this case yet.</span>')+'</div>';
+ }catch(e){host.innerHTML='<h4>Saved AI casework</h4><span class="sub">'+esc(e.message)+'</span>';}
+}
+async function runCaseAI(mode){
+ const id=currentCaseId,box=$('aiCaseResult'),question=mode==='ask'||mode==='correspondence'?($('aiQuestion')?.value||'').trim():'';
+ if(!id)return;
+ if((mode==='ask'||mode==='correspondence')&&!question){$('aiQuestion')?.focus();return alert(mode==='ask'?'Enter a question about this case.':'Describe who the correspondence is for and its purpose.');}
+ box.classList.remove('hidden');box.innerHTML='<div class="ai-loading"><span class="mini-spinner"></span>Reviewing this case record with AI. This can take a moment…</div>';
+ $('caseAiState').textContent='AI is analysing the selected case material…';
+ try{
+  const interaction=await api('/staff/cases/'+id+'/ai-assistant',{method:'POST',body:JSON.stringify({mode,question})});
+  if(currentCaseId!==id)return;
+  showAiResult(interaction);$('caseAiState').textContent='Analysis saved to the case history for officer review.';
+  if($('aiQuestion')&&mode==='ask')$('aiQuestion').value='';
+  await loadAiHistory(id);
+ }catch(e){box.innerHTML='<p class="error">'+esc(e.message)+'</p>';$('caseAiState').textContent='AI request could not be completed. Check the AI configuration and retry.';}
+}
+async function copyAiDraft(){const draft=$('aiDraftText')?.textContent||'';if(!draft)return;try{await navigator.clipboard.writeText(draft);alert('Draft copied. Review it before use.');}catch{alert('Clipboard access is unavailable on this device. Select and copy the draft text manually.');}}
+
 async function generateBrief(id){$('brief').textContent='Generating case brief with Groq AI…';try{const d=await api('/staff/cases/'+id+'/ai-brief',{method:'POST',body:'{}'});$('brief').innerHTML='<h3 style="margin-top:15px">AI-assisted case brief</h3><div class="ai">'+esc(d.brief)+'</div><p class="notice">'+esc(d.disclaimer)+'</p>';}catch(e){$('brief').textContent=e.message;}}
 async function downloadDocument(id,name){try{const r=await fetch(API+'/staff/documents/'+id,{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('Unable to download evidence.');const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}catch(e){alert(e.message);}}
-function closeDetail(){stopDocumentPolling();$('detail').classList.add('hidden')}
+function closeDetail(){stopDocumentPolling();currentCaseId=null;$('detail').classList.add('hidden')}
 if(token)showApp();
 </script></body></html>
