@@ -131,8 +131,8 @@ function buildDemoCase(index){
   const tokens={amount:money(amount),date1:shortDate(date1),date2:shortDate(date2),date3:shortDate(date3),days:String(14+((index*23)%420)),parcel:parcel,caseNo:caseNo,court:court.name,county:county,fileRef:fileRef,receipt:receipt,deceased:'DEMO ESTATE '+pad(300+index,4),variantFact:extra};
   const narrative=scenario.story.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(whole,key)=>tokens[key]===undefined?whole:tokens[key]);
   const seniority=SENIORITY[index%SENIORITY.length];
-  const statusIndex = n<=60?0:n<=110?1:n<=155?2:n<=210?3:n<=240?4:n<=265?5:n<=285?6:7;
-  const statuses=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'];
+  const statusIndex = n<=50?0:n<=100?1:n<=140?2:n<=195?3:n<=225?4:n<=250?5:n<=270?6:n<=285?7:8;
+  const statuses=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed','Withdrawn'];
   const status=statuses[statusIndex];
   const incomplete = index%17===0;
   const remedies = scenario.remedies.slice();
@@ -193,7 +193,7 @@ function buildDemoCase(index){
     sequence:n,county:county,court:court,scenario:scenario,complainant:complainant,advocate:advocate,firm:firm,
     advocateLevel:seniority,caseNumber:caseNo,referencePrefix:'DEMO-ACC-'+now.getUTCFullYear()+'-'+pad(n,4),
     narrative:narrative,data:data,status:status,receivedAt:new Date(now.getTime()-daysAgo*86400000),
-    dueAt:status==='Resolved'||status==='Closed'||index%5===0?null:deadline,amount:amount,
+    dueAt:status==='Resolved'||status==='Closed'||status==='Withdrawn'||index%5===0?null:deadline,amount:amount,
     evidenceTitle:scenario.id%3===0?'Synthetic payment and correspondence bundle':'Synthetic court and client correspondence bundle'
   };
 }
