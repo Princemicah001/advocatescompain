@@ -48,6 +48,15 @@ assert.match(operations, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT i
 assert.match(operations, /SELECT t\.\*,c\.assigned_to case_assigned_to FROM cases c JOIN case_tasks t ON t\.case_id=c\.id WHERE t\.id=\$1 FOR UPDATE OF c,t/,
   'Task updates must serialize with concurrent case reassignment.');
 assert.match(operations, /Assign this task to the current case handler/);
+assert.match(operations, /Tasks cannot be added to a concluded complaint/,
+  'New tasks must not be added after a complaint has concluded.');
+assert.match(operations, /Concluded complaints only allow existing tasks to be completed or cancelled/,
+  'A concluded complaint must not have tasks reopened or reassigned.');
+assert.match(operations, /UPDATE notifications SET status='cancelled',next_attempt_at=NULL[\s\S]*?Task due soon[\s\S]*?Overdue task/,
+  'Queued reminders to the previous case handler must be cancelled after reassignment.');
+assert.match(server, /UPDATE notifications SET status='cancelled',next_attempt_at=NULL[\s\S]*?Task due soon[\s\S]*?Overdue task/,
+  'Direct case edits must also cancel reminders sent to the previous handler.');
+
 assert.match(operations, /A task must be assigned to the current case handler/);
 assert.match(operations, /UPDATE case_tasks SET assigned_to=\$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL/,
   'Open tasks must move with the case when its assigned handler changes.');
