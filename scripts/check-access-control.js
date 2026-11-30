@@ -34,7 +34,7 @@ assert.match(operations, /You may create tasks only for cases assigned to you/);
 assert.match(operations, /You may update only tasks for cases assigned to you/);
 
 // Advocate APIs use a separate portal identity and active case-access record.
-assert.match(advocate, /user\.portal!==["']advocate["']/);
+assert.match(advocate, /payload\.portal!==["']advocate["']/);
 assert.match(advocate, /a\.advocate_id=\$2 AND a\.status='active'/);
 assert.match(advocate, /WHERE a\.advocate_id=\$1 AND a\.status='active'/);
 
