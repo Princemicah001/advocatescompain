@@ -22,9 +22,9 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Staff authentication using bcrypt password hashes and signed JWTs.
 - Roles: admin, officer, investigator and reviewer.
 - Case register with search, status/priority filters, operational scoring, structured stage transitions, case tasks, due-date reminders, workload-based assignment recommendations and operational reports.
-- Dedicated Operations Centre at `/operations`: management KPIs, monthly trends, category and county analytics, county-centroid map, stage-duration reporting, officer workload, task queues, case scoring, email failure retry and verified Kenyan legal research.
+- Unified Commission dashboard at `/staff`: case register and casework share one sign-in and navigation with operational KPIs, monthly trends, county/category analytics, officer workload, task queues, scoring, email retry, legal research and staff account management. `/operations` redirects into the unified dashboard (the embedded operations view is internal).
 - Case detail view, encrypted complaint payload and encrypted evidence files, case history, assignment, internal notes, public progress updates and review of complainant follow-up / withdrawal requests.
-- Status progression: Received → Under review → Awaiting response → Investigation → ADR review / Tribunal referral → Resolved / Closed.
+- ACC-oriented status progression: Received → Under review → Awaiting response → Investigation → IHADR / reconciliation or Prosecution / Disciplinary Committee referral → Resolved / Closed. The internal status values 'ADR review' and 'Tribunal referral' are retained for compatibility, while the interface explains the corresponding ACC division.
 - Audit log for sign-in, case views, updates and AI brief generation.
 - Admin API for creating staff users.
 
@@ -127,7 +127,7 @@ Staff endpoints require Authorization: Bearer <token>.
 ## Important implementation notes / next increments
 
 This is a working foundation, not yet a production-ready case-management deployment:
-- Email receipts and status-change notifications use the Brevo HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Delivery is at-least-once: a rare timeout after provider acceptance can produce a duplicate. The advocate response portal is not implemented yet.
+- Email receipts, status-change notices and advocate invitations use the Brevo HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Delivery is at-least-once: a rare timeout after provider acceptance can produce a duplicate. Advocate invitation mail requires an authenticated Brevo sender and PUBLIC_APP_URL set to the public HTTPS application URL.
 - Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage. Evidence extraction runs in a background queue: PDF.js reads PDF text and Tesseract.js OCRs scanned pages locally; Mammoth extracts DOCX text; Groq Qwen 3.8 reads image evidence only when the user consents. Extracted text is encrypted at rest and visible only to authenticated staff.
 - Assignment recommendations rank active officers by recorded active-case load, open tasks, declared speciality and configured capacity. Assignment remains a human supervisor decision; the system does not autonomously allocate cases.
 - Intake creates administrative review tasks. Stage transitions create stage-specific tasks. Staff-set task due dates trigger email reminders 24 hours before due and once after becoming overdue. These are operational reminders, not statutory deadlines.
@@ -142,10 +142,47 @@ This is a working foundation, not yet a production-ready case-management deploym
 
 The legal library accepts source text and metadata from recognised official HTTPS domains, including Kenya Law, the Judiciary, Parliament and other listed institutions. New records remain Pending until an admin or reviewer verifies the citation, source text, court/authority classification and effective dates. AI legal research and case legal-analysis retrieve only Verified sources; outputs are saved with a source manifest and require human legal review. The application does not automatically scrape or refresh legislation, so reviewers must re-check amendments, current versions, repeals and subsequent judicial treatment. A limited Advocates Act Part X extract from a Kenya Law publication dated 31 December 2022 is preloaded as Pending; it is deliberately excluded from AI retrieval until a reviewer confirms the current law. Kenya Law identifies itself as the official source of Law Reports and Consolidated Laws of Kenya: https://new.kenyalaw.org/.
 
-The Operations Centre uses the browser session created by staff sign-in. Open `/operations` from the staff workspace. The county plot uses selected county centroids for orientation; it is not a surveyed boundary map. Email task reminders are based only on due dates entered by staff.
+The unified Commission dashboard uses the browser session created by staff sign-in. Open `/staff`; use its dashboard navigation to switch between Complaints & casework and Operations & reporting. `/operations` redirects to `/staff?view=operations`. The county plot uses selected county centroids for orientation; it is not a surveyed boundary map. Email task reminders are based only on due dates entered by staff.
 
 ## Privacy and AI governance
 
 Complaint data can contain sensitive personal and legal information. The server encrypts the full submitted form payload with AES-256-GCM before persistence. Staff access is authenticated and audited. Do not send identity numbers, identity scans or unnecessary personal details to Groq. Current intake AI receives the complaint narrative, respondent name/firm, matter type and remedies to classify the allegation. Review this data minimisation policy with counsel and the data protection lead before production.
 
 AI recommendations are not legal determinations. An authorised officer must verify source documents, procedural fairness, jurisdiction, applicable law and any proposed action.
+
+
+## Role-based ACC workspaces
+
+The prototype now exposes three role-specific workspaces over the same case record:
+
+- **Commission dashboard — /staff:** administrator and reviewer access to the complaint register, case detail, formal workflow, assignment, reporting, legal-source governance, staff accounts and advocate service/review controls. The Operations & reporting view is integrated in the same dashboard.
+- **Officer workspace — /agent:** officer/investigator accounts use their existing staff credentials. They see only cases assigned to their account and tasks connected to those cases. They can update permitted task progress, record internal notes, review case material and use consent-gated AI to organise work. Formal case-stage changes, priority changes, assignments and due dates remain supervisor-controlled.
+- **Advocate portal — /advocate:** no public self-registration. An administrator/reviewer issues access after independently verifying advocate identity and authorising service of an approved notice. The current prototype gates formal advocate access issuance to cases in the 'Awaiting response' stage, after preliminary review. The advocate sees the notice and only the case documents explicitly disclosed to that advocate. The advocate can submit an initial or supplementary response, procedural request or reconciliation proposal, and upload supporting documents. Submissions are stored separately from the complainant's narrative and are not automatically published as findings or public timeline updates.
+
+### ACC procedure and human decisions
+
+The workspace supports an administrative sequence consistent with the Commission's published process: Registry/intake and Review & Investigation; an explanation from the advocate where the Commission considers it appropriate; completion of investigation and a human decision on the handling route; referral to IHADR for suitable reconciliation matters or to the Prosecution Division for the disciplinary route. IHADR agreements and compliance are handled as Commission decisions; a proposal submitted by an advocate does not itself place a case in IHADR or settle it.
+
+The ACC's current public descriptions say complaints start in Review and Investigation, where they are reviewed against the Commission's mandate and evidence; if there is substance and sufficient evidence, the Commission writes to the advocate seeking an explanation; after investigation, matters can be directed to IHADR or Prosecution. See the [ACC review and investigation stage](https://mygov.go.ke/review-and-investigation-stage), [ACC divisions](https://www.mygov.go.ke/divisions), and [ACC IHADR procedure](https://acc.go.ke/alternative-dispute-resolution). The Advocates Act, Part X (section 53) establishes the Complaints Commission; Part XI governs discipline. Check the [official Kenya Law publication](https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication) and later amendments before relying on any statutory text.
+
+The prototype does **not** calculate or invent statutory response deadlines. A response date is optional and must be entered by authorised staff from the actual approved Commission notice. AI does not determine credibility, misconduct, liability, jurisdiction, investigation outcome, IHADR suitability or referral. Commission officers retain those decisions.
+
+### Advocate portal environment configuration
+
+Set these in the Render environment before issuing advocate invitations:
+
+- PUBLIC_APP_URL=https://your-public-https-domain — used to generate the secure invitation link. It must be the deployed HTTPS URL.
+- BREVO_API_KEY, BREVO_SENDER_EMAIL and optionally BREVO_SENDER_NAME — used to deliver invitations and notices. The sender must be authenticated in Brevo.
+- COMMISSION_NOTIFICATION_EMAIL — optional mailbox to notify when an advocate submits a response. If omitted, ADMIN_EMAIL is used.
+
+The invitation token is stored as a hash and expires after seven days. Existing advocate accounts sign in and accept the matter invitation; first-time invitees activate a password of at least 12 characters. A revoked matter access cannot be restored by the advocate; a new Commission invitation is required.
+
+### Access model and deployment checks
+
+- Staff JWTs and advocate JWTs are separate. Advocate tokens are rejected by staff API authentication.
+- Officers/investigators are scoped server-side to assigned cases and their related task queue. Hiding controls in the browser is not the security boundary.
+- Advocates are scoped to active case-access records. Evidence access is controlled by separate disclosure records.
+- Advocate submissions and their attachments are stored in dedicated encrypted tables, with separate audit events.
+- On deployment, the schema.sql migration creates the advocate identity, matter-access, invitation, disclosure, submission and supporting-document tables. Confirm the Render service starts successfully and the migration completes before testing the new routes.
+- Test with separate administrator, reviewer, officer, investigator and advocate accounts. Confirm that an officer cannot open another officer's case, and that one advocate cannot open another advocate's matter or an undisclosed document.
+- This is still a hackathon prototype. Run PostgreSQL integration tests, validate ACC-approved notice templates and service protocols, review disclosure/redaction rules, and complete privacy, security, retention and accessibility reviews before handling real Commission files.
