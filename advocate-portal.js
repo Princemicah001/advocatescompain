@@ -87,7 +87,7 @@ module.exports = function registerAdvocatePortal(ctx) {
       if(!activated.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"This case access is no longer awaiting acceptance."});}
       const used=await client.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1 AND used_at IS NULL AND expires_at>NOW() RETURNING id",[row.invitation_id]);
       if(!used.rowCount){await client.query("ROLLBACK");return res.status(410).json({error:"This invitation has expired or has already been used."});}
-      await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'advocate.invitation.accept','advocate_case_access',$2,$3,$4)",[req.advocate.id,String(row.access_id),req.ip,JSON.stringify({portal:"advocate"})]);
+      await client.query("INSERT INTO audit_logs(action,entity_type,entity_id,ip_address,details) VALUES('advocate.invitation.accept','advocate_case_access',$1,$2,$3)",[String(row.access_id),req.ip,JSON.stringify({advocate_id:req.advocate.id,portal:"advocate"})]);
       await client.query("COMMIT");
       res.json({accepted:true});
     } catch(e) {
