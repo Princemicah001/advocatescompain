@@ -87,7 +87,7 @@ module.exports = function registerAdvocatePortal(ctx) {
       const r=await pool.query("SELECT a.id access_id,a.status access_status,a.response_due_at,a.served_at,a.service_notice_enc,c.id case_id,c.reference,c.status case_status,c.category,c.updated_at FROM case_advocate_access a JOIN cases c ON c.id=a.case_id WHERE a.advocate_id=$1 AND a.status='active' ORDER BY COALESCE(a.response_due_at,c.updated_at) ASC,c.updated_at DESC",[req.advocate.id]);
       const cases=r.rows.map(row=>{
         let notice={}; try{notice=dec(row.service_notice_enc)||{};}catch{}
-        return {access_id:row.access_id,case_id:row.case_id,reference:row.reference,status:row.case_status,category:row.category,response_due_at:row.response_due_at,served_at:row.served_at,updated_at:row.updated_at,notice_preview:clean(notice.notice||"",260)};
+        return {access_id:row.access_id,case_id:row.case_id,reference:row.reference,status:row.case_status,category:row.category,response_due_at:row.response_due_at,served_at:row.served_at,updated_at:row.updated_at,service_method:clean(notice.service_method||"",160),notice_preview:clean(notice.notice||"",260)};
       });
       res.setHeader("Cache-Control","no-store, private"); res.json({cases});
     } catch(e) { console.error("[advocate cases]",e.message); res.status(503).json({error:"Your served matters could not be loaded."}); }
@@ -111,7 +111,7 @@ module.exports = function registerAdvocatePortal(ctx) {
       res.setHeader("Cache-Control","no-store, private");
       res.json({
         matter:{id:access.case_id,reference:access.reference,status:access.case_status,category:access.category,updated_at:access.updated_at},
-        service:{notice:clean(notice.notice||"",9000),response_due_at:access.response_due_at,served_at:access.served_at,service_reference:clean(notice.service_reference||"",120)},
+        service:{notice:clean(notice.notice||"",9000),response_due_at:access.response_due_at,served_at:access.served_at,service_reference:clean(notice.service_reference||"",120),service_method:clean(notice.service_method||"",160)},
         disclosed_documents:docs.rows,submissions,
         procedural_note:"This is a secure channel for submissions to the Commission. It does not determine the complaint or replace any formal hearing, service or filing requirements."
       });
@@ -182,11 +182,11 @@ module.exports = function registerAdvocatePortal(ctx) {
   app.post("/api/staff/cases/:id/advocate-access",auth,roles("admin","reviewer"),async(req,res)=>{
     const caseId=clean(req.params.id,80),fullName=clean(req.body?.full_name,180),email=clean(req.body?.email,180).toLowerCase();
     const firmName=clean(req.body?.firm_name,180),enrolmentNumber=clean(req.body?.enrolment_number,80);
-    const notice=clean(req.body?.service_notice,9000),dueAt=req.body?.response_due_at||null,serviceReference=clean(req.body?.service_reference,120);
+    const notice=clean(req.body?.service_notice,9000),dueAt=req.body?.response_due_at||null,serviceReference=clean(req.body?.service_reference,120),serviceMethod=clean(req.body?.service_method,160),servedAt=req.body?.served_at||null;
     const disclosedIds=Array.isArray(req.body?.disclose_document_ids)?[...new Set(req.body.disclose_document_ids.map(x=>clean(x,50)).filter(Boolean))].slice(0,10):[];
-    if(!fullName||!validEmail(email)||notice.length<30||req.body?.identity_verified!==true||req.body?.service_authorised!==true) return res.status(400).json({error:"Provide the advocate identity, verified email, service notice, and both required Commission confirmations."});
-    if(dueAt&&Number.isNaN(Date.parse(dueAt))) return res.status(400).json({error:"Enter a valid response date."});
-    if(dueAt&&Date.parse(dueAt)<=Date.now()) return res.status(400).json({error:"The response date must be in the future or left blank."});
+    if(!fullName||!validEmail(email)||notice.length<30||!serviceReference||!serviceMethod||!servedAt||req.body?.identity_verified!==true||req.body?.service_authorised!==true||req.body?.service_completed!==true) return res.status(400).json({error:"Provide verified advocate identity, the served notice, actual service method/date/reference, and all required Commission confirmations."});
+    if(dueAt&&Number.isNaN(Date.parse(dueAt))) return res.status(400).json({error:"Enter the response date exactly as recorded in the approved notice."});
+    if(Number.isNaN(Date.parse(servedAt))||Date.parse(servedAt)>Date.now()) return res.status(400).json({error:"Enter a valid actual service date and time; future dates are not accepted."});
     if(!process.env.PUBLIC_APP_URL) return res.status(503).json({error:"Set PUBLIC_APP_URL to the public HTTPS site URL before issuing advocate invitations."});
     let baseUrl;try{baseUrl=new URL(process.env.PUBLIC_APP_URL);if(baseUrl.protocol!=="https:")throw Error("HTTPS required");}catch{return res.status(503).json({error:"PUBLIC_APP_URL must be a valid HTTPS URL."});}
     try {
@@ -209,7 +209,7 @@ module.exports = function registerAdvocatePortal(ctx) {
         const accountResult=await client.query("INSERT INTO advocate_users(full_name,email,firm_name,enrolment_number,identity_verified_by,identity_verified_at) VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(email) DO UPDATE SET firm_name=COALESCE(NULLIF(EXCLUDED.firm_name,''),advocate_users.firm_name),enrolment_number=COALESCE(NULLIF(EXCLUDED.enrolment_number,''),advocate_users.enrolment_number),identity_verified_by=EXCLUDED.identity_verified_by,identity_verified_at=NOW(),updated_at=NOW() RETURNING id,full_name,email,password_hash,active",[fullName,email,firmName,enrolmentNumber,req.user.id]);
         account=accountResult.rows[0];
         if(!account.active)throw Object.assign(new Error("This advocate account has been deactivated. Restore the account through the Commission's advocate-access process before issuing another invitation."),{portalStatus:409});
-        const access=await client.query("INSERT INTO case_advocate_access(case_id,advocate_id,status,service_notice_enc,response_due_at,served_by,served_at,revoked_at) VALUES($1,$2,'invited',$3,$4,$5,NOW(),NULL) ON CONFLICT(case_id,advocate_id) DO UPDATE SET status='invited',service_notice_enc=EXCLUDED.service_notice_enc,response_due_at=EXCLUDED.response_due_at,served_by=EXCLUDED.served_by,served_at=NOW(),accepted_at=NULL,revoked_at=NULL,updated_at=NOW() RETURNING id",[c.id,account.id,enc({notice,service_reference:serviceReference}),dueAt,req.user.id]);
+        const access=await client.query("INSERT INTO case_advocate_access(case_id,advocate_id,status,service_notice_enc,response_due_at,served_by,served_at,revoked_at) VALUES($1,$2,'invited',$3,$4,$5,$6,NULL) ON CONFLICT(case_id,advocate_id) DO UPDATE SET status='invited',service_notice_enc=EXCLUDED.service_notice_enc,response_due_at=EXCLUDED.response_due_at,served_by=EXCLUDED.served_by,served_at=EXCLUDED.served_at,accepted_at=NULL,revoked_at=NULL,updated_at=NOW() RETURNING id",[c.id,account.id,enc({notice,service_reference:serviceReference,service_method:serviceMethod,served_at:servedAt}),dueAt,req.user.id,servedAt]);
         accessId=access.rows[0].id;
         if(disclosedIds.length) {
           await client.query("UPDATE case_advocate_disclosures SET revoked_at=NOW() WHERE access_id=$1 AND document_id<>ALL($2::uuid[]) AND revoked_at IS NULL",[accessId,disclosedIds]);
@@ -218,12 +218,12 @@ module.exports = function registerAdvocatePortal(ctx) {
         const rawToken=crypto.randomBytes(32).toString("base64url");
         await client.query("DELETE FROM advocate_invitations WHERE access_id=$1 AND used_at IS NULL",[accessId]);
         await client.query("INSERT INTO advocate_invitations(access_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '7 days')",[accessId,tokenHash(rawToken)]);
-        await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'advocate.access.invite','case_advocate_access',$2,$3,$4)",[req.user.id,String(accessId),req.ip,JSON.stringify({case_id:c.id,advocate_id:account.id,identity_verified:true,service_authorised:true,disclosed_document_count:disclosedIds.length})]);
+        await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'advocate.access.invite','case_advocate_access',$2,$3,$4)",[req.user.id,String(accessId),req.ip,JSON.stringify({case_id:c.id,advocate_id:account.id,identity_verified:true,service_authorised:true,service_completed:true,service_method:serviceMethod,service_reference:serviceReference,served_at:servedAt,disclosed_document_count:disclosedIds.length})]);
         await client.query("COMMIT");
         const link=new URL("/advocate?invite="+encodeURIComponent(rawToken),baseUrl).toString();
-        const body="The Advocates Complaints Commission has issued a response notice in a matter naming you.\n\nMatter reference: "+c.reference+"\n\nOpen the secure Advocate Portal to review the Commission notice and respond: "+link+"\n\n"+
-          (dueAt?"Response date recorded by the Commission: "+new Date(dueAt).toLocaleString("en-KE")+"\n\n":"No response date is specified in this email. Check the served notice in the portal.\n\n")+
-          "This is an invitation to submit a response. It is not a finding of misconduct. Do not forward this secure link.";
+        const body="The Advocates Complaints Commission has recorded service of a response notice in a matter naming you.\n\nMatter reference: "+c.reference+"\nService method recorded: "+serviceMethod+"\nService reference: "+serviceReference+"\nService date recorded: "+new Date(servedAt).toLocaleString("en-KE")+"\n\nOpen the secure Advocate Portal to review the notice and respond: "+link+"\n\n"+
+          (dueAt?"Response date recorded in the notice: "+new Date(dueAt).toLocaleString("en-KE")+"\n\n":"No response date is specified in the notice. Check the served notice in the portal.\n\n")+
+          "This email provides portal access to a notice already served through the process recorded by the Commission; this email is not itself proof of formal service. It is not a finding of misconduct. Do not forward this secure link.";
         try{await queueSecureEmail(c.id,email,"Commission response notice — "+c.reference,body);}catch(e){console.error("[advocate invitation email]",e.message);}
       } catch(e) { await client.query("ROLLBACK");throw e; } finally {client.release();}
       res.status(201).json({access:{id:accessId,status:"invited",email:account.email,account_exists:!!account.password_hash},email_queued:true,message:"Advocate access has been issued. Only this verified advocate account can see the matter and selected disclosures."});
@@ -232,8 +232,9 @@ module.exports = function registerAdvocatePortal(ctx) {
 
   app.get("/api/staff/cases/:id/advocate-access",auth,roles("admin","reviewer"),async(req,res)=>{
     try {
-      const r=await pool.query("SELECT a.id,a.status,a.response_due_at,a.served_at,a.accepted_at,u.full_name,u.email,u.firm_name,u.enrolment_number FROM case_advocate_access a JOIN advocate_users u ON u.id=a.advocate_id JOIN cases c ON c.id=a.case_id WHERE c.id::text=$1 OR c.reference=$1 ORDER BY a.created_at DESC",[req.params.id]);
-      res.json({access:r.rows});
+      const r=await pool.query("SELECT a.id,a.status,a.response_due_at,a.served_at,a.service_notice_enc,a.accepted_at,u.full_name,u.email,u.firm_name,u.enrolment_number FROM case_advocate_access a JOIN advocate_users u ON u.id=a.advocate_id JOIN cases c ON c.id=a.case_id WHERE c.id::text=$1 OR c.reference=$1 ORDER BY a.created_at DESC",[req.params.id]);
+      const access=r.rows.map(row=>{let service={};try{service=dec(row.service_notice_enc)||{};}catch{}return{id:row.id,status:row.status,response_due_at:row.response_due_at,served_at:row.served_at,accepted_at:row.accepted_at,full_name:row.full_name,email:row.email,firm_name:row.firm_name,enrolment_number:row.enrolment_number,service_method:clean(service.service_method||"",160),service_reference:clean(service.service_reference||"",120)};});
+      res.json({access});
     } catch(e) {console.error("[advocate access list]",e.message);res.status(503).json({error:"Advocate access records could not be loaded."});}
   });
 
