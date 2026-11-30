@@ -83,6 +83,21 @@ The server runs on port 3000 by default. The database schema is applied automati
 
 Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
 
+
+## Synthetic casework test dataset
+
+The repository includes a **300-report synthetic dataset generator** covering 30 complaint patterns, all 47 counties, Magistrates' Courts, specialised courts, the High Court, ELC, ELRC, Court of Appeal, Supreme Court and selected tribunals/administrative forums. Each record uses fictional complainant and advocate identities, synthetic court file references, fabricated events and clearly marked demo evidence. No real complaint is represented.
+
+After the application has deployed and its schema migration has run, use the Render Shell or a local environment connected to the intended **test database**:
+
+- `npm run seed:demo` — insert 300 demo records using transparent rule-based intake classifications.
+- `npm run seed:demo:ai` — classify the synthetic reports in batches with the configured Groq model before inserting them. This makes external AI requests and may consume API quota.
+- `npm run reset:demo` — remove only the batch created by this seeder (`ACC-DEMO-300-V1)); it does not delete ordinary cases.
+
+The seeder requires an explicit confirmation flag, refuses to duplicate an existing batch, encrypts complaint particulars and sample PDF evidence using the application's `APP_ENCRYPTION_KEY`, records test workflow states/scores/tasks, and creates **no email notifications**. It assigns cases across existing active officers/investigators when available. Task assignments remain unassigned to prevent synthetic task reminders from emailing real staff. If no officers exist, the cases remain unassigned until a supervisor assigns them.
+
+All references begin with `DEMO-ACC`; case summaries and tasks are labelled `[SYNTHETIC DEMO]` / `[DEMO]`. Due dates and stage histories are artificial workload fixtures, not statutory deadlines, real court events or proof of service. Seed only a test database: the sample records will appear in normal dashboards and aggregate reports. Use the demo batch filter/identifier when reviewing or cleaning up the data.
+
 ## API overview
 
 | Method | Endpoint | Access | Purpose |
