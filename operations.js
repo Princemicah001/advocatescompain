@@ -121,6 +121,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const c=await client.query('SELECT id,status,assigned_to FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[caseId]);
    if(!c.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
    const current=c.rows[0];
+   if(['Resolved','Closed','Withdrawn'].includes(current.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Tasks cannot be added to a concluded complaint.'});}
    if(!supervisor&&String(current.assigned_to||'')!==String(req.user.id)){await client.query('ROLLBACK');return res.status(403).json({error:'You may create tasks only for cases assigned to you.'});}
    if(requestedAssignee){
     const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[requestedAssignee]);
@@ -144,9 +145,10 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   const client=await pool.connect();let updated;
   try{
    await client.query('BEGIN');
-   const existing=await client.query('SELECT t.*,c.assigned_to case_assigned_to FROM cases c JOIN case_tasks t ON t.case_id=c.id WHERE t.id=$1 FOR UPDATE OF c,t',[req.params.id]);
+   const existing=await client.query('SELECT t.*,c.assigned_to case_assigned_to,c.status case_status FROM cases c JOIN case_tasks t ON t.case_id=c.id WHERE t.id=$1 FOR UPDATE OF c,t',[req.params.id]);
    if(!existing.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Task not found.'});}
    const current=existing.rows[0];
+   if(['Resolved','Closed','Withdrawn'].includes(current.case_status)&&((req.body.status!==undefined&&!['Completed','Cancelled'].includes(req.body.status))||req.body.assigned_to!==undefined||req.body.due_at!==undefined)){await client.query('ROLLBACK');return res.status(409).json({error:'Concluded complaints only allow existing tasks to be completed or cancelled.'});}
    if(!supervisor&&(String(current.case_assigned_to||'')!==String(req.user.id)||(current.assigned_to&&String(current.assigned_to)!==String(req.user.id)))){await client.query('ROLLBACK');return res.status(403).json({error:'You may update only tasks for cases assigned to you.'});}
    if(!supervisor&&(req.body.assigned_to!==undefined||req.body.due_at!==undefined)){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may reassign a task or change its due date.'});}
    const allowed=['Open','In progress','Blocked','Completed','Cancelled'],sets=[],values=[];
