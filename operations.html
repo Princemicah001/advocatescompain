@@ -178,6 +178,18 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
  .resource-links{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+#staffDirectory{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.staff-card{padding:13px;border:1px solid var(--admin-line);border-radius:5px;background:#fbfcfc;min-width:0}
+.staff-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.staff-card-head strong{font-size:13px;color:var(--admin-navy)}
+.staff-card-head small{display:block;color:var(--admin-muted);font-size:10px;overflow-wrap:anywhere}
+.staff-card-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:0 9px}
+.staff-card-controls .field{margin:7px 0}
+.staff-card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.staff-card-actions .btn{min-height:40px}
+@media(min-width:720px){#staffDirectory{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-card-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 </style>
 <style id="embedded-operations">
 body.embedded-operations>.top{display:none!important}
@@ -211,6 +223,7 @@ body.embedded-operations .footer{padding-bottom:28px}
     <button class="tab active" data-tab="overview" onclick="showTab('overview')"><span class="nav-number">01</span><span>Dashboard</span></button>
     <button class="tab" data-tab="workflow" onclick="showTab('workflow')"><span class="nav-number">02</span><span>Tasks</span></button>
     <button class="tab" data-tab="assignment" onclick="showTab('assignment')"><span class="nav-number">03</span><span>Case support</span></button>
+    <button id="staffTabButton" class="tab hidden" data-tab="staff" onclick="showTab('staff')"><span class="nav-number">06</span><span>Staff accounts</span></button>
     <div class="nav-divider"></div>
     <div class="nav-label">RESOURCES</div>
     <button class="tab" data-tab="legal" onclick="showTab('legal')"><span class="nav-number">04</span><span>Legal resources</span></button>
@@ -421,15 +434,39 @@ body.embedded-operations .footer{padding-bottom:28px}
     </div>
   </section>
 
+  <section id="tab-staff" class="page-section hidden">
+    <div class="section-intro"><div><h2>Staff accounts</h2><p>Create officer and investigator accounts, allocate capacity and manage access.</p></div><button class="btn secondary" onclick="loadStaff()">Refresh staff</button></div>
+    <div class="panel">
+      <h2>Create a staff account</h2>
+      <p class="muted">Use a unique email address and a temporary password of at least 12 characters. Share credentials securely.</p>
+      <form id="staffForm" class="form-card">
+        <div class="formgrid">
+          <div class="field"><label>Full name</label><input name="name" required maxlength="150"></div>
+          <div class="field"><label>Email address</label><input name="email" type="email" required maxlength="180"></div>
+        </div>
+        <div class="formgrid">
+          <div class="field"><label>Role</label><select name="role"><option value="officer">Case officer</option><option value="investigator">Investigator</option><option value="reviewer">Reviewer / supervisor</option><option value="admin">Administrator</option></select></div>
+          <div class="field"><label>Initial password</label><input name="password" type="password" minlength="12" required autocomplete="new-password"></div>
+        </div>
+        <div class="actions"><button class="btn">Create staff account</button><span id="staffFormMessage" class="muted" role="status"></span></div>
+      </form>
+    </div>
+    <div class="panel">
+      <div class="panel-heading"><div><h2>Staff directory</h2><p>Manage roles, workload capacity and account access.</p></div></div>
+      <div id="staffDirectory" class="staff-directory"><p class="muted">Loading staff accounts…</p></div>
+    </div>
+  </section>
+
   <div class="footer">Confidential administration workspace. Reports reflect recorded system data. AI outputs and workload scores are advisory; authorised officers retain decision-making responsibility.</div>
 </main>
 
 
 
 <script>
+let operationsRole=null,operationsUserId=null;
 const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
 const embeddedOperations=new URLSearchParams(location.search).get('embed')==='1';if(embeddedOperations)document.body.classList.add('embedded-operations');function logout(){if(window.parent!==window)window.parent.postMessage({type:'acc-operations-logout'},location.origin);localStorage.removeItem(tokenKey);location.href='/staff';}
-function showTab(name){const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],legal:['Legal resources','Official legal sources and the reviewed internal reference library.'],email:['Email issues','Review and retry messages that could not be delivered.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','legal','email'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='legal')loadSources();if(name==='email')loadEmailQueue();}
+function showTab(name){if(name==='staff'&&operationsRole!=='admin')return showTab('overview');const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],legal:['Legal resources','Official legal sources and the reviewed internal reference library.'],email:['Email issues','Review and retry messages that could not be delivered.'],staff:['Staff accounts','Manage Commission personnel and their access.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','legal','email','staff'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='legal')loadSources();if(name==='email')loadEmailQueue();if(name==='staff')loadStaff();}
 function barRows(items,label='label',value='count'){const max=Math.max(1,...items.map(x=>Number(x[value]||0)));return items.length?items.map(x=>'<div class="bar"><span>'+esc(x[label])+'</span><div class="rail"><i style="width:'+Math.round(Number(x[value]||0)/max*100)+'%"></i></div><b>'+Number(x[value]||0)+'</b></div>').join(''):'<p class="muted">No records available.</p>';}
 const countyPoints=[['Nairobi',-1.29,36.82],['Mombasa',-4.04,39.66],['Kiambu',-1.17,36.83],['Nakuru',-0.30,36.07],['Kisumu',-0.09,34.77],['Uasin Gishu',0.51,35.27],['Machakos',-1.52,37.26],['Kajiado',-2.10,36.78],['Meru',0.05,37.65],['Nyeri',-0.42,36.95],['Kakamega',0.28,34.75],['Kilifi',-3.22,40.12],['Garissa',-0.45,39.64],['Bungoma',0.57,34.56],['Trans Nzoia',1.02,35.00],['Embu',-0.54,37.46],['Kericho',-0.37,35.28],['Narok',-1.08,35.87],['Turkana',3.12,35.60],['Marsabit',2.33,37.99],['Isiolo',0.35,37.58],['Taita Taveta',-3.40,38.36],['Laikipia',0.36,36.78],['Homa Bay',-0.53,34.46],['Busia',0.46,34.11]];
 function renderMap(rows){const values=new Map(rows.map(x=>[x.label,Number(x.count)])),max=Math.max(1,...rows.map(x=>Number(x.count)));$('mapDots').innerHTML=countyPoints.map(([name,lat,lon])=>{const x=80+(lon-34)/8*390,y=35+(4-lat)/9*320,n=values.get(name)||0,r=4+Math.sqrt(n/max)*12;return '<g><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#31536a" fill-opacity=".82" stroke="#fff" stroke-width="1.5"><title>'+esc(name)+': '+n+' complaints</title></circle><text x="'+(x+7)+'" y="'+(y-7)+'" font-size="9" fill="#263b4b">'+esc(name)+'</text></g>';}).join('');}
@@ -449,9 +486,39 @@ $('researchForm').addEventListener('submit',async e=>{e.preventDefault();const d
 async function loadEmailQueue(){try{const d=await api('/staff/notifications?status=failed');$('emailQueue').innerHTML=d.notifications.length?'<div class="table-wrap"><table class="email-table"><thead><tr><th>Subject</th><th>Recipient</th><th>Attempts</th><th>Error</th><th>Action</th></tr></thead><tbody>'+d.notifications.map(n=>'<tr><td data-label="Subject">'+esc(n.subject)+'</td><td data-label="Recipient">'+esc(n.recipient)+'</td><td data-label="Attempts">'+n.attempts+'</td><td data-label="Error">'+esc(n.last_error||'Unknown')+'</td><td data-label="Action"><button id="retry-'+esc(n.id)+'" class="btn secondary" onclick="retryEmail(\''+n.id+'\')">Retry</button></td></tr>').join('')+'</tbody></table></div>':'No failed emails in the queue.';}catch(e){$('emailQueue').textContent=e.message;}}
 async function retryEmail(id){const button=$('retry-'+id);if(button){button.disabled=true;button.textContent='Processing…';}try{const result=await api('/staff/notifications/'+id+'/retry',{method:'POST',body:'{}'});await loadEmailQueue();alert(result.delivery?.sent?'Email sent successfully.':(result.delivery?.reason||'Retry attempted. Check the queue for the latest status.'));}catch(e){await loadEmailQueue();alert(e.message+(e.status===409?' The queue has been refreshed to show its current state.':''));}finally{const current=$('retry-'+id);if(current){current.disabled=false;current.textContent='Retry';}}}
 
+
+async function checkAdminFeatures(){
+ try{const me=await api('/auth/me');operationsRole=me.user.role;operationsUserId=me.user.id;if(operationsRole==='admin')$('staffTabButton').classList.remove('hidden');}
+ catch(e){operationsRole=null;}
+}
+async function loadStaff(){
+ if(operationsRole!=='admin')return;
+ $('staffDirectory').innerHTML='<p class="muted">Loading staff accounts…</p>';
+ try{
+  const d=await api('/staff/users');
+  $('staffDirectory').innerHTML=(d.users||[]).length?d.users.map(u=>'<article class="staff-card"><div class="staff-card-head"><div><strong>'+esc(u.full_name)+'</strong><small>'+esc(u.email)+'</small></div><span class="pill '+(u.active?'ok':'overdue')+'">'+(u.active?'Active':'Inactive')+'</span></div><div class="staff-card-controls"><div class="field"><label>Role</label><select id="staff-role-'+esc(u.id)+'">'+[['officer','Case officer'],['investigator','Investigator'],['reviewer','Reviewer / supervisor'],['admin','Administrator']].map(([v,t])=>'<option value="'+v+'" '+(u.role===v?'selected':'')+'>'+t+'</option>').join('')+'</select></div><div class="field"><label>Maximum active cases</label><input id="staff-capacity-'+esc(u.id)+'" type="number" min="1" max="200" value="'+Number(u.max_active_cases||25)+'"></div><div class="field" style="grid-column:1/-1"><label>Speciality / experience (optional)</label><input id="staff-speciality-'+esc(u.id)+'" maxlength="180" value="'+esc(u.speciality||'')+'" placeholder="e.g. Conveyancing, client funds, litigation"></div></div><div class="staff-card-actions"><button class="btn secondary" onclick="saveStaff(\''+esc(u.id)+'\')">Save account settings</button>'+(u.id===operationsUserId?'<span class="muted">Current account</span>':'<button class="btn '+(u.active?'red':'secondary')+'" onclick="setStaffActive(\''+esc(u.id)+'\','+(!u.active)+')">'+(u.active?'Deactivate':'Reactivate')+'</button>')+'</div></article>').join(''):'<p class="muted">No staff accounts found.</p>';
+ }catch(e){$('staffDirectory').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
+}
+async function saveStaff(id){
+ const payload={role:$('staff-role-'+id).value,max_active_cases:Number($('staff-capacity-'+id).value),speciality:$('staff-speciality-'+id).value};
+ try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)});await loadStaff();}
+ catch(e){alert(e.message);}
+}
+async function setStaffActive(id,active){
+ if(!confirm((active?'Reactivate':'Deactivate')+' this staff account?'))return;
+ try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({active})});await loadStaff();}
+ catch(e){alert(e.message);}
+}
+$('staffForm').addEventListener('submit',async e=>{
+ e.preventDefault();const message=$('staffFormMessage'),payload=Object.fromEntries(new FormData(e.target));
+ message.textContent='Creating account…';
+ try{const result=await api('/staff/users',{method:'POST',body:JSON.stringify(payload)});message.textContent='Created '+result.user.full_name+'.';e.target.reset();await loadStaff();}
+ catch(error){message.textContent=error.message;}
+});
+
 $('managementForm').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.provider_consent=true;$('managementResult').innerHTML='<p class="load">Analysing aggregated operational data…</p>';try{const r=await api('/staff/management/ask',{method:'POST',body:JSON.stringify(d)});$('managementResult').innerHTML='<div class="result"><b>Analysis</b><p>'+esc(r.answer)+'</p>'+(r.key_findings||[]).map(x=>'<p>• '+esc(x)+'</p>').join('')+'<p class="muted">'+esc(r.limitations)+'</p></div>';}catch(x){$('managementResult').textContent=x.message;}});
 
-if(token){$('app').classList.remove('hidden');refreshAll();}else $('login').classList.remove('hidden');
+if(token){$('app').classList.remove('hidden');refreshAll();checkAdminFeatures();}else $('login').classList.remove('hidden');
 if(embeddedOperations&&window.parent!==window){
  const reportHeight=()=>window.parent.postMessage({type:'acc-operations-height',height:document.documentElement.scrollHeight},location.origin);
  const observer=new MutationObserver(reportHeight);
