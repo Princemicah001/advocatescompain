@@ -86,17 +86,32 @@ Never commit .env, database credentials, Groq keys, JWT secrets or encryption ke
 
 ## Synthetic casework test dataset
 
-The repository includes a **300-report synthetic dataset generator** covering 30 complaint patterns across all nine intake categories, all 47 counties, 35 courts and forums, and seven fictional advocate seniority profiles. The records span Magistrates' Courts, specialised courts, the High Court, ELC, ELRC, Court of Appeal, Supreme Court and selected tribunals/administrative forums. They include fabricated court references, evidence PDFs, workflow histories, tasks and public concern/withdrawal requests. No real complaint is represented.
+The repository includes a **300-report synthetic dataset generator** covering 30 complaint patterns across all nine intake categories, all 47 counties, 35 courts and forums, and seven fictional advocate seniority profiles. Records include fabricated court references, sample evidence PDFs, workflow histories, tasks, and public concern/withdrawal requests. No real person, complaint, or court proceeding is represented.
 
-After the application has deployed and its schema migration has run, use the Render Shell or a local environment connected to the intended **test database**:
+After the application has deployed and its schema migration has run, use the Render Shell or a local environment connected to the intended **test database**.
 
-- `npm run seed:demo` — insert 300 demo records using transparent rule-based intake classifications.
-- `npm run seed:demo:ai` — classify the synthetic reports in batches with the configured Groq model before inserting them. This makes external AI requests and may consume API quota.
-- `npm run reset:demo` — remove only the batch created by this seeder (`ACC-DEMO-300-V1)); it does not delete ordinary cases.
+**Local Windows setup**
 
-The seeder requires an explicit confirmation flag, refuses to duplicate an existing batch, encrypts complaint particulars and sample PDF evidence using the application's `APP_ENCRYPTION_KEY`, records test workflow states/scores/tasks, and creates **no email notifications**. It assigns cases across existing active officers/investigators when available. Task assignments remain unassigned to prevent synthetic task reminders from emailing real staff. If no officers exist, the cases remain unassigned until a supervisor assigns them.
+Pull the latest repository changes, then create a .env file in the repository root. Use the **External Database URL** from your Render PostgreSQL database's Connect page because your Windows computer is outside Render's private network. Keep the .env file out of Git.
 
-All references begin with `DEMO-ACC`; case summaries and tasks are labelled `[SYNTHETIC DEMO]` / `[DEMO]`. Due dates and stage histories are artificial workload fixtures, not statutory deadlines, real court events or proof of service. Seed only a test database: the sample records will appear in normal dashboards and aggregate reports. Use the visible `DEMO-ACC` references to identify records in the interface; use `npm run reset:demo` to remove the batch.
+~~~env
+DATABASE_URL=<Render External Database URL, including sslmode=require>
+APP_ENCRYPTION_KEY=<the exact APP_ENCRYPTION_KEY configured on the application>
+GROQ_API_KEY=<your Groq API key>
+GROQ_MODEL=openai/gpt-oss-120b
+~~~
+
+The encryption key must be the same key used by the deployed application; otherwise the application may be unable to decrypt the synthetic complaint details. Never paste database credentials or API keys into source files, commits, or chat. If running the script inside the Render Shell instead, use the service's existing environment and internal database URL.
+
+**Commands**
+
+- npm run seed:demo — insert 300 demo records using transparent rule-based intake classifications.
+- npm run seed:demo:ai — classify the synthetic reports with Groq before inserting them. AI requests use smaller batches, observe token-reset headers, retry HTTP 429 responses, and split oversized HTTP 413 batches. Any batch that still fails uses the rule-based fallback; the final summary reports AI and fallback counts.
+- npm run reset:demo — remove only the batch created by this seeder (ACC-DEMO-300-V1); it does not delete ordinary cases.
+
+The seeder requires explicit confirmation, checks the database connection and demo schema **before making AI requests**, refuses to duplicate an existing batch, encrypts complaint particulars and sample PDF evidence using the application's APP_ENCRYPTION_KEY, and creates **no email notifications**. It assigns cases across existing active officers/investigators when available. If no officers exist, cases remain unassigned until a supervisor assigns them.
+
+All references begin with DEMO-ACC; case summaries and tasks are labelled [SYNTHETIC DEMO] / [DEMO]. Due dates and stage histories are artificial workload fixtures, not statutory deadlines, real court events, or proof of service. Seed only a test database: sample records appear in normal dashboards and aggregate reports. Use the visible DEMO-ACC references to identify records in the interface; run npm run reset:demo to remove this batch.
 
 ## API overview
 
