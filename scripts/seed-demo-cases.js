@@ -37,9 +37,9 @@ let groqRateState=null;
 function durationMs(value){
   if(value===null||value===undefined||value==='')return 0;
   const raw=String(value).trim();
-  if(/^\\d+(?:\\.\\d+)?$/.test(raw))return Math.max(0,Number(raw)*1000);
+  if(/^\d+(?:\.\d+)?$/.test(raw))return Math.max(0,Number(raw)*1000);
   let total=0,matched=false;
-  const pattern=/(\\d+(?:\\.\\d+)?)(ms|s|m|h)/g;
+  const pattern=/(\d+(?:\.\d+)?)(ms|s|m|h)/g;
   let part;
   while((part=pattern.exec(raw))!==null){
     matched=true;
@@ -132,7 +132,7 @@ async function classifyBatch(batch){
   await waitForGroqBudget(estimateGroqTokens(batch,maxTokens));
   const messages=[
     {role:'system',content:'You are an administrative intake assistant for a Kenyan advocates complaints prototype. Every item is synthetic test data. Classify each report neutrally for administrative triage only. Allegations are not findings. Never infer guilt, credibility, liability, professional misconduct or an outcome. Do not invent law, court events or statutory deadlines. Use only the supplied facts. Return JSON only in this exact shape: {"cases":[{"sequence":1,"category":"one allowed category","priority":"Low|Normal|High|Urgent","summary":"maximum 35 words","rationale":"maximum 35 words, based only on facts supplied","confidence":0.0,"recommended_department":"short unit name","next_steps":["step 1","step 2"]}]}. Allowed categories: '+CATEGORIES.join('; ')+'. A missing fact should be identified as missing, not assumed. Prioritise only explicitly time-sensitive facts.'},
-    {role:'user',content:'Classify these synthetic complaint reports independently. Keep the sequence number unchanged. Reports:\\n'+JSON.stringify(input)}
+    {role:'user',content:'Classify these synthetic complaint reports independently. Keep the sequence number unchanged. Reports:\n'+JSON.stringify(input)}
   ];
   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
     method:'POST',
@@ -398,7 +398,7 @@ async function main(){
   if(!exportOnly&&!process.env.DATABASE_URL){
     throw new Error('DATABASE_URL is required for database seeding. No Groq requests were sent and no records were inserted. Set DATABASE_URL in your local .env to your target PostgreSQL database, or use --export-only.');
   }
-  if(!exportOnly)key();
+  if(!exportOnly&&!has('--reset'))key();
   if(useAi&&!process.env.GROQ_API_KEY)throw new Error('--ai requires GROQ_API_KEY.');
   if(has('--reset')){
     if(exportOnly)throw new Error('--reset cannot be combined with --export-only.');
