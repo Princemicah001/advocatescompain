@@ -28,7 +28,8 @@ assert.match(agent, /roles\("officer","investigator"\)/);
 assert.match(agent, /WHERE c\.assigned_to=\$1/);
 
 // Task list, creation and updates must all enforce assignment ownership.
-assert.match(operations, /if\(!\['admin','reviewer'\]\.includes\(req\.user\.role\)\)[\s\S]*?c\.assigned_to=\$\d+/);
+assert.match(operations, /if\(!\['admin','reviewer'\]\.includes\(req\.user\.role\)\)\{vals\.push\(req\.user\.id\);where\.push\('c\.assigned_to=\$'\+vals\.length\);where\.push\('\(t\.assigned_to=\$'\+vals\.length\+' OR t\.assigned_to IS NULL\)'\);\}/);
+assert.match(operations, /JOIN cases c ON c\.id=t\.case_id[\s\S]*?\+\(where\.length\?'WHERE '\+where\.join\(' AND '\):''\)/);
 assert.match(operations, /You may create tasks only for cases assigned to you/);
 assert.match(operations, /You may update only tasks for cases assigned to you/);
 
