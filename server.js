@@ -700,7 +700,7 @@ app.post('/api/staff/notifications/:id/retry',auth,roles('admin'),async(req,res)
  const result=await deliverClaimedNotification(n);
  res.status(202).json({notification:{id:n.id,status:result.sent?'sent':'failed',attempts:n.attempts},delivery:result});
 });
-app.get('/api/staff/directory',auth,async(req,res)=>{const r=await pool.query('SELECT id,full_name,role FROM staff_users WHERE active=TRUE ORDER BY full_name');res.json({users:r.rows});});
+app.get('/api/staff/directory',auth,roles('admin','reviewer'),async(req,res)=>{const r=await pool.query('SELECT id,full_name,role FROM staff_users WHERE active=TRUE ORDER BY full_name');res.json({users:r.rows});});
 app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{const r=await pool.query('SELECT id,full_name,email,role,active,max_active_cases,speciality,created_at FROM staff_users ORDER BY full_name');res.json({users:r.rows});});
 app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),p=String(req.body.password||''),role=req.body.role;if(!n||!e||p.length<12||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Name, email, role and password (12+ characters) required.'});try{const r=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,full_name,email,role,active',[n,e,await bcrypt.hash(p,12),role]);await audit(req,'staff.create','user',r.rows[0].id);res.status(201).json({user:r.rows[0]});}catch(x){if(x.code==='23505')return res.status(409).json({error:'Email already exists.'});throw x;}});
 app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
