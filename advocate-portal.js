@@ -57,9 +57,12 @@ module.exports = function registerAdvocatePortal(ctx) {
       const hash=await bcrypt.hash(password,12),client=await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query("UPDATE advocate_users SET password_hash=$1,email_verified_at=NOW(),updated_at=NOW() WHERE id=$2 AND password_hash IS NULL",[hash,row.advocate_id]);
-        await client.query("UPDATE case_advocate_access SET status='active',accepted_at=NOW(),updated_at=NOW() WHERE id=$1 AND status='invited'",[row.access_id]);
-        await client.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1 AND used_at IS NULL",[row.invitation_id]);
+        const passwordSet=await client.query("UPDATE advocate_users SET password_hash=$1,email_verified_at=NOW(),updated_at=NOW() WHERE id=$2 AND password_hash IS NULL AND active=TRUE RETURNING id",[hash,row.advocate_id]);
+        if(!passwordSet.rowCount)throw Error("This invitation has already been activated. Sign in to your advocate account.");
+        const accessActivated=await client.query("UPDATE case_advocate_access SET status='active',accepted_at=NOW(),updated_at=NOW() WHERE id=$1 AND status='invited' RETURNING id",[row.access_id]);
+        if(!accessActivated.rowCount)throw Error("This invitation is no longer awaiting activation.");
+        const invitationUsed=await client.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1 AND used_at IS NULL RETURNING id",[row.invitation_id]);
+        if(!invitationUsed.rowCount)throw Error("This invitation has already been used.");
         await client.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.invitation.accept','advocate_case_access',$1,$2)",[String(row.access_id),JSON.stringify({advocate_id:row.advocate_id,portal:"advocate"})]);
         await client.query("COMMIT");
       } catch(e) { await client.query("ROLLBACK"); throw e; } finally { client.release(); }
@@ -168,7 +171,7 @@ module.exports = function registerAdvocatePortal(ctx) {
       const docs=[];
       for(const file of(req.files||[])){
         const encrypted=encryptFile(file.buffer);
-        const r=await pool.query("INSERT INTO advocate_submission_documents(submission_id,filename,mime_type,byte_size,content,iv,auth_tag) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,mime_type,byte_size,uploaded_at",[s.rows[0].id,clean(file.originalname,180),file.mimetype,file.size,encrypted.data,encrypted.iv,encrypted.tag]);
+        const r=await pool.query("INSERT INTO advocate_submission_documents(submission_id,filename,mime_type,byte_size,content,iv,auth_tag) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,mime_type,byte_size,uploaded_at",[s.rows[0].id,clean(String(file.originalname||"").split(/[\\/]/).pop(),180),file.mimetype,file.size,encrypted.data,encrypted.iv,encrypted.tag]);
         docs.push(r.rows[0]);try{file.buffer.fill(0);}catch{}
       }
       await pool.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.submission.documents','advocate_submission',$1,$2)",[String(req.params.id),JSON.stringify({advocate_id:req.advocate.id,file_count:docs.length})]);
