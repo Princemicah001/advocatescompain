@@ -707,6 +707,7 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
  const fields=[],values=[];
  if(req.body.role!==undefined){
   if(!['admin','officer','investigator','reviewer'].includes(req.body.role))return res.status(400).json({error:'Choose a valid staff role.'});
+  if(req.params.id===req.user.id&&req.body.role!=='admin')return res.status(409).json({error:'You cannot remove administrator privileges from your own active session.'});
   values.push(req.body.role);fields.push('role=$'+values.length);
  }
  if(req.body.active!==undefined){
