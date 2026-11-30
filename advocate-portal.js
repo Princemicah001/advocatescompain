@@ -1,17 +1,24 @@
 const crypto = require("crypto");
 
 module.exports = function registerAdvocatePortal(ctx) {
-  const { app, pool, auth, roles, clean, audit, sendCaseEmail, enc, dec, jwt, bcrypt, rateLimit, upload, encryptFile, decryptFile } = ctx;
+  const { app, pool, auth, roles, clean, audit, sendCaseEmail, enc, dec, jwt, bcrypt, rateLimit, upload, validateUploads, encryptFile, decryptFile } = ctx;
   const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 
-  function advocateAuth(req,res,next) {
+  async function advocateAuth(req,res,next) {
     try {
-      const raw=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
+      if(req.advocateAuthChecked){res.setHeader("Cache-Control","no-store, private");return next();}
+      const raw=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
       if(!raw) throw Error("Missing token");
-      const user=jwt.verify(raw,process.env.JWT_SECRET);
-      if(user.portal!=="advocate" || user.role!=="advocate") return res.status(403).json({error:"An advocate portal session is required."});
-      req.advocate=user; next();
-    } catch { return res.status(401).json({error:"Sign in to the advocate portal to continue."}); }
+      const payload=jwt.verify(raw,process.env.JWT_SECRET);
+      if(payload.portal!=="advocate" || payload.role!=="advocate" || !payload.id) return res.status(403).json({error:"An advocate portal session is required."});
+      const account=await pool.query("SELECT id,email,full_name,active FROM advocate_users WHERE id=$1 LIMIT 1",[payload.id]);
+      if(!account.rowCount||!account.rows[0].active)throw Error("Advocate account is inactive");
+      const current=account.rows[0];
+      req.advocate={id:current.id,email:current.email,name:current.full_name,role:"advocate",portal:"advocate"};
+      req.advocateAuthChecked=true;
+      res.setHeader("Cache-Control","no-store, private");
+      next();
+    } catch { return res.status(401).json({error:"Sign in to the advocate portal to continue. Your account may be inactive or your session may have expired."}); }
   }
   const tokenHash=value=>crypto.createHash("sha256").update(String(value)).digest("hex");
   const validEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -154,7 +161,7 @@ module.exports = function registerAdvocatePortal(ctx) {
     } catch(e) { console.error("[advocate submission]",e.message);res.status(503).json({error:"The submission could not be recorded. Please retry."}); }
   });
 
-  app.post("/api/advocate/submissions/:id/documents",advocateAuth,upload.array("documents",5),async(req,res)=>{
+  app.post("/api/advocate/submissions/:id/documents",advocateAuth,upload.array("documents",5),validateUploads,async(req,res)=>{
     try {
       const s=await pool.query("SELECT sub.id,sub.case_id FROM advocate_submissions sub JOIN case_advocate_access a ON a.id=sub.access_id WHERE sub.id=$1 AND sub.advocate_id=$2 AND a.status='active'",[req.params.id,req.advocate.id]);
       if(!s.rowCount) return res.status(404).json({error:"Submission not found for this advocate."});
