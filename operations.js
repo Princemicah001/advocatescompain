@@ -51,7 +51,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const conditions=isOverdue
     ?"t.due_at<NOW()"
     :"t.due_at>NOW() AND t.due_at<=NOW()+INTERVAL '24 hours'";
-   const found=await client.query("SELECT t.id,t.case_id,t.title,t.due_at,c.reference,u.id staff_id,u.email FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.id=$1 AND t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND u.active=TRUE AND t."+flag+" IS NULL AND "+conditions+" FOR UPDATE OF t,c,u",[candidate.id]);
+   const found=await client.query("SELECT t.id,t.case_id,t.title,t.due_at,c.reference,u.id staff_id,u.email FROM cases c JOIN case_tasks t ON t.case_id=c.id JOIN staff_users u ON u.id=t.assigned_to WHERE t.id=$1 AND t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND u.active=TRUE AND t."+flag+" IS NULL AND "+conditions+" FOR UPDATE OF t,c,u",[candidate.id]);
    if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return false;}
    task=found.rows[0];
    const marked=await client.query("UPDATE case_tasks SET "+flag+"=NOW(),updated_at=NOW() WHERE id=$1 AND "+flag+" IS NULL RETURNING id",[task.id]);
