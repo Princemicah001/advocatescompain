@@ -64,13 +64,13 @@ assert.match(server, /ON CONFLICT\(email\) DO NOTHING RETURNING id/,
 assert.match(server, /WHERE is_demo_data=FALSE/,
   'Public statistics must exclude synthetic demo records.');
 assert.match(agent, /c\.is_demo_data/);
-assert.match(agent, /status NOT IN \\('Resolved','Closed','Withdrawn'\\)/,
+assert.match(agent, /status NOT IN \('Resolved','Closed','Withdrawn'\)/,
   'Agent queues must not count concluded cases as active work.');
-assert.match(advocate, /case_advocate_access a JOIN cases c[\\s\\S]*?a\.status='active' LIMIT 1 FOR UPDATE OF a/,
+assert.match(advocate, /case_advocate_access a JOIN cases c[\s\S]*?a\.status='active' LIMIT 1 FOR UPDATE OF a/,
   'Advocate submissions must lock and recheck case access before saving.');
-assert.match(advocate, /case_advocate_access a ON a\.id=sub\.access_id[\\s\\S]*?a\.status='active' FOR UPDATE OF a/,
+assert.match(advocate, /case_advocate_access a ON a\.id=sub\.access_id[\s\S]*?a\.status='active' FOR UPDATE OF a/,
   'Advocate document uploads must stop if access is revoked and lock the access row.');
-assert.match(advocate, /No partial upload was retained[\\s\\S]*?file\.buffer\?\.fill\(0\)/,
+assert.match(advocate, /No partial upload was retained[\s\S]*?file\.buffer\?\.fill\(0\)/,
   'Advocate multi-file uploads must be atomic and clear in-memory file buffers.');
 assert.match(agentHtml, /c\.is_demo_data\?'<span class="tag">DEMO DATA/);
 assert.match(agentHtml, /t\.is_demo_data\?'<span class="tag">DEMO DATA/);
