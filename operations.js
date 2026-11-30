@@ -50,7 +50,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  }
  function startTaskReminderWorker(){processTaskReminders().catch(e=>console.error('[task reminders startup]',e.message));const timer=setInterval(()=>processTaskReminders().catch(e=>console.error('[task reminders]',e.message)),15*60*1000);if(typeof timer.unref==='function')timer.unref();return timer;}
 
- app.get('/api/staff/operations/overview',auth,async(req,res)=>{
+ app.get('/api/staff/operations/overview',auth,roles('admin','reviewer'),async(req,res)=>{
   try{
    const [counts,tasks,workload,county,monthly,stages,categories,score]=await Promise.all([
     pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active,COUNT(*) FILTER(WHERE status='Received')::int received,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int concluded,COUNT(*) FILTER(WHERE due_at<NOW() AND status NOT IN ('Resolved','Closed','Withdrawn'))::int overdue_cases FROM cases"),
@@ -71,6 +71,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   if(req.query.assigned_to){vals.push(clean(req.query.assigned_to,50));where.push('t.assigned_to=$'+vals.length);}
   if(req.query.case_id){vals.push(clean(req.query.case_id,80));where.push('(c.id::text=$'+vals.length+' OR c.reference=$'+vals.length+')');}
   if(req.query.overdue==='true')where.push("t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled')");
+  if(!['admin','reviewer'].includes(req.user.role)){vals.push(req.user.id);where.push('c.assigned_to=$'+vals.length);where.push('(t.assigned_to=$'+vals.length+' OR t.assigned_to IS NULL)');}
   const limit=Math.min(200,Math.max(1,Number(req.query.limit)||100));
   const r=await pool.query("SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,creator.full_name created_by_name FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users creator ON creator.id=t.created_by "+(where.length?'WHERE '+where.join(' AND '):'')+" ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT "+limit,vals);
   res.json({tasks:r.rows});
@@ -79,13 +80,13 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   const caseId=clean(req.body.case_id,80),title=clean(req.body.title,180),description=clean(req.body.description,1500),type=clean(req.body.task_type||'review',40),priority=PRIORITIES.includes(req.body.priority)?req.body.priority:'Normal',assignee=req.body.assigned_to||null,due=req.body.due_at||null;
   if(!caseId||title.length<4)return res.status(400).json({error:'A case and task title of at least four characters are required.'});
   if(due&&Number.isNaN(Date.parse(due)))return res.status(400).json({error:'Enter a valid due date.'});
-  const c=await pool.query('SELECT id,status FROM cases WHERE id::text=$1 OR reference=$1',[caseId]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
-  if(assignee){const u=await pool.query('SELECT id FROM staff_users WHERE id=$1 AND active=TRUE',[assignee]);if(!u.rowCount)return res.status(400).json({error:'Selected staff member is not active.'});}if(assignee&&!['admin','reviewer'].includes(req.user.role)&&assignee!==req.user.id)return res.status(403).json({error:'Only supervisors may assign tasks to another staff member.'});
-  const t=await pool.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,$4,$5,'Open',$6,$7,$8,$9) RETURNING *",[c.rows[0].id,title,description,type,workflowStage(c.rows[0].status),priority,assignee,req.user.id,due]);
+  const c=await pool.query('SELECT id,status,assigned_to FROM cases WHERE id::text=$1 OR reference=$1',[caseId]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});const supervisor=['admin','reviewer'].includes(req.user.role);if(!supervisor&&String(c.rows[0].assigned_to||'')!==String(req.user.id))return res.status(403).json({error:'You may create tasks only for cases assigned to you.'});
+  if(assignee){const u=await pool.query('SELECT id FROM staff_users WHERE id=$1 AND active=TRUE',[assignee]);if(!u.rowCount)return res.status(400).json({error:'Selected staff member is not active.'});}if(!supervisor&&assignee&&assignee!==req.user.id)return res.status(403).json({error:'Agents may assign a task only to themselves.'});
+  const t=await pool.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,$4,$5,'Open',$6,$7,$8,$9) RETURNING *",[c.rows[0].id,title,description,type,workflowStage(c.rows[0].status),priority,supervisor?assignee:(assignee||req.user.id),req.user.id,due]);
   await audit(req,'task.create','case_task',t.rows[0].id,{case_id:c.rows[0].id});res.status(201).json({task:t.rows[0]});
  });
  app.patch('/api/staff/tasks/:id',auth,async(req,res)=>{
-  const existing=await pool.query('SELECT assigned_to FROM case_tasks WHERE id=$1',[req.params.id]);if(!existing.rowCount)return res.status(404).json({error:'Task not found.'});const supervisor=['admin','reviewer'].includes(req.user.role);if(!supervisor&&String(existing.rows[0].assigned_to||'')!==String(req.user.id))return res.status(403).json({error:'You may update only tasks assigned to you.'});if(!supervisor&&(req.body.assigned_to!==undefined||req.body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may reassign a task or change its due date.'});
+  const existing=await pool.query('SELECT t.assigned_to,c.assigned_to case_assigned_to FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1',[req.params.id]);if(!existing.rowCount)return res.status(404).json({error:'Task not found.'});const supervisor=['admin','reviewer'].includes(req.user.role);if(!supervisor&&(String(existing.rows[0].case_assigned_to||'')!==String(req.user.id)||(existing.rows[0].assigned_to&&String(existing.rows[0].assigned_to)!==String(req.user.id))))return res.status(403).json({error:'You may update only tasks for cases assigned to you.'});if(!supervisor&&(req.body.assigned_to!==undefined||req.body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may reassign a task or change its due date.'});
   const allowed=['Open','In progress','Blocked','Completed','Cancelled'],sets=[],vals=[];
   if(req.body.status!==undefined){if(!allowed.includes(req.body.status))return res.status(400).json({error:'Invalid task status.'});vals.push(req.body.status);sets.push('status=$'+vals.length);sets.push("completed_at=CASE WHEN $"+vals.length+"='Completed' THEN NOW() ELSE NULL END");}
   if(req.body.assigned_to!==undefined){if(req.body.assigned_to){const u=await pool.query('SELECT id FROM staff_users WHERE id=$1 AND active=TRUE',[req.body.assigned_to]);if(!u.rowCount)return res.status(400).json({error:'Selected staff member is not active.'});}vals.push(req.body.assigned_to||null);sets.push('assigned_to=$'+vals.length);}
@@ -111,7 +112,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   const mail=await sendCaseEmail(c.rows[0].id,u.rows[0].email,'Case assigned — '+c.rows[0].reference,'A case has been assigned to you: '+c.rows[0].reference+'. Sign in to the staff workspace to review the record and tasks.');
   res.json({assigned_to:u.rows[0],email:mail});
  });
- app.post('/api/staff/cases/:id/workflow/transition',auth,async(req,res)=>{
+ app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer'),async(req,res)=>{
   const c=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
   const from=c.rows[0].status,to=clean(req.body.to_status,40),reason=clean(req.body.reason,1200);
   if(!ALLOWED_TRANSITIONS[from]?.includes(to))return res.status(409).json({error:'This case-stage transition is not permitted. Current stage: '+from+'.'});
@@ -178,7 +179,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   }catch(e){console.error('[legal research]',e.message);res.status(e.name==='TimeoutError'?504:500).json({error:'Legal research could not be completed. Verify the source library and retry.'});}
  });
 
- app.post('/api/staff/management/ask',auth,rateLimit({windowMs:60000,limit:8,standardHeaders:true,legacyHeaders:false}),async(req,res)=>{
+ app.post('/api/staff/management/ask',auth,roles('admin','reviewer'),rateLimit({windowMs:60000,limit:8,standardHeaders:true,legacyHeaders:false}),async(req,res)=>{
   try{
    const question=clean(req.body.question,500);
    if(question.length<5)return res.status(400).json({error:'Enter a management question of at least five characters.'});
