@@ -33,6 +33,42 @@ function clean(value,max=600){
   return String(value===undefined||value===null?'':value).replace(/\u0000/g,'').trim().slice(0,max);
 }
 function pause(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+let groqRateState=null;
+function durationMs(value){
+  if(value===null||value===undefined||value==='')return 0;
+  const raw=String(value).trim();
+  if(/^\\d+(?:\\.\\d+)?$/.test(raw))return Math.max(0,Number(raw)*1000);
+  let total=0,matched=false;
+  const pattern=/(\\d+(?:\\.\\d+)?)(ms|s|m|h)/g;
+  let part;
+  while((part=pattern.exec(raw))!==null){
+    matched=true;
+    total+=Number(part[1])*({ms:1,s:1000,m:60000,h:3600000}[part[2]]);
+  }
+  return matched?Math.max(0,total):0;
+}
+function updateGroqRateState(response){
+  const remaining=Number(response.headers.get('x-ratelimit-remaining-tokens'));
+  const reset=durationMs(response.headers.get('x-ratelimit-reset-tokens'));
+  groqRateState={
+    remainingTokens:Number.isFinite(remaining)?remaining:null,
+    resetMs:reset
+  };
+}
+function estimateGroqTokens(batch,maxTokens){
+  const serialized=JSON.stringify(batch.map(report=>({
+    county:report.county,court:report.court.name,advocate_level:report.advocateLevel,
+    practice_area:report.scenario.work,narrative:report.narrative,remedies:report.data.s6_remedy
+  })));
+  return Math.ceil((serialized.length+2200)/3.2)+maxTokens;
+}
+async function waitForGroqBudget(estimatedTokens){
+  if(!groqRateState||groqRateState.remainingTokens===null||groqRateState.remainingTokens>=estimatedTokens)return;
+  const wait=Math.max(1000,groqRateState.resetMs||60000)+350;
+  console.log('[demo AI] Waiting '+Math.ceil(wait/1000)+'s for Groq token budget to reset.');
+  await pause(wait);
+  groqRateState=null;
+}
 function triageScore(data,priority){
   const base={Low:25,Normal:45,High:70,Urgent:90}[priority]||45;
   const text=JSON.stringify(data).toLowerCase();
@@ -92,17 +128,29 @@ async function classifyBatch(batch){
     narrative:report.narrative,
     remedies:report.data.s6_remedy
   }));
+  const maxTokens=Math.min(1800,350+batch.length*230);
+  await waitForGroqBudget(estimateGroqTokens(batch,maxTokens));
   const messages=[
-    {role:'system',content:'You are an administrative intake assistant for a Kenyan advocates complaints prototype. Every item is synthetic test data. Classify each report neutrally for administrative triage only. Allegations are not findings. Never infer guilt, credibility, liability, professional misconduct or an outcome. Do not invent law, court events or statutory deadlines. Use only the supplied facts. Return JSON only in this exact shape: {"cases":[{"sequence":1,"category":"one allowed category","priority":"Low|Normal|High|Urgent","summary":"maximum 50 words","rationale":"maximum 50 words, based only on facts supplied","confidence":0.0,"recommended_department":"short unit name","next_steps":["step 1","step 2"]}]}. Allowed categories: '+CATEGORIES.join('; ')+'. A missing fact should be identified as missing, not assumed. Prioritise only explicitly time-sensitive facts.'},
-    {role:'user',content:'Classify these synthetic complaint reports independently. Keep the sequence number unchanged. Reports:\n'+JSON.stringify(input)}
+    {role:'system',content:'You are an administrative intake assistant for a Kenyan advocates complaints prototype. Every item is synthetic test data. Classify each report neutrally for administrative triage only. Allegations are not findings. Never infer guilt, credibility, liability, professional misconduct or an outcome. Do not invent law, court events or statutory deadlines. Use only the supplied facts. Return JSON only in this exact shape: {"cases":[{"sequence":1,"category":"one allowed category","priority":"Low|Normal|High|Urgent","summary":"maximum 35 words","rationale":"maximum 35 words, based only on facts supplied","confidence":0.0,"recommended_department":"short unit name","next_steps":["step 1","step 2"]}]}. Allowed categories: '+CATEGORIES.join('; ')+'. A missing fact should be identified as missing, not assumed. Prioritise only explicitly time-sensitive facts.'},
+    {role:'user',content:'Classify these synthetic complaint reports independently. Keep the sequence number unchanged. Reports:\\n'+JSON.stringify(input)}
   ];
   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
     method:'POST',
     headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({model,messages,temperature:0.1,max_tokens:4200,response_format:{type:'json_object'}}),
+    body:JSON.stringify({model,messages,temperature:0.1,max_tokens:maxTokens,response_format:{type:'json_object'}}),
     signal:AbortSignal.timeout(45000)
   });
-  if(!response.ok)throw new Error('Groq API returned HTTP '+response.status+': '+(await response.text()).slice(0,240));
+  updateGroqRateState(response);
+  if(!response.ok){
+    const error=new Error('Groq API returned HTTP '+response.status+': '+(await response.text()).slice(0,240));
+    error.status=response.status;
+    error.retryMs=Math.max(
+      durationMs(response.headers.get('retry-after')),
+      durationMs(response.headers.get('x-ratelimit-reset-tokens')),
+      response.status===429?1000:0
+    );
+    throw error;
+  }
   const payload=await response.json();
   const parsed=parseJson(payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content);
   const entries=Array.isArray(parsed.cases)?parsed.cases:(Array.isArray(parsed.results)?parsed.results:[]);
@@ -117,22 +165,46 @@ async function buildAnalyses(reports,useAi){
     return {results,groqCount,fallbackCount,failedBatches};
   }
   if(!process.env.GROQ_API_KEY)throw new Error('GROQ_API_KEY is required when --ai is selected.');
-  const batchSize=10;
+  const batchSize=4;
   for(let offset=0;offset<reports.length;offset+=batchSize){
-    const batch=reports.slice(offset,offset+batchSize);
-    try{
-      const classified=await classifyBatch(batch);
-      for(const report of batch){
-        const value=classified.get(report.sequence);
-        if(value){results.set(report.sequence,value);groqCount++;}
-        else{results.set(report.sequence,fallbackAnalysis(report));fallbackCount++;}
+    const originalBatch=reports.slice(offset,offset+batchSize);
+    const pending=[originalBatch];
+    while(pending.length){
+      const batch=pending.shift();
+      let attempt=0;
+      while(true){
+        try{
+          const classified=await classifyBatch(batch);
+          for(const report of batch){
+            const value=classified.get(report.sequence);
+            if(value){results.set(report.sequence,value);groqCount++;}
+            else{results.set(report.sequence,fallbackAnalysis(report));fallbackCount++;}
+          }
+          await pause(900);
+          break;
+        }catch(error){
+          if(error.status===413&&batch.length>1){
+            const midpoint=Math.ceil(batch.length/2);
+            pending.unshift(batch.slice(midpoint));
+            pending.unshift(batch.slice(0,midpoint));
+            console.warn('[demo AI] Splitting an oversized batch of '+batch.length+' reports.');
+            break;
+          }
+          if(error.status===429&&attempt<3){
+            const wait=Math.max(error.retryMs||0,1000)+350;
+            console.warn('[demo AI] Rate limit reached; retrying batch after '+Math.ceil(wait/1000)+'s (attempt '+(attempt+1)+'/3).');
+            await pause(wait);
+            groqRateState=null;
+            attempt++;
+            continue;
+          }
+          failedBatches++;
+          console.error('[demo AI batch '+batch.map(x=>x.sequence).join(',')+'] '+clean(error.message,240));
+          for(const report of batch){results.set(report.sequence,fallbackAnalysis(report));fallbackCount++;}
+          break;
+        }
       }
-    }catch(error){
-      failedBatches++;
-      console.error('[demo AI batch '+(Math.floor(offset/batchSize)+1)+'] '+clean(error.message,240));
-      for(const report of batch){results.set(report.sequence,fallbackAnalysis(report));fallbackCount++;}
     }
-    if(offset+batchSize<reports.length)await pause(250);
   }
   return {results,groqCount,fallbackCount,failedBatches};
 }
@@ -321,11 +393,44 @@ async function main(){
   if(has('--help')||has('-h')){usage();return;}
   if(!has('--confirm-demo-seed')&&process.env.ALLOW_DEMO_SEED!=='YES')throw new Error('Explicit confirmation required. Add --confirm-demo-seed or set ALLOW_DEMO_SEED=YES.');
   const count=Number(arg('--count')||300);
-  const reports=generateDemoCases(count);
+  const exportOnly=has('--export-only');
   const useAi=has('--ai');
+  if(!exportOnly&&!process.env.DATABASE_URL){
+    throw new Error('DATABASE_URL is required for database seeding. No Groq requests were sent and no records were inserted. Set DATABASE_URL in your local .env to your target PostgreSQL database, or use --export-only.');
+  }
+  if(!exportOnly)key();
   if(useAi&&!process.env.GROQ_API_KEY)throw new Error('--ai requires GROQ_API_KEY.');
+  if(has('--reset')){
+    if(exportOnly)throw new Error('--reset cannot be combined with --export-only.');
+    const resetPool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:1});
+    const resetClient=await resetPool.connect();
+    try{
+      await resetClient.query('BEGIN');
+      const deleted=await resetClient.query('DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=$1 RETURNING id',[DEMO_BATCH_ID]);
+      await resetClient.query('COMMIT');
+      console.log('Deleted '+deleted.rowCount+' synthetic demo cases from batch '+DEMO_BATCH_ID+'.');
+    }catch(error){
+      try{await resetClient.query('ROLLBACK');}catch{}
+      throw error;
+    }finally{
+      resetClient.release();
+      await resetPool.end();
+    }
+    return;
+  }
+  if(!exportOnly){
+    const probePool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:1});
+    try{
+      await probePool.query('SELECT is_demo_data,demo_batch_id FROM cases LIMIT 0');
+    }catch(error){
+      throw new Error('PostgreSQL connection/schema check failed before any AI calls: '+error.message);
+    }finally{
+      await probePool.end();
+    }
+  }
+  const reports=generateDemoCases(count);
   const analyses=await buildAnalyses(reports,useAi);
-  if(has('--export-only')){
+  if(exportOnly){
     const output=path.resolve(arg('--output')||('demo-cases-'+count+'.json'));
     const json=reports.map(report=>({...report,analysis:analyses.results.get(report.sequence)}));
     fs.writeFileSync(output,JSON.stringify({notice:'SYNTHETIC TEST DATA ONLY. Not real complaints or court records.',demo_batch_id:DEMO_BATCH_ID,cases:json},null,2));
@@ -337,13 +442,6 @@ async function main(){
   const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:4});
   const client=await pool.connect();
   try{
-    if(has('--reset')){
-      await client.query('BEGIN');
-      const deleted=await client.query('DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=$1 RETURNING id',[DEMO_BATCH_ID]);
-      await client.query('COMMIT');
-      console.log('Deleted '+deleted.rowCount+' synthetic demo cases from batch '+DEMO_BATCH_ID+'.');
-      return;
-    }
     const existing=await client.query('SELECT COUNT(*)::int count FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=$1',[DEMO_BATCH_ID]);
     if(existing.rows[0].count>0)throw new Error('Batch '+DEMO_BATCH_ID+' already exists with '+existing.rows[0].count+' cases. Use --reset before reseeding this batch.');
     const staff=await client.query("SELECT id,role FROM staff_users WHERE active=TRUE AND role IN ('officer','investigator') ORDER BY created_at,id");
