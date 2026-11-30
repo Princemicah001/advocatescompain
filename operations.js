@@ -22,9 +22,9 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   'Tribunal referral':[['Prepare referral checklist','Verify jurisdiction, procedural prerequisites, evidence bundle and authorised approval.','referral']]
  };
  function workflowStage(status){return status==='Received'?'Intake':status==='Under review'?'Preliminary review':status==='Awaiting response'?'Response':status==='Investigation'?'Investigation':status==='ADR review'?'ADR':status==='Tribunal referral'?'Tribunal':status;}
- async function ensureStageTasks(caseId,status,actorId=null){
+ async function ensureStageTasks(caseId,status,actorId=null,db=pool){
   for(const [title,description,type] of (WORKFLOW_TASKS[status]||[])){
-   await pool.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by) SELECT $1,$2,$3,$4,$5,'Normal',$6 WHERE NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[caseId,title,description,type,workflowStage(status),actorId]);
+   await db.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by) SELECT $1,$2,$3,$4,$5,'Normal',$6 WHERE NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[caseId,title,description,type,workflowStage(status),actorId]);
   }
  }
  function operationalScores(c,form,documents=[]){
@@ -58,7 +58,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
     pool.query("SELECT u.id,u.full_name,u.role,u.speciality,u.max_active_cases,COUNT(DISTINCT c.id) FILTER(WHERE c.status NOT IN ('Resolved','Closed','Withdrawn'))::int active_cases,COUNT(DISTINCT t.id) FILTER(WHERE t.status NOT IN ('Completed','Cancelled'))::int open_tasks FROM staff_users u LEFT JOIN cases c ON c.assigned_to=u.id LEFT JOIN case_tasks t ON t.assigned_to=u.id WHERE u.active=TRUE GROUP BY u.id ORDER BY active_cases DESC,u.full_name"),
     pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') label,COUNT(*)::int count,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases GROUP BY 1 ORDER BY count DESC LIMIT 47"),
     pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') label,COUNT(*)::int received,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int concluded FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
-    pool.query("SELECT from_status label,ROUND(AVG(EXTRACT(EPOCH FROM (next_at-created_at))/86400)::numeric,1) average_days,COUNT(*)::int transitions FROM (SELECT from_status,created_at,LEAD(created_at) OVER(PARTITION BY case_id ORDER BY created_at) next_at FROM case_workflow_transitions) x WHERE next_at IS NOT NULL GROUP BY from_status ORDER BY transitions DESC"),
+    pool.query("WITH transitions AS (SELECT case_id,to_status,created_at,LEAD(created_at) OVER(PARTITION BY case_id ORDER BY created_at,id) next_at FROM case_workflow_transitions),completed_stages AS (SELECT c.id case_id,'Received' stage,c.received_at started_at,MIN(t.created_at) ended_at FROM cases c JOIN case_workflow_transitions t ON t.case_id=c.id GROUP BY c.id,c.received_at UNION ALL SELECT case_id,to_status stage,created_at started_at,next_at ended_at FROM transitions WHERE next_at IS NOT NULL) SELECT stage label,ROUND(AVG(EXTRACT(EPOCH FROM (ended_at-started_at))/86400)::numeric,1) average_days,COUNT(*)::int transitions FROM completed_stages WHERE ended_at IS NOT NULL AND ended_at>=started_at GROUP BY stage ORDER BY transitions DESC"),
     pool.query("SELECT category label,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC"),
     pool.query("SELECT ROUND(AVG(overall_score))::int average_attention_score,COUNT(*)::int scored FROM (SELECT DISTINCT ON(case_id) overall_score,case_id,created_at FROM case_scores ORDER BY case_id,created_at DESC) latest")
    ]);
@@ -104,13 +104,31 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  });
  app.post('/api/staff/cases/:id/assign',auth,roles('admin','reviewer'),async(req,res)=>{
   if(req.body.confirm!==true)return res.status(400).json({error:'Supervisor confirmation is required.'});
-  const c=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
-  const assignee=clean(req.body.assigned_to,50),u=await pool.query('SELECT id,full_name,email FROM staff_users WHERE id=$1 AND active=TRUE',[assignee]);if(!u.rowCount)return res.status(400).json({error:'Choose an active officer.'});
-  await pool.query('UPDATE cases SET assigned_to=$1,updated_at=NOW() WHERE id=$2',[assignee,c.rows[0].id]);
-  await pool.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Case assigned',$3,$4)",[c.rows[0].id,req.user.id,'Case assigned to '+u.rows[0].full_name+'.',JSON.stringify({assigned_to:assignee,supervisor_approved:true})]);
-  await ensureStageTasks(c.rows[0].id,c.rows[0].status,req.user.id);await audit(req,'case.assign.recommended','case',c.rows[0].id,{assigned_to:assignee});
-  const mail=await sendCaseEmail(c.rows[0].id,u.rows[0].email,'Case assigned — '+c.rows[0].reference,'A case has been assigned to you: '+c.rows[0].reference+'. Sign in to the staff workspace to review the record and tasks.');
-  res.json({assigned_to:u.rows[0],email:mail});
+  const assignee=clean(req.body.assigned_to,50);
+  if(!assignee)return res.status(400).json({error:'Choose an active case-handling officer.'});
+  const client=await pool.connect();let assigned=null,caseRow=null;
+  try{
+   await client.query('BEGIN');
+   const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
+   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
+   caseRow=found.rows[0];
+   const user=await client.query("SELECT id,full_name,email FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[assignee]);
+   if(!user.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active officer, investigator or reviewer.'});}
+   assigned=user.rows[0];
+   await client.query('UPDATE cases SET assigned_to=$1,updated_at=NOW() WHERE id=$2',[assignee,caseRow.id]);
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Case assigned',$3,$4)",[caseRow.id,req.user.id,'Case assigned to '+assigned.full_name+'.',JSON.stringify({assigned_to:assignee,supervisor_approved:true})]);
+   await ensureStageTasks(caseRow.id,caseRow.status,req.user.id,client);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.assign.recommended','case',String(caseRow.id),req.ip,JSON.stringify({assigned_to:assignee})]);
+   await client.query('COMMIT');
+  }catch(error){
+   try{await client.query('ROLLBACK');}catch{}
+   console.error('[case assignment]',error.message);
+   return res.status(503).json({error:'The case assignment could not be saved.'});
+  }finally{client.release();}
+  let mail={sent:false,queued:true};
+  try{mail=await sendCaseEmail(caseRow.id,assigned.email,'Case assigned — '+caseRow.reference,'A case has been assigned to you: '+caseRow.reference+'. Sign in to the staff workspace to review the record and tasks.');}
+  catch(error){console.error('[case assignment email]',error.message);}
+  res.json({assigned_to:assigned,email:mail});
  });
  app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer'),async(req,res)=>{
   const to=clean(req.body.to_status,40),reason=clean(req.body.reason,1200);
