@@ -129,16 +129,51 @@ async function classifyBatch(batch){
     narrative:report.narrative,
     remedies:report.data.s6_remedy
   }));
-  const maxTokens=Math.min(1800,350+batch.length*230);
+  const maxTokens=Math.min(2200,500+batch.length*400);
+  const responseSchema={
+    type:'object',
+    properties:{
+      cases:{
+        type:'array',
+        items:{
+          type:'object',
+          properties:{
+            sequence:{type:'integer'},
+            category:{type:'string',enum:CATEGORIES},
+            priority:{type:'string',enum:['Low','Normal','High','Urgent']},
+            summary:{type:'string'},
+            rationale:{type:'string'},
+            confidence:{type:'number'},
+            recommended_department:{type:'string'},
+            next_steps:{type:'array',items:{type:'string'}}
+          },
+          required:['sequence','category','priority','summary','rationale','confidence','recommended_department','next_steps'],
+          additionalProperties:false
+        }
+      }
+    },
+    required:['cases'],
+    additionalProperties:false
+  };
   await waitForGroqBudget(estimateGroqTokens(batch,maxTokens));
   const messages=[
-    {role:'system',content:'You are an administrative intake assistant for a Kenyan advocates complaints prototype. Every item is synthetic test data. Classify each report neutrally for administrative triage only. Allegations are not findings. Never infer guilt, credibility, liability, professional misconduct or an outcome. Do not invent law, court events or statutory deadlines. Use only the supplied facts. Return JSON only in this exact shape: {"cases":[{"sequence":1,"category":"one allowed category","priority":"Low|Normal|High|Urgent","summary":"maximum 35 words","rationale":"maximum 35 words, based only on facts supplied","confidence":0.0,"recommended_department":"short unit name","next_steps":["step 1","step 2"]}]}. Allowed categories: '+CATEGORIES.join('; ')+'. A missing fact should be identified as missing, not assumed. Prioritise only explicitly time-sensitive facts.'},
-    {role:'user',content:'Classify these synthetic complaint reports independently. Keep the sequence number unchanged. Reports:\n'+JSON.stringify(input)}
+    {role:'system',content:'You are an administrative intake assistant for a Kenyan advocates complaints prototype. Every item is synthetic test data. Classify each report neutrally for administrative triage only. Allegations are not findings. Never infer guilt, credibility, liability, professional misconduct or an outcome. Do not invent law, court events or statutory deadlines. Use only the supplied facts. Return one result for every supplied report. Preserve each sequence number exactly. Keep summary and rationale concise (at most 35 words each). A missing fact should be identified as missing, not assumed. Prioritise only explicitly time-sensitive facts.'},
+    {role:'user',content:'Classify these synthetic complaint reports independently. Reports:\n'+JSON.stringify(input)}
   ];
   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
     method:'POST',
     headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({model,messages,temperature:0.1,max_tokens:maxTokens,response_format:{type:'json_object'}}),
+    body:JSON.stringify({
+      model,
+      messages,
+      temperature:0.1,
+      reasoning_effort:'low',
+      max_tokens:maxTokens,
+      response_format:{
+        type:'json_schema',
+        json_schema:{name:'acc_demo_case_classification',strict:true,schema:responseSchema}
+      }
+    }),
     signal:AbortSignal.timeout(45000)
   });
   updateGroqRateState(response);
