@@ -15,13 +15,14 @@ const EMAIL_RETRY_DELAYS_MINUTES=[1,5,15,60,180,360,720];
 
 async function deliverClaimedNotification(notification){
  try{
+  if(!process.env.RESEND_API_KEY)throw Error('RESEND_API_KEY is missing.');
   const fromEmail=String(process.env.RESEND_FROM_EMAIL||'').trim();
   const fromName=String(process.env.RESEND_FROM_NAME||'Advocates Complaints Commission').replace(/[\r\n<>"]/g,' ').trim().slice(0,100);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail))throw Error('RESEND_FROM_EMAIL is missing or invalid.');
   const textBody=notification.body_enc?(dec(notification.body_enc)?.body||''):String(notification.body||'');
   const payload={from:fromName?fromName+' <'+fromEmail+'>':fromEmail,to:[notification.recipient],subject:String(notification.subject||'Notification'),text:textBody};
   if(process.env.RESEND_REPLY_TO_EMAIL)payload.reply_to=String(process.env.RESEND_REPLY_TO_EMAIL).trim();
-  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json','Accept':'application/json','Idempotency-Key':'acc-notification-'+String(notification.id)},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
   const result=await response.json().catch(()=>({}));
   if(!response.ok){
    const detail=result?.message||result?.error||result?.name||'Email provider rejected the request.';
@@ -395,7 +396,7 @@ app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,r
   if(['advocate','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,$4,$5,$6,$7)',[c.id,advocateEmail,'Complainant follow-up — '+c.reference,'Encrypted complainant follow-up',enc({body:advocateBody}),'email','queued']);
   await client.query('COMMIT');client.release();client=null;
   setImmediate(()=>processEmailQueue().catch(error=>console.error('[tracking request email queue]',error.message)));
-  res.status(201).json({request:{id:saved.rows[0].id,status:'Submitted',created_at:saved.rows[0].created_at,recipient_scope:recipientScope},message:'Your request has been recorded and placed in the notification queue.',delivery:'Email delivery may be queued if Brevo is unavailable.'});
+  res.status(201).json({request:{id:saved.rows[0].id,status:'Submitted',created_at:saved.rows[0].created_at,recipient_scope:recipientScope},message:'Your request has been recorded and placed in the notification queue.',delivery:'Email delivery may be queued if Resend is unavailable.'});
  }catch(error){
   if(client){try{await client.query('ROLLBACK');}catch{}client.release();}
   console.error('[public tracking request]',error.message);
