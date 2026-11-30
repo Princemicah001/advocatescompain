@@ -283,24 +283,55 @@ table{min-width:720px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 
+<style id="unified-staff-dashboard">
+.staff-suite-nav{position:sticky;top:0;z-index:25;display:flex;gap:7px;overflow-x:auto;padding:9px max(14px,calc((100vw - 1500px)/2));background:#f5f3ed;border-bottom:1px solid #d7d5cf;scrollbar-width:thin}
+.staff-suite-nav.hidden{display:none!important}
+.suite-tab{min-height:43px;flex:0 0 auto;padding:9px 14px;border:1px solid #d7dfe2;border-radius:3px;background:#fff;color:#425665;font-size:12px;font-weight:700;white-space:nowrap}
+.suite-tab.active{background:#142b3b;color:#fff;border-color:#142b3b}
+#operationsCore{width:100%;min-width:0}
+#operationsCore.hidden{display:none!important}
+#operationsFrame{display:block;width:100%;min-height:760px;height:850px;border:0;background:#f6f7f6}
+@media(max-width:600px){.staff-suite-nav{padding:8px 10px;gap:6px}.suite-tab{min-height:44px;padding:9px 12px;font-size:11px}#operationsFrame{min-height:860px;height:1050px}}
+</style>
 </head><body>
 <header class="mast"><div class="brand"><img class="crest-image" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png" alt="Coat of Arms of the Republic of Kenya" referrerpolicy="no-referrer" decoding="async" onerror="this.hidden=true"><div><b>ADVOCATES COMPLAINTS COMMISSION</b><small>STAFF CASE MANAGEMENT · DEMONSTRATION ENVIRONMENT</small></div></div><button id="logout" class="hidden" onclick="logout()">Sign out</button></header>
 <section id="loginView" class="login"><div class="eyebrow">Authorised personnel only</div><h1>Staff sign in</h1><p style="color:#657386;font-size:13px">Manage complaints and case progress.</p><form id="loginForm"><div class="field"><label>Email address</label><input name="email" type="email" autocomplete="username" required></div><div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div><button class="btn" style="width:100%">Sign in securely</button><div id="loginError" class="error"></div></form><p class="notice">Authorised staff only. Activity is logged.</p></section>
-<main id="appView" class="wrap hidden"><div class="heading"><div><div class="eyebrow">Commission operations</div><h1>Case management overview</h1><p>Review complaints and manage casework.</p></div><div class="actions"><a class="btn secondary" href="/operations" style="text-decoration:none">Operations intelligence</a><button class="btn secondary" onclick="loadAll()">↻ Refresh data</button></div></div>
+<main id="appView" class="wrap hidden">
+<nav id="staffSuiteNav" class="staff-suite-nav hidden" aria-label="Commission workspace">
+  <button type="button" class="suite-tab active" data-suite="cases" onclick="showSuite('cases')">Complaints & casework</button>
+  <button type="button" class="suite-tab" data-suite="operations" onclick="showSuite('operations')">Operations & reporting</button>
+</nav>
+<section id="staffCore">
+<div class="heading"><div><div class="eyebrow">Commission operations</div><h1>Case management overview</h1><p>Review complaints and manage casework.</p></div><div class="actions"><a class="btn secondary" href="/operations" style="text-decoration:none">Operations intelligence</a><button class="btn secondary" onclick="loadAll()">↻ Refresh data</button></div></div>
 <section class="ai-overview" aria-labelledby="aiOverviewTitle"><div><div class="eyebrow">AI casework engine</div><h2 id="aiOverviewTitle">Case intelligence for every stage of review.</h2><p>Interrogate the case record, examine extracted evidence, build a chronology, generate a practical action plan and prepare neutral correspondence. AI supports the officer; it does not determine liability.</p><div class="ai-capabilities"><span>Case questions</span><span>Evidence review</span><span>Chronology</span><span>Action planning</span><span>Correspondence drafts</span></div></div><div class="ai-status"><strong id="aiStatus" aria-live="polite">Checking AI availability…</strong><small>Groq casework assistant</small></div></section>
 <div class="grid"><div class="stat"><span>Total complaints</span><strong id="total">0</strong><em>All cases</em></div><div class="stat"><span>Active cases</span><strong id="active">0</strong><em>Open cases</em></div><div class="stat"><span>New submissions</span><strong id="received">0</strong><em>New cases</em></div><div class="stat"><span>Priority attention</span><strong id="priority">0</strong><em>High priority</em></div><div class="stat"><span>Resolved</span><strong id="resolved">0</strong><em>Completed</em></div></div>
 <div class="charts"><div class="panel chart"><h3>Complaint categories</h3><div id="categories"></div></div><div class="panel chart"><h3>Monthly intake</h3><div id="monthly"></div></div></div><div class="charts" style="margin-top:0"><div class="panel chart"><h3>Open case age</h3><div id="aging"></div></div><div class="panel chart"><h3>Cases by county</h3><div id="county"></div></div></div>
 <div class="panel"><div class="panel-head"><h2>Complaint register</h2><div class="filters"><input id="search" placeholder="Search reference, advocate or firm…" oninput="debouncedSearch()"><select id="statusFilter" onchange="loadCases()"><option value="">All statuses</option><option>Received</option><option>Under review</option><option>Awaiting response</option><option>Investigation</option><option>ADR review</option><option>Tribunal referral</option><option>Resolved</option><option>Closed</option></select><select id="priorityFilter" onchange="loadCases()"><option value="">All priorities</option><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Respondent</th><th>Category</th><th>Priority</th><th>Triage score</th><th>Status</th><th>Received</th></tr></thead><tbody id="caseRows"><tr><td colspan="7" class="empty">Loading cases…</td></tr></tbody></table></div><div id="caseCards" class="case-cards" aria-label="Cases"></div><div id="pagination" class="panel-head" style="border-top:1px solid var(--line);border-bottom:0"><span id="pageInfo" class="sub"></span><div class="actions"><button class="btn secondary" onclick="changePage(-1)">Previous</button><button class="btn secondary" onclick="changePage(1)">Next</button></div></div></div>
 <div class="panel"><div class="panel-head"><h2>Recent activity</h2></div><div id="activity" class="activity"></div></div>
-<p class="notice">AI suggestions require officer review. Complaints remain allegations until determined.</p></main>
+<p class="notice">AI suggestions require officer review. Complaints remain allegations until determined.</p></section><section id="operationsCore" class="hidden"><iframe id="operationsFrame" title="Commission operations and reporting" loading="lazy" src="about:blank"></iframe></section></main>
 <div id="detail" class="detail hidden" onclick="if(event.target===this)closeDetail()"><aside class="drawer"><div class="drawer-head"><div><div class="eyebrow">Case record</div><h2 id="dRef">Case details</h2><div id="dMeta" class="sub"></div></div><button class="close" onclick="closeDetail()">Close</button></div><div id="dBody"></div></aside></div>
 <script>
 const API='/api',tokenKey='lis_staff_token';let token=localStorage.getItem(tokenKey),page=1,pages=1,searchTimer,documentPollTimer=null,activeCaseId=null,currentCaseId=null,aiHistoryCache=[];
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function showSuite(name){
+ const operations=name==='operations';
+ $('staffCore').classList.toggle('hidden',operations);
+ $('operationsCore').classList.toggle('hidden',!operations);
+ document.querySelectorAll('.suite-tab').forEach(button=>button.classList.toggle('active',button.dataset.suite===name));
+ if(operations&&!operationsLoaded){const frame=$('operationsFrame');frame.src='/operations?embed=1';operationsLoaded=true;}
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+window.addEventListener('message',event=>{
+ if(event.origin!==location.origin||!event.data)return;
+ if(event.data.type==='acc-operations-height')$('operationsFrame').style.height=Math.min(6500,Math.max(760,Number(event.data.height||0)+12))+'px';
+ if(event.data.type==='acc-operations-logout')logout();
+});
+
 async function api(path,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error(d.error||'Session expired');}if(!r.ok)throw Error(d.error||'Request failed');return d;}
-function showApp(){ $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');loadAll();}
-function logout(){localStorage.removeItem(tokenKey);token=null;$('appView').classList.add('hidden');$('logout').classList.add('hidden');$('loginView').classList.remove('hidden');}
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='Signing in…';try{const d=await api('/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});token=d.token;localStorage.setItem(tokenKey,token);$('loginError').textContent='';showApp();}catch(x){$('loginError').textContent=x.message;}});
+let currentStaffUser=null,operationsLoaded=false;function showApp(){ $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');$('staffSuiteNav').classList.remove('hidden');loadAll();if(new URLSearchParams(location.search).get('view')==='operations')showSuite('operations');}
+function logout(){localStorage.removeItem(tokenKey);token=null;currentStaffUser=null;$('appView').classList.add('hidden');$('staffSuiteNav').classList.add('hidden');$('logout').classList.add('hidden');$('loginView').classList.remove('hidden');}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='Signing in…';try{const d=await api('/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});token=d.token;localStorage.setItem(tokenKey,token);$('loginError').textContent='';if(['officer','investigator'].includes(d.user.role)){location.assign('/agent');return;}currentStaffUser=d.user;showApp();}catch(x){$('loginError').textContent=x.message;}});
 function renderEvidenceSection(documents){
  const rows=(documents||[]).map(doc=>{
   const status=doc.extraction_status||'not_requested',progress=Math.max(0,Math.min(100,Number(doc.extraction_progress)||0));
@@ -426,5 +457,5 @@ async function respondPublicRequest(requestId,caseId){
 async function generateBrief(id){if(!$('aiProviderConsent')?.checked){$('aiProviderConsent')?.focus();return alert('Confirm that you are authorised to submit this case to the configured AI provider before generating a brief.');}$('brief').textContent='Generating case brief with Groq AI…';try{const d=await api('/staff/cases/'+id+'/ai-brief',{method:'POST',body:JSON.stringify({provider_consent:true})});$('brief').innerHTML='<h3 style="margin-top:15px">AI-assisted case brief</h3><div class="ai">'+esc(d.brief)+'</div><p class="notice">'+esc(d.disclaimer)+'</p>';}catch(e){$('brief').textContent=e.message;}}
 async function downloadDocument(id,name){try{const r=await fetch(API+'/staff/documents/'+id,{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('Unable to download evidence.');const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}catch(e){alert(e.message);}}
 function closeDetail(){stopDocumentPolling();currentCaseId=null;$('detail').classList.add('hidden')}
-if(token)showApp();
+if(token){api('/auth/me').then(d=>{currentStaffUser=d.user;if(['officer','investigator'].includes(d.user.role)){location.replace('/agent');return;}showApp();}).catch(()=>logout());}
 </script></body></html>
