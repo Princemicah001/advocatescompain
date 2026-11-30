@@ -15,7 +15,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Complainants can send a concern to the Commission, follow up with the advocate, or notify both. Advocate disclosure requires explicit consent and an advocate email address on file. Messages are encrypted in the case-request table and in the notification outbox.
 - Formal withdrawal requests are sent to the Commission for review. A tracking request does not itself withdraw or close a complaint. An authorised staff member must approve it; approval records the `Withdrawn` case outcome and publishes a response.
 - Optional AI progress evaluation explains only the status and published activity visible in the tracking portal. The complainant must consent before case context is sent to Groq. The evaluation is encrypted at rest and is not a finding about delay, misconduct or the merits of the complaint.
-- Complainant email is required. The system sends an immediate receipt with the tracking reference and follow-up emails when staff change the case status, provided Brevo API credentials and a verified sender are configured.
+- Complainant email is required. The system sends an immediate receipt with the tracking reference and follow-up emails when staff change the case status, provided Resend API credentials and a verified sender are configured.
 - Aggregated public statistics; no personal identities are exposed.
 
 ### Case management
@@ -78,7 +78,7 @@ The server runs on port 3000 by default. The database schema is applied automati
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
 7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD and GROQ_API_KEY. Optional vision/OCR settings: `GROQ_VISION_MODEL`, `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
-8. Add BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, PUBLIC_APP_URL and optionally COMMISSION_NOTIFICATION_EMAIL in Render. Set COMMISSION_NOTIFICATION_EMAIL to the mailbox that should receive public escalations and withdrawal requests; when blank, ADMIN_EMAIL is used. Verify the sender address/domain in Brevo before expecting delivery. The application calls Brevo over HTTPS and does not use SMTP.
+8. Add RESEND_API_KEY, RESEND_FROM_EMAIL, RESEND_FROM_NAME, PUBLIC_APP_URL and optionally COMMISSION_NOTIFICATION_EMAIL in Render. Set RESEND_FROM_EMAIL to a sender on the verified Resend domain, for example notifications@advocatescomplain.lexshub.xyz. Set COMMISSION_NOTIFICATION_EMAIL to the mailbox that should receive public escalations and withdrawal requests; when blank, ADMIN_EMAIL is used. The application calls Resend over HTTPS and does not use SMTP. Do not add a second SPF record; use the exact DNS records shown for the sending domain in Resend.
 9. Deploy and confirm /api/health returns database connected and AI enabled.
 
 Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
@@ -127,7 +127,7 @@ Staff endpoints require Authorization: Bearer <token>.
 ## Important implementation notes / next increments
 
 This is a working foundation, not yet a production-ready case-management deployment:
-- Email receipts, status-change notices and advocate invitations use the Brevo HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Delivery is at-least-once: a rare timeout after provider acceptance can produce a duplicate. Advocate invitation mail requires an authenticated Brevo sender and PUBLIC_APP_URL set to the public HTTPS application URL.
+- Email receipts, status-change notices and advocate invitations use the Resend HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Delivery is at-least-once: a rare timeout after provider acceptance can produce a duplicate. Advocate invitation mail requires an authenticated Resend sender and PUBLIC_APP_URL set to the public HTTPS application URL.
 - Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage. Evidence extraction runs in a background queue: PDF.js reads PDF text and Tesseract.js OCRs scanned pages locally; Mammoth extracts DOCX text; Groq Qwen 3.8 reads image evidence only when the user consents. Extracted text is encrypted at rest and visible only to authenticated staff.
 - Assignment recommendations rank active officers by recorded active-case load, open tasks, declared speciality and configured capacity. Assignment remains a human supervisor decision; the system does not autonomously allocate cases.
 - Intake creates administrative review tasks. Stage transitions create stage-specific tasks. Staff-set task due dates trigger email reminders 24 hours before due and once after becoming overdue. These are operational reminders, not statutory deadlines.
@@ -172,7 +172,7 @@ The prototype does **not** calculate or invent statutory response deadlines. A r
 Set these in the Render environment before issuing advocate invitations:
 
 - PUBLIC_APP_URL=https://your-public-https-domain — used to generate the secure invitation link. It must be the deployed HTTPS URL.
-- BREVO_API_KEY, BREVO_SENDER_EMAIL and optionally BREVO_SENDER_NAME — used to deliver invitations and notices. The sender must be authenticated in Brevo.
+- RESEND_API_KEY, RESEND_FROM_EMAIL and optionally RESEND_FROM_NAME — used to deliver invitations and notices. Set RESEND_FROM_EMAIL to an address on the verified Resend domain. RESEND_REPLY_TO_EMAIL is optional.
 - COMMISSION_NOTIFICATION_EMAIL — optional mailbox to notify when an advocate submits a response. If omitted, ADMIN_EMAIL is used.
 
 The invitation token is stored as a hash and expires after seven days. Existing advocate accounts sign in and accept the matter invitation; first-time invitees activate a password of at least 12 characters. A revoked matter access cannot be restored by the advocate; a new Commission invitation is required.
