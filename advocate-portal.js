@@ -68,6 +68,7 @@ module.exports = function registerAdvocatePortal(ctx) {
       const r=await pool.query("SELECT i.id invitation_id,i.expires_at,i.used_at,a.id access_id,a.status access_status FROM advocate_invitations i JOIN case_advocate_access a ON a.id=i.access_id WHERE i.token_hash=$1 AND a.advocate_id=$2 LIMIT 1",[tokenHash(invite),req.advocate.id]);
       if(!r.rowCount) return res.status(400).json({error:"This invitation is not valid for the signed-in account."});
       const row=r.rows[0];
+      if(row.used_at&&row.access_status==="active")return res.json({accepted:true,already_accepted:true});
       if(row.used_at||new Date(row.expires_at)<new Date()||row.access_status==="revoked") return res.status(410).json({error:"This invitation has expired or has been withdrawn."});
       await pool.query("UPDATE case_advocate_access SET status='active',accepted_at=COALESCE(accepted_at,NOW()),updated_at=NOW() WHERE id=$1",[row.access_id]);
       await pool.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1",[row.invitation_id]);
@@ -235,9 +236,9 @@ module.exports = function registerAdvocatePortal(ctx) {
 
   app.patch("/api/staff/advocate-access/:id",auth,roles("admin","reviewer"),async(req,res)=>{
     const status=clean(req.body?.status,20);
-    if(!["revoked","active"].includes(status)) return res.status(400).json({error:"Choose active or revoked."});
+    if(status!=="revoked") return res.status(400).json({error:"Access can only be revoked here. The advocate must accept a new Commission invitation before access is restored."});
     try {
-      const r=await pool.query("UPDATE case_advocate_access SET status=$1,revoked_at=CASE WHEN $1='revoked' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$2 RETURNING id,status,case_id,advocate_id",[status,req.params.id]);
+      const r=await pool.query("UPDATE case_advocate_access SET status='revoked',revoked_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING id,status,case_id,advocate_id",[req.params.id]);
       if(!r.rowCount) return res.status(404).json({error:"Advocate access not found."});
       await audit(req,"advocate.access.update","case_advocate_access",req.params.id,{status});
       res.json({access:r.rows[0]});
@@ -247,16 +248,28 @@ module.exports = function registerAdvocatePortal(ctx) {
   app.get("/api/staff/cases/:id/advocate-submissions",auth,roles("admin","reviewer","officer","investigator"),async(req,res)=>{
     try {
       const r=await pool.query("SELECT s.id,s.submission_type,s.title,s.content_enc,s.status,s.created_at,s.reviewed_at,s.review_note_enc,u.full_name advocate_name,u.email advocate_email FROM advocate_submissions s JOIN advocate_users u ON u.id=s.advocate_id JOIN cases c ON c.id=s.case_id WHERE (c.id::text=$1 OR c.reference=$1) ORDER BY s.created_at DESC LIMIT 80",[req.params.id]);
+      const documentRows=r.rows.length?await pool.query("SELECT d.id,d.submission_id,d.filename,d.mime_type,d.byte_size,d.uploaded_at FROM advocate_submission_documents d JOIN advocate_submissions s ON s.id=d.submission_id JOIN cases c ON c.id=s.case_id WHERE (c.id::text=$1 OR c.reference=$1) ORDER BY d.uploaded_at",[req.params.id]):{rows:[]};
       const submissions=r.rows.map(row=>{
         let content="",review_note="";
         try{content=dec(row.content_enc)?.content||"";}catch{content="Submission could not be decrypted.";}
         try{review_note=row.review_note_enc?dec(row.review_note_enc)?.note||"":"";}catch{review_note="Review note unavailable.";}
-        return{id:row.id,type:row.submission_type,title:row.title,content,status:row.status,created_at:row.created_at,reviewed_at:row.reviewed_at,review_note,advocate_name:row.advocate_name,advocate_email:row.advocate_email};
+        return{id:row.id,type:row.submission_type,title:row.title,content,status:row.status,created_at:row.created_at,reviewed_at:row.reviewed_at,review_note,advocate_name:row.advocate_name,advocate_email:row.advocate_email,documents:documentRows.rows.filter(d=>d.submission_id===row.id)};
       });
       res.setHeader("Cache-Control","no-store, private");res.json({submissions});
     } catch(e) {console.error("[staff advocate submissions]",e.message);res.status(503).json({error:"Advocate submissions could not be loaded."});}
   });
 
+  app.get("/api/staff/advocate-submission-documents/:id",auth,roles("admin","reviewer","officer","investigator"),async(req,res)=>{
+    try{
+      const supervisor=["admin","reviewer"].includes(req.user.role);
+      const r=await pool.query("SELECT d.filename,d.mime_type,d.content,d.iv,d.auth_tag,c.assigned_to FROM advocate_submission_documents d JOIN advocate_submissions s ON s.id=d.submission_id JOIN cases c ON c.id=s.case_id WHERE d.id=$1 LIMIT 1",[req.params.id]);
+      if(!r.rowCount)return res.status(404).json({error:"Advocate supporting document not found."});
+      if(!supervisor&&String(r.rows[0].assigned_to||"")!==String(req.user.id))return res.status(403).json({error:"This supporting document belongs to a case not assigned to your account."});
+      const row=r.rows[0],buffer=decryptFile(row);
+      res.setHeader("Cache-Control","no-store, private");res.setHeader("Content-Type",row.mime_type);
+      res.setHeader("Content-Disposition",'attachment; filename="'+row.filename.replace(/[^a-zA-Z0-9._-]/g,"_")+'"');res.send(buffer);
+    }catch(error){console.error("[staff advocate supporting document]",error.message);res.status(503).json({error:"The advocate supporting document could not be downloaded."});}
+  });
   app.patch("/api/staff/advocate-submissions/:id",auth,roles("admin","reviewer"),async(req,res)=>{
     const status=clean(req.body?.status,30),note=clean(req.body?.note,1800);
     if(!["Acknowledged","Under review","Response recorded"].includes(status)) return res.status(400).json({error:"Choose a valid administrative review state."});
