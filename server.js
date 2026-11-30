@@ -15,15 +15,26 @@ const EMAIL_RETRY_DELAYS_MINUTES=[1,5,15,60,180,360,720];
 
 async function deliverClaimedNotification(notification){
  try{
-  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({sender:{name:process.env.BREVO_SENDER_NAME||'Advocates Complaints Commission',email:process.env.BREVO_SENDER_EMAIL},to:[{email:notification.recipient}],subject:notification.subject,textContent:notification.body_enc?(dec(notification.body_enc)?.body||'') : notification.body}),signal:AbortSignal.timeout(8000)});
-  if(!response.ok)throw Error('Brevo API returned HTTP '+response.status);
+  const fromEmail=String(process.env.RESEND_FROM_EMAIL||'').trim();
+  const fromName=String(process.env.RESEND_FROM_NAME||'Advocates Complaints Commission').replace(/[\\r\\n<>"]/g,' ').trim().slice(0,100);
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(fromEmail))throw Error('RESEND_FROM_EMAIL is missing or invalid.');
+  const textBody=notification.body_enc?(dec(notification.body_enc)?.body||''):String(notification.body||'');
+  const payload={from:fromName?fromName+' <'+fromEmail+'>':fromEmail,to:[notification.recipient],subject:String(notification.subject||'Notification'),text:textBody};
+  if(process.env.RESEND_REPLY_TO_EMAIL)payload.reply_to=String(process.env.RESEND_REPLY_TO_EMAIL).trim();
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok){
+   const detail=result?.message||result?.error||result?.name||'Email provider rejected the request.';
+   throw Error('Resend API returned HTTP '+response.status+': '+clean(detail,180));
+  }
+  if(!result?.id)throw Error('Resend accepted no message ID; check the Resend email activity log.');
   await pool.query("UPDATE notifications SET status='sent',sent_at=NOW(),next_attempt_at=NULL,last_error=NULL,updated_at=NOW() WHERE id=$1 AND status='sending'",[notification.id]);
-  return{sent:true};
+  return{sent:true,provider:'resend'};
  }catch(e){
   const attempt=Number(notification.attempts)||1;
   const delay=EMAIL_RETRY_DELAYS_MINUTES[Math.min(attempt-1,EMAIL_RETRY_DELAYS_MINUTES.length-1)];
   const message=clean(e.message||'Email delivery failed.',300);
-  console.error('[Brevo email delivery]',message);
+  console.error('[Resend email delivery]',message);
   await pool.query("UPDATE notifications SET status='failed',last_error=$2,next_attempt_at=CASE WHEN $3 >= $4 THEN NULL ELSE NOW()+($5 * INTERVAL '1 minute') END,updated_at=NOW() WHERE id=$1 AND status='sending'",[notification.id,message,attempt,EMAIL_MAX_ATTEMPTS,delay]);
   return{sent:false,queued:attempt<EMAIL_MAX_ATTEMPTS,reason:attempt<EMAIL_MAX_ATTEMPTS?'Email delivery failed; it is scheduled for automatic retry.':'Email delivery failed after the maximum automatic attempts.'};
  }
@@ -36,7 +47,7 @@ async function sendCaseEmail(caseId,to,subject,textBody,notificationId){
   const q=await pool.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[caseId,to,subject,textBody,'email','queued']);
   id=q.rows[0].id;
  }
- if(!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)return{sent:false,queued:true,reason:'Brevo is not fully configured; notification retained.'};
+ if(!process.env.RESEND_API_KEY||!process.env.RESEND_FROM_EMAIL)return{sent:false,queued:true,reason:'Resend is not fully configured; notification retained.'};
  const claimed=await pool.query("UPDATE notifications SET status='sending',attempts=attempts+1,updated_at=NOW() WHERE id=$1 AND channel='email' AND status IN ('queued','failed') AND attempts < $2 AND next_attempt_at IS NOT NULL AND next_attempt_at <= NOW() RETURNING *",[id,EMAIL_MAX_ATTEMPTS]);
  if(!claimed.rowCount)return{sent:false,queued:true,reason:'Notification is already being processed or is not yet due for retry.'};
  return deliverClaimedNotification(claimed.rows[0]);
@@ -44,7 +55,7 @@ async function sendCaseEmail(caseId,to,subject,textBody,notificationId){
 
 let emailQueueRunning=false;
 async function processEmailQueue(){
- if(emailQueueRunning||!process.env.BREVO_API_KEY||!process.env.BREVO_SENDER_EMAIL)return;
+ if(emailQueueRunning||!process.env.RESEND_API_KEY||!process.env.RESEND_FROM_EMAIL)return;
  emailQueueRunning=true;
  try{
   await pool.query("UPDATE notifications SET status=CASE WHEN attempts >= $1 THEN 'failed' ELSE 'queued' END,next_attempt_at=CASE WHEN attempts >= $1 THEN NULL ELSE NOW() END,last_error=COALESCE(last_error,'Previous delivery was interrupted.'),updated_at=NOW() WHERE channel='email' AND status='sending' AND updated_at < NOW()-INTERVAL '10 minutes'",[EMAIL_MAX_ATTEMPTS]);
