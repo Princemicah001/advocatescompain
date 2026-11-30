@@ -200,7 +200,7 @@ module.exports = function registerAdvocatePortal(ctx) {
       if(email===complainantEmail) return res.status(400).json({error:"The complainant address cannot be used for advocate access."});
       if(recordedEmail&&recordedEmail!==email&&req.body?.contact_override_confirmed!==true) return res.status(400).json({error:"The email differs from the complaint form. Confirm that the new contact was independently verified."});
       if(disclosedIds.length) {
-        const validDocs=await pool.query("SELECT id FROM case_documents WHERE case_id=$1 AND id=ANY($2::uuid[])",[c.id,disclosedIds]);
+        const validDocs=await pool.query("SELECT id FROM case_documents WHERE case_id=$1 AND id=ANY($2::uuid[]) AND iv IS NOT NULL AND auth_tag IS NOT NULL",[c.id,disclosedIds]);
         if(validDocs.rowCount!==disclosedIds.length) return res.status(400).json({error:"One or more selected disclosures do not belong to this complaint."});
       }
       const client=await pool.connect();let accessId,account;
