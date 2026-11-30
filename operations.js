@@ -98,6 +98,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   }catch(e){console.error('[operations overview]',e.message);res.status(503).json({error:'Operational intelligence is temporarily unavailable.'});}
  });
  app.get('/api/staff/tasks',auth,async(req,res)=>{
+  if(!['admin','reviewer','officer','investigator'].includes(req.user.role))return res.status(403).json({error:'Your account cannot access the task workspace.'});
   const vals=[],where=[];
   if(req.query.status){vals.push(clean(req.query.status,30));where.push('t.status=$'+vals.length);}
   if(req.query.assigned_to){vals.push(clean(req.query.assigned_to,50));where.push('t.assigned_to=$'+vals.length);}
@@ -105,34 +106,79 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   if(req.query.overdue==='true')where.push("t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled')");
   if(!['admin','reviewer'].includes(req.user.role)){vals.push(req.user.id);where.push('c.assigned_to=$'+vals.length);where.push('(t.assigned_to=$'+vals.length+' OR t.assigned_to IS NULL)');}
   const limit=Math.min(200,Math.max(1,Number(req.query.limit)||100));
-  const r=await pool.query("SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,creator.full_name created_by_name FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users creator ON creator.id=t.created_by "+(where.length?'WHERE '+where.join(' AND '):'')+" ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT "+limit,vals);
-  res.json({tasks:r.rows});
+  const result=await pool.query("SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,creator.full_name created_by_name FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users creator ON creator.id=t.created_by "+(where.length?'WHERE '+where.join(' AND '):'')+" ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT "+limit,vals);
+  res.setHeader('Cache-Control','no-store, private');res.json({tasks:result.rows});
  });
  app.post('/api/staff/tasks',auth,async(req,res)=>{
-  const caseId=clean(req.body.case_id,80),title=clean(req.body.title,180),description=clean(req.body.description,1500),type=clean(req.body.task_type||'review',40),priority=PRIORITIES.includes(req.body.priority)?req.body.priority:'Normal',assignee=req.body.assigned_to||null,due=req.body.due_at||null;
+  const caseId=clean(req.body.case_id,80),title=clean(req.body.title,180),description=clean(req.body.description,1500),type=clean(req.body.task_type||'review',40),priority=PRIORITIES.includes(req.body.priority)?req.body.priority:'Normal',requestedAssignee=clean(req.body.assigned_to,50),due=req.body.due_at||null;
   if(!caseId||title.length<4)return res.status(400).json({error:'A case and task title of at least four characters are required.'});
   if(due&&Number.isNaN(Date.parse(due)))return res.status(400).json({error:'Enter a valid due date.'});
-  const c=await pool.query('SELECT id,status,assigned_to FROM cases WHERE id::text=$1 OR reference=$1',[caseId]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});const supervisor=['admin','reviewer'].includes(req.user.role);if(!supervisor&&String(c.rows[0].assigned_to||'')!==String(req.user.id))return res.status(403).json({error:'You may create tasks only for cases assigned to you.'});
-  if(assignee){const u=await pool.query('SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN (\'officer\',\'investigator\',\'reviewer\')',[assignee]);if(!u.rowCount)return res.status(400).json({error:'Selected case handler is not active or eligible.'});}if(supervisor&&assignee&&String(assignee)!==String(c.rows[0].assigned_to||''))return res.status(400).json({error:'Assign this task to the current case handler, or change the case assignment first.'});if(!supervisor&&assignee&&assignee!==req.user.id)return res.status(403).json({error:'Agents may assign a task only to themselves.'});
-  const t=await pool.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,$4,$5,'Open',$6,$7,$8,$9) RETURNING *",[c.rows[0].id,title,description,type,workflowStage(c.rows[0].status),priority,supervisor?assignee:(assignee||req.user.id),req.user.id,due]);
-  await audit(req,'task.create','case_task',t.rows[0].id,{case_id:c.rows[0].id});res.status(201).json({task:t.rows[0]});
+  const supervisor=['admin','reviewer'].includes(req.user.role);
+  if(!supervisor&&!['officer','investigator'].includes(req.user.role))return res.status(403).json({error:'Your account cannot create case tasks.'});
+  const client=await pool.connect();let created;
+  try{
+   await client.query('BEGIN');
+   const c=await client.query('SELECT id,status,assigned_to FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[caseId]);
+   if(!c.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
+   const current=c.rows[0];
+   if(!supervisor&&String(current.assigned_to||'')!==String(req.user.id)){await client.query('ROLLBACK');return res.status(403).json({error:'You may create tasks only for cases assigned to you.'});}
+   if(requestedAssignee){
+    const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[requestedAssignee]);
+    if(!eligible.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Selected case handler is not active or eligible.'});}
+   }
+   if(supervisor&&requestedAssignee&&String(requestedAssignee)!==String(current.assigned_to||'')){await client.query('ROLLBACK');return res.status(400).json({error:'Assign this task to the current case handler, or change the case assignment first.'});}
+   if(!supervisor&&requestedAssignee&&requestedAssignee!==req.user.id){await client.query('ROLLBACK');return res.status(403).json({error:'Agents may assign a task only to themselves.'});}
+   created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,$4,$5,'Open',$6,$7,$8,$9) RETURNING *",[current.id,title,description,type,workflowStage(current.status),priority,supervisor?requestedAssignee:(requestedAssignee||req.user.id),req.user.id,due]);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:current.id,assigned_to:supervisor?requestedAssignee:req.user.id})]);
+   await client.query('COMMIT');
+  }catch(error){
+   try{await client.query('ROLLBACK');}catch{}
+   console.error('[task create]',error.message);
+   return res.status(503).json({error:'The task could not be created.'});
+  }finally{client.release();}
+  res.status(201).json({task:created.rows[0]});
  });
  app.patch('/api/staff/tasks/:id',auth,async(req,res)=>{
-  const existing=await pool.query('SELECT t.assigned_to,c.assigned_to case_assigned_to FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1',[req.params.id]);if(!existing.rowCount)return res.status(404).json({error:'Task not found.'});const supervisor=['admin','reviewer'].includes(req.user.role);if(!supervisor&&(String(existing.rows[0].case_assigned_to||'')!==String(req.user.id)||(existing.rows[0].assigned_to&&String(existing.rows[0].assigned_to)!==String(req.user.id))))return res.status(403).json({error:'You may update only tasks for cases assigned to you.'});if(!supervisor&&(req.body.assigned_to!==undefined||req.body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may reassign a task or change its due date.'});
-  const allowed=['Open','In progress','Blocked','Completed','Cancelled'],sets=[],vals=[];
-  if(req.body.status!==undefined){if(!allowed.includes(req.body.status))return res.status(400).json({error:'Invalid task status.'});vals.push(req.body.status);sets.push('status=$'+vals.length);sets.push("completed_at=CASE WHEN $"+vals.length+"='Completed' THEN NOW() ELSE NULL END");}
-  if(req.body.assigned_to!==undefined){
-   if(req.body.assigned_to){
-    const u=await pool.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer')",[req.body.assigned_to]);
-    if(!u.rowCount)return res.status(400).json({error:'Selected case handler is not active or eligible.'});
-    if(String(req.body.assigned_to)!==String(existing.rows[0].case_assigned_to||''))return res.status(400).json({error:'A task must be assigned to the current case handler. Change the case assignment first.'});
+  const supervisor=['admin','reviewer'].includes(req.user.role);
+  if(!supervisor&&!['officer','investigator'].includes(req.user.role))return res.status(403).json({error:'Your account cannot update case tasks.'});
+  const client=await pool.connect();let updated;
+  try{
+   await client.query('BEGIN');
+   const existing=await client.query('SELECT t.*,c.assigned_to case_assigned_to FROM cases c JOIN case_tasks t ON t.case_id=c.id WHERE t.id=$1 FOR UPDATE OF c,t',[req.params.id]);
+   if(!existing.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Task not found.'});}
+   const current=existing.rows[0];
+   if(!supervisor&&(String(current.case_assigned_to||'')!==String(req.user.id)||(current.assigned_to&&String(current.assigned_to)!==String(req.user.id)))){await client.query('ROLLBACK');return res.status(403).json({error:'You may update only tasks for cases assigned to you.'});}
+   if(!supervisor&&(req.body.assigned_to!==undefined||req.body.due_at!==undefined)){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may reassign a task or change its due date.'});}
+   const allowed=['Open','In progress','Blocked','Completed','Cancelled'],sets=[],values=[];
+   if(req.body.status!==undefined){
+    if(!allowed.includes(req.body.status)){await client.query('ROLLBACK');return res.status(400).json({error:'Invalid task status.'});}
+    values.push(req.body.status);sets.push('status=$'+values.length);sets.push("completed_at=CASE WHEN $"+values.length+"='Completed' THEN NOW() ELSE NULL END");
    }
-   vals.push(req.body.assigned_to||null);sets.push('assigned_to=$'+vals.length);
-  }
-  if(req.body.due_at!==undefined){if(req.body.due_at&&Number.isNaN(Date.parse(req.body.due_at)))return res.status(400).json({error:'Enter a valid due date.'});vals.push(req.body.due_at||null);sets.push('due_at=$'+vals.length);sets.push('reminder_sent_at=NULL');sets.push('overdue_notice_sent_at=NULL');}
-  if(!sets.length)return res.status(400).json({error:'No task changes supplied.'});
-  sets.push('updated_at=NOW()');vals.push(req.params.id);const r=await pool.query('UPDATE case_tasks SET '+sets.join(',')+' WHERE id=$'+vals.length+' RETURNING *',vals);
-  if(!r.rowCount)return res.status(404).json({error:'Task not found.'});await audit(req,'task.update','case_task',req.params.id,{fields:Object.keys(req.body)});res.json({task:r.rows[0]});
+   if(req.body.assigned_to!==undefined){
+    const assignee=clean(req.body.assigned_to,50);
+    if(assignee){
+     const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[assignee]);
+     if(!eligible.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Selected case handler is not active or eligible.'});}
+     if(String(assignee)!==String(current.case_assigned_to||'')){await client.query('ROLLBACK');return res.status(400).json({error:'A task must be assigned to the current case handler. Change the case assignment first.'});}
+    }
+    values.push(assignee||null);sets.push('assigned_to=$'+values.length);
+    sets.push('reminder_sent_at=NULL');sets.push('overdue_notice_sent_at=NULL');
+   }
+   if(req.body.due_at!==undefined){
+    if(req.body.due_at&&Number.isNaN(Date.parse(req.body.due_at))){await client.query('ROLLBACK');return res.status(400).json({error:'Enter a valid due date.'});}
+    values.push(req.body.due_at||null);sets.push('due_at=$'+values.length);sets.push('reminder_sent_at=NULL');sets.push('overdue_notice_sent_at=NULL');
+   }
+   if(!sets.length){await client.query('ROLLBACK');return res.status(400).json({error:'No task changes supplied.'});}
+   sets.push('updated_at=NOW()');values.push(req.params.id);
+   updated=await client.query('UPDATE case_tasks SET '+sets.join(',')+' WHERE id=$'+values.length+' RETURNING *',values);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.update','case_task',String(req.params.id),req.ip,JSON.stringify({before:{status:current.status,assigned_to:current.assigned_to,due_at:current.due_at},after:{status:updated.rows[0].status,assigned_to:updated.rows[0].assigned_to,due_at:updated.rows[0].due_at}})]);
+   await client.query('COMMIT');
+  }catch(error){
+   try{await client.query('ROLLBACK');}catch{}
+   console.error('[task update]',error.message);
+   return res.status(503).json({error:'The task update could not be saved.'});
+  }finally{client.release();}
+  res.json({task:updated.rows[0]});
  });
  app.get('/api/staff/assignment/recommendations',auth,roles('admin','reviewer'),async(req,res)=>{
   const caseId=clean(req.query.case_id,80),c=await pool.query('SELECT id,category,county,priority,assigned_to FROM cases WHERE id::text=$1 OR reference=$1',[caseId]);
