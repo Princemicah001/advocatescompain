@@ -447,7 +447,7 @@ app.get('/api/staff/cases',auth,async(req,res)=>{
 app.get('/api/staff/cases/:id',auth,async(req,res)=>{
  const r=await pool.query('SELECT c.*,u.full_name assigned_name FROM cases c LEFT JOIN staff_users u ON u.id=c.assigned_to WHERE c.id::text=$1 OR c.reference=$1',[req.params.id]);
  if(!r.rowCount)return res.status(404).json({error:'Case not found.'});
- const c=r.rows[0],[ev,docs]=await Promise.all([pool.query('SELECT e.*,u.full_name actor_name FROM case_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE case_id=$1 ORDER BY created_at DESC',[c.id]),pool.query('SELECT id,filename,mime_type,byte_size,uploaded_at,extraction_status,extraction_progress,extraction_method,extraction_error,extraction_completed_at FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at DESC',[c.id])]);
+ const c=r.rows[0],[ev,docs]=await Promise.all([pool.query('SELECT e.*,u.full_name actor_name FROM case_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE case_id=$1 ORDER BY created_at DESC',[c.id]),pool.query('SELECT id,filename,mime_type,byte_size,uploaded_at,extraction_status,extraction_progress,extraction_method,extraction_error,extraction_completed_at,(iv IS NOT NULL AND auth_tag IS NOT NULL) AS encrypted FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at DESC',[c.id])]);
  let complaint={},aiBrief=null;
  try{complaint=dec(c.complaint_data_enc);}catch{complaint={error:'Could not decrypt. Check APP_ENCRYPTION_KEY.'};}
  try{if(c.ai_brief_enc)aiBrief=dec(c.ai_brief_enc);}catch{aiBrief={error:'Saved AI brief could not be decrypted.'};}
