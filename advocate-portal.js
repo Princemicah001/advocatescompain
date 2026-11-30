@@ -278,9 +278,12 @@ module.exports = function registerAdvocatePortal(ctx) {
     const status=clean(req.body?.status,30),note=clean(req.body?.note,1800);
     if(!["Acknowledged","Under review","Response recorded"].includes(status)) return res.status(400).json({error:"Choose a valid administrative review state."});
     try {
+      const target=await pool.query("SELECT s.id,s.case_id,s.title,c.reference,u.email FROM advocate_submissions s JOIN cases c ON c.id=s.case_id JOIN advocate_users u ON u.id=s.advocate_id WHERE s.id=$1",[req.params.id]);
+      if(!target.rowCount) return res.status(404).json({error:"Advocate submission not found."});
       const r=await pool.query("UPDATE advocate_submissions SET status=$1,reviewed_by=$2,reviewed_at=NOW(),review_note_enc=$3,updated_at=NOW() WHERE id=$4 RETURNING id,case_id,status",[status,req.user.id,note?enc({note}):null,req.params.id]);
-      if(!r.rowCount) return res.status(404).json({error:"Advocate submission not found."});
-      await audit(req,"advocate.submission.review","advocate_submission",req.params.id,{status});
+      await audit(req,"advocate.submission.review","advocate_submission",req.params.id,{status,advocate_message_visible:true});
+      try{await queueSecureEmail(target.rows[0].case_id,target.rows[0].email,"Commission portal update — "+target.rows[0].reference,"The Commission has updated the review status of your portal submission titled: "+target.rows[0].title+".\n\nSign in to the secure Advocate Portal to view the current status and any message recorded for you. This update is administrative and is not a determination of the complaint.");}
+      catch(emailError){console.error("[advocate submission status email]",emailError.message);}
       res.json({submission:r.rows[0]});
     } catch(e) {console.error("[staff advocate submission review]",e.message);res.status(503).json({error:"The review status could not be saved."});}
   });
