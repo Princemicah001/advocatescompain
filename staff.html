@@ -326,6 +326,7 @@ window.addEventListener('message',event=>{
  if(event.origin!==location.origin||!event.data)return;
  if(event.data.type==='acc-operations-height')$('operationsFrame').style.height=Math.min(6500,Math.max(760,Number(event.data.height||0)+12))+'px';
  if(event.data.type==='acc-operations-logout')logout();
+ if(event.data.type==='acc-operations-show-cases')showSuite('cases');
 });
 
 async function api(path,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error(d.error||'Session expired');}if(!r.ok)throw Error(d.error||'Request failed');return d;}
