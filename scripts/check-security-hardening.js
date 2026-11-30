@@ -86,6 +86,9 @@ assert.match(server, /app\.use\('\/api\/auth',noStoreApi\);app\.use\('\/api\/pub
 assert.match(server, /complaintSubmissionLimit,upload\.array\('evidence',5\)/,
   'Public complaint submission must be rate limited.');
 
+assert.match(server, /max_completion_tokens:options\.maxTokens\|\|1400/);
+assert.match(server, /max_completion_tokens:maxTokens/);
+assert.doesNotMatch(server, /max_tokens:/, 'All application Groq calls must use the current completion token parameter.');
 assert.match(server, /function queueEmailNotification[\s\S]*?body_enc[\s\S]*?enc\(\{body:String\(textBody\|\|''\)\}\)/,
   'New transactional email bodies must be encrypted at rest.');
 assert.match(server, /migrateLegacyNotificationBodies\(\)/,
