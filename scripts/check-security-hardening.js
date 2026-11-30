@@ -1,4 +1,7 @@
 'use strict';
+assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
+  'Staff administration must preserve at least one active administrator.');
+
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 
@@ -48,6 +51,9 @@ assert.match(operations, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT i
 assert.match(operations, /SELECT t\.\*,c\.assigned_to case_assigned_to FROM cases c JOIN case_tasks t ON t\.case_id=c\.id WHERE t\.id=\$1 FOR UPDATE OF c,t/,
   'Task updates must serialize with concurrent case reassignment.');
 assert.match(operations, /Assign this task to the current case handler/);
+assert.match(operations, /Tasks cannot be added to a concluded complaint/);
+assert.match(operations, /Concluded complaints only allow existing tasks to be completed or cancelled/);
+
 assert.match(operations, /Tasks cannot be added to a concluded complaint/,
   'New tasks must not be added after a complaint has concluded.');
 assert.match(operations, /Concluded complaints only allow existing tasks to be completed or cancelled/,
