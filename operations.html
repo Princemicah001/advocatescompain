@@ -228,7 +228,7 @@ body.embedded-operations .footer{padding-bottom:28px}
     <div class="nav-label">RESOURCES</div>
     <button class="tab" data-tab="legal" onclick="showTab('legal')"><span class="nav-number">04</span><span>Legal resources</span></button>
     <button class="tab" data-tab="email" onclick="showTab('email')"><span class="nav-number">05</span><span>Email issues</span></button>
-    <div class="sidebar-note"><strong>Administration</strong><span>Use the case workspace for reviewing and handling individual complaints.</span><a href="/staff">Open case workspace →</a></div>
+    <div class="sidebar-note"><strong>Administration</strong><span>Use the case workspace for reviewing and handling individual complaints.</span><a href="/staff" onclick="if(window.parent!==window){window.parent.postMessage({type:'acc-operations-show-cases'},location.origin);return false;}">Open case workspace →</a></div>
   </aside>
 
   <div class="head">
