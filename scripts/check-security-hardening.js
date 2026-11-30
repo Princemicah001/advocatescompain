@@ -49,7 +49,7 @@ assert.match(operations, /role IN \('officer','investigator','reviewer'\) FOR SH
   'Assignments must not target administrator accounts or inactive staff.');
 assert.match(operations, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/,
   'Task creation must lock the case while validating ownership and inserting the task.');
-assert.match(operations, /SELECT t\.\*,c\.assigned_to case_assigned_to FROM cases c JOIN case_tasks t ON t\.case_id=c\.id WHERE t\.id=\$1 FOR UPDATE OF c,t/,
+assert.match(operations, /SELECT t\.\*,c\.assigned_to case_assigned_to,c\.status case_status FROM cases c JOIN case_tasks t ON t\.case_id=c\.id WHERE t\.id=\$1 FOR UPDATE OF c,t/,
   'Task updates must serialize with concurrent case reassignment.');
 assert.match(operations, /Assign this task to the current case handler/);
 assert.match(operations, /Tasks cannot be added to a concluded complaint/);
