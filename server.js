@@ -6,6 +6,9 @@ app.set('trust proxy',1);
 app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
 app.use(express.static(path.join(__dirname,'public')));
 app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:60,standardHeaders:true,legacyHeaders:false}));
+const noStoreApi=(req,res,next)=>{res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');next();};
+app.use('/api/auth',noStoreApi);app.use('/api/public',noStoreApi);app.use('/api/advocate',noStoreApi);
+const complaintSubmissionLimit=rateLimit({windowMs:60*60*1000,limit:20,standardHeaders:true,legacyHeaders:false,message:{error:'Too many complaint submissions from this connection. Please try again later.'}});
 const wrapAsyncHandler=handler=>{
  if(Array.isArray(handler))return handler.map(wrapAsyncHandler);
  if(typeof handler!=='function'||handler.constructor?.name!=='AsyncFunction'||handler.__asyncRouteWrapped)return handler;
@@ -250,20 +253,21 @@ function dec(v){const [i,t,d]=v.split('.'),c=crypto.createDecipheriv('aes-256-gc
 function encryptFile(buffer){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key(),iv);return{data:Buffer.concat([c.update(buffer),c.final()]),iv,tag:c.getAuthTag()};}
 function decryptFile(row){const c=crypto.createDecipheriv('aes-256-gcm',key(),row.iv);c.setAuthTag(row.auth_tag);return Buffer.concat([c.update(row.content),c.final()]);}
 async function auth(req,res,next){
+ if(req.staffAuthChecked){res.setHeader('Cache-Control','no-store, private');return next();}
+ const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+ if(!token)return res.status(401).json({error:'Authentication required or session expired.'});
+ let payload;
+ try{payload=jwt.verify(token,process.env.JWT_SECRET);}catch{return res.status(401).json({error:'Authentication required or session expired.'});}
+ if(payload.portal==='advocate'||!payload.id)return res.status(401).json({error:'Authentication required or session expired.'});
  try{
-  if(req.staffAuthChecked){res.setHeader('Cache-Control','no-store, private');return next();}
-  const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
-  if(!token)throw Error('Missing token');
-  const payload=jwt.verify(token,process.env.JWT_SECRET);
-  if(payload.portal==='advocate'||!payload.id)throw Error('Wrong portal');
   const result=await pool.query('SELECT id,email,full_name,role,active FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
-  if(!result.rowCount||!result.rows[0].active)throw Error('Account is inactive');
+  if(!result.rowCount||!result.rows[0].active)return res.status(401).json({error:'This staff account is inactive or no longer exists.'});
   const user=result.rows[0];
   req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,portal:'staff'};
   req.staffAuthChecked=true;
   res.setHeader('Cache-Control','no-store, private');
   next();
- }catch{return res.status(401).json({error:'Authentication required, account inactive or session expired.'});}
+ }catch(error){next(error);}
 }
 function roles(...r){return(req,res,next)=>r.includes(req.user.role)?next():res.status(403).json({error:'Insufficient permissions.'});}
 async function assignedCaseGuard(req,res,next){
@@ -313,7 +317,7 @@ app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',
 });
 
 
-app.post('/api/public/complaints',upload.array('evidence',5),validateUploads,async(req,res)=>{
+app.post('/api/public/complaints',complaintSubmissionLimit,upload.array('evidence',5),validateUploads,async(req,res)=>{
  const raw=req.body&&req.body.data||req.body;let client;
  try{
   const d=clean(typeof raw==='string'?JSON.parse(raw):raw),name=clean(d.s1_fullname||d.complainant_name,180),email=clean(d.s1_email||d.complainant_email,180).toLowerCase(),adv=clean(d.s2_adv_fullname||d.advocate_name,180),advEmail=clean(d.s2_adv_email,180).toLowerCase(),narrative=clean(d.s5_complaint_details||d.s5_complaint||d.complaint||d.description,6000),submissionId=String(req.body&&req.body.submission_id||'');
