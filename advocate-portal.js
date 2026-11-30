@@ -5,20 +5,21 @@ module.exports = function registerAdvocatePortal(ctx) {
   const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 
   async function advocateAuth(req,res,next) {
-    try {
-      if(req.advocateAuthChecked){res.setHeader("Cache-Control","no-store, private");return next();}
-      const raw=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
-      if(!raw) throw Error("Missing token");
-      const payload=jwt.verify(raw,process.env.JWT_SECRET);
-      if(payload.portal!=="advocate" || payload.role!=="advocate" || !payload.id) return res.status(403).json({error:"An advocate portal session is required."});
+    if(req.advocateAuthChecked){res.setHeader("Cache-Control","no-store, private");return next();}
+    const raw=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+    if(!raw)return res.status(401).json({error:"Sign in to the advocate portal to continue."});
+    let payload;
+    try{payload=jwt.verify(raw,process.env.JWT_SECRET);}catch{return res.status(401).json({error:"Sign in to the advocate portal to continue."});}
+    if(payload.portal!=="advocate" || payload.role!=="advocate" || !payload.id)return res.status(403).json({error:"An advocate portal session is required."});
+    try{
       const account=await pool.query("SELECT id,email,full_name,active FROM advocate_users WHERE id=$1 LIMIT 1",[payload.id]);
-      if(!account.rowCount||!account.rows[0].active)throw Error("Advocate account is inactive");
+      if(!account.rowCount||!account.rows[0].active)return res.status(401).json({error:"This advocate account is inactive or no longer exists."});
       const current=account.rows[0];
       req.advocate={id:current.id,email:current.email,name:current.full_name,role:"advocate",portal:"advocate"};
       req.advocateAuthChecked=true;
       res.setHeader("Cache-Control","no-store, private");
       next();
-    } catch { return res.status(401).json({error:"Sign in to the advocate portal to continue. Your account may be inactive or your session may have expired."}); }
+    }catch(error){next(error);}
   }
   const tokenHash=value=>crypto.createHash("sha256").update(String(value)).digest("hex");
   const validEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
