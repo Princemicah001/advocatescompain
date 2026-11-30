@@ -7,7 +7,7 @@
   "scripts": {
     "start": "npm run check && npm run build:css && node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check operations.js && node --check agent-portal.js && node --check advocate-portal.js && node scripts/check-access-control.js && node scripts/check-staff-inline.js",
+    "check": "node --check server.js && node --check operations.js && node --check agent-portal.js && node --check advocate-portal.js && node scripts/check-access-control.js && node scripts/check-email-provider.js && node scripts/check-staff-inline.js",
     "build:css": "tailwindcss -c tailwind.config.js -i ./src/tailwind.css -o ./public/tailwind.css --minify"
   },
   "engines": {
