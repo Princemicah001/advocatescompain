@@ -462,8 +462,8 @@ app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,r
    JSON.stringify({visibility:'public',request_id:saved.rows[0].id,request_type:type})
   ]);
   await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[c.id]);
-  if(['committee','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued')',[c.id,committeeEmail,subject,enc({body:committeeBody})]);
-  if(['advocate','both'].includes(recipientScope))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued')',[c.id,advocateEmail,'Complainant follow-up — '+c.reference,enc({body:advocateBody})]);
+  if(['committee','both'].includes(recipientScope))await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued')",[c.id,committeeEmail,subject,enc({body:committeeBody})]);
+  if(['advocate','both'].includes(recipientScope))await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued')",[c.id,advocateEmail,'Complainant follow-up — '+c.reference,enc({body:advocateBody})]);
   await client.query('COMMIT');client.release();client=null;
   setImmediate(()=>processEmailQueue().catch(error=>console.error('[tracking request email queue]',error.message)));
   res.status(201).json({request:{id:saved.rows[0].id,status:'Submitted',created_at:saved.rows[0].created_at,recipient_scope:recipientScope},message:'Your request has been recorded and placed in the notification queue.',delivery:'Email delivery may be queued if Resend is unavailable.'});
