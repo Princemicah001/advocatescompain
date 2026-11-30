@@ -16,7 +16,7 @@ assert.equal(unique(reports.map(x=>x.narrative)),300,'Every report needs a disti
 assert.equal(unique(reports.map(x=>x.caseNumber)),300,'Every report needs a unique synthetic court file reference.');
 assert.ok(unique(reports.map(x=>x.county))>=35,'The dataset must cover a broad spread of counties.');
 assert.ok(unique(reports.map(x=>x.court.name))>=20,'The dataset must cover multiple court levels and forums.');
-assert.equal(unique(reports.map(x=>x.status)),9,'The dataset must exercise all eight seeded workflow states.');
+assert.equal(unique(reports.map(x=>x.status)),9,'The dataset must exercise all nine seeded workflow states.');
 assert.ok(reports.every(x=>x.data.demo_data===true),'Every record must be marked synthetic.');
 assert.ok(reports.every(x=>x.data.s1_email.endsWith('@example.invalid')),'All test email addresses must use the reserved invalid domain.');
 assert.ok(reports.every(x=>!x.data.s2_adv_email),'No advocate test email may be eligible for outbound email.');
@@ -35,5 +35,11 @@ assert.match(seeder,/case_workflow_transitions/,'The seeder should create synthe
 assert.match(schema,/ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE/);
 assert.match(schema,/ADD COLUMN IF NOT EXISTS demo_batch_id TEXT/);
 assert.doesNotMatch(seeder,/api\.resend\.com|BREVO_API_KEY|RESEND_API_KEY/,'The seeder must not contact an email provider.');
+assert.match(server, /c\.is_demo_data/,'The staff case API must return the synthetic-data flag.');
+assert.match(server, /req\.query\.demo==='demo'/,'The API must support a demo-only register filter.');
+assert.match(server, /req\.query\.demo==='real'/,'The API must support excluding demo records.');
+assert.match(staff, /id="demoFilter"/,'The staff UI must expose the sample-data filter.');
+assert.match(staff, /DEMO DATA/,'Demo case cards must be visibly labelled.');
+assert.match(staff, /SYNTHETIC TEST DATA/,'The case drawer must identify synthetic records.');
 
 process.stdout.write('Demo fixture checks passed: 300 unique reports, 30 complaint patterns, counties, venues, workflow states, and safe synthetic-data controls.\n');
