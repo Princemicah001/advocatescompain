@@ -130,6 +130,7 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
 const API='/api',TOKEN_KEY='lis_staff_token';
 let token=localStorage.getItem(TOKEN_KEY),currentUser=null,overviewData=null,currentCase=null;
 const $=id=>document.getElementById(id);
+const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary referral'}[s]||s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,options={}){
  const response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});
@@ -158,7 +159,7 @@ function priorityTag(value){const cls=['Urgent','High'].includes(value)?'urgent'
 function renderCases(cases){
  $('caseList').innerHTML=cases.length?cases.map(c=>{
   const overdue=c.due_at&&new Date(c.due_at)<new Date();
-  return '<button type="button" class="case-card" onclick="openCase(\''+esc(c.id)+'\')"><div class="case-card-top"><span class="ref">'+esc(c.reference)+'</span><span>'+priorityTag(c.priority)+'</span></div><h3>'+esc(c.category||'Complaint')+'</h3><p>'+esc(c.summary||'No short summary recorded.')+'</p><div class="case-card-top"><span class="tag">'+esc(c.status)+'</span><span class="muted">'+(overdue?'<span class="tag overdue">Recorded due date passed</span>':('Updated '+fmtDate(c.updated_at)))+'</span></div></button>';
+  return '<button type="button" class="case-card" onclick="openCase(\''+esc(c.id)+'\')"><div class="case-card-top"><span class="ref">'+esc(c.reference)+'</span><span>'+priorityTag(c.priority)+'</span></div><h3>'+esc(c.category||'Complaint')+'</h3><p>'+esc(c.summary||'No short summary recorded.')+'</p><div class="case-card-top"><span class="tag">'+esc(stageLabel(c.status))+'</span><span class="muted">'+(overdue?'<span class="tag overdue">Recorded due date passed</span>':('Updated '+fmtDate(c.updated_at)))+'</span></div></button>';
  }).join(''):'<div class="empty">No active cases are currently assigned to your account.</div>';
 }
 function renderTasks(tasks){
