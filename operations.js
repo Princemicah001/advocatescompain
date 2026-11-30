@@ -156,9 +156,9 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    assigned=user.rows[0];
    await client.query('UPDATE cases SET assigned_to=$1,updated_at=NOW() WHERE id=$2',[assignee,caseRow.id]);
    if(String(assignee)!==String(caseRow.assigned_to||''))await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND status NOT IN ('Completed','Cancelled') AND (assigned_to=$3 OR assigned_to IS NULL)",[assignee,caseRow.id,caseRow.assigned_to||null]);
-   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Case assigned',$3,$4)",[caseRow.id,req.user.id,'Case assigned to '+assigned.full_name+'.',JSON.stringify({assigned_to:assignee,supervisor_approved:true})]);
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Case assigned',$3,$4)",[caseRow.id,req.user.id,'Case assigned to '+assigned.full_name+'.',JSON.stringify({from_assigned_to:caseRow.assigned_to||null,to_assigned_to:assignee,supervisor_approved:true})]);
    await ensureStageTasks(caseRow.id,caseRow.status,req.user.id,client);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.assign.recommended','case',String(caseRow.id),req.ip,JSON.stringify({assigned_to:assignee})]);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.assign.recommended','case',String(caseRow.id),req.ip,JSON.stringify({from_assigned_to:caseRow.assigned_to||null,to_assigned_to:assignee})]);
    await client.query('COMMIT');
   }catch(error){
    try{await client.query('ROLLBACK');}catch{}
