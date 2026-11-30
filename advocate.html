@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173448">
+<title>Advocate Portal | Advocates Complaints Commission</title>
+<style>
+:root{--navy:#173448;--red:#923744;--ink:#202b33;--muted:#697780;--paper:#f5f6f5;--line:#dfe4e5;--gold:#a98342;--green:#286247}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:76px}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 Arial,Helvetica,sans-serif}
+button,input,select,textarea{font:inherit;max-width:100%}button,a,summary{touch-action:manipulation}
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:64px;padding:10px 14px;background:var(--navy);color:white;border-bottom:3px solid var(--red)}
+.brand strong{display:block;font-size:14px;line-height:1.25}.brand small{display:block;margin-top:3px;color:#cbd5dc;font-size:9px;letter-spacing:.08em}
+.top button{min-height:40px;padding:7px 10px;border:1px solid #ffffff55;border-radius:4px;background:transparent;color:white;font-size:11px}
+.wrap{width:100%;max-width:1050px;margin:0 auto;padding:16px 13px 34px}.hidden{display:none!important}
+.login{width:calc(100% - 24px);max-width:450px;margin:34px auto;padding:22px;border:1px solid var(--line);border-radius:5px;background:#fff}
+h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin:0;color:var(--navy);font-size:17px}h3{margin:0;color:var(--navy);font-size:14px}.eyebrow{color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+.muted{color:var(--muted);font-size:11px}.field{display:grid;gap:5px;margin:12px 0}.field label{font-size:11px;font-weight:700;color:#485861}
+.field input,.field select,.field textarea{width:100%;min-width:0;min-height:44px;padding:10px 11px;border:1px solid #d1d9dc;border-radius:4px;background:#fff;color:var(--ink);font-size:16px}
+.field textarea{min-height:170px;resize:vertical}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:0;border-radius:4px;background:var(--navy);color:#fff;font-size:12px;font-weight:700;text-align:center}
+.btn.secondary{border:1px solid var(--line);background:#f1f4f4;color:var(--navy)}.btn:disabled{opacity:.55;cursor:not-allowed}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:4px 0 15px;padding-bottom:13px;border-bottom:1px solid var(--line)}
+.head p{margin:5px 0;color:var(--muted);font-size:12px}
+.panel{margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:5px;background:#fff;min-width:0}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
+.case-card{display:block;width:100%;margin:0 0 9px;padding:14px;border:1px solid var(--line);border-radius:5px;background:#fff;text-align:left}
+.case-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ref{font:700 12px ui-monospace,monospace;color:#36596d}
+.tag{display:inline-flex;padding:4px 7px;border-radius:3px;background:#edf1f3;color:#4b5d66;font-size:10px;font-weight:700}
+.case-card h3{margin:7px 0 3px}.case-card p{margin:3px 0;color:var(--muted);font-size:11px}
+.notice{padding:11px 12px;border:1px solid #ece3d1;border-left:3px solid var(--gold);border-radius:3px;background:#faf8f3;color:#645c4e;font-size:11px;line-height:1.55}
+.notice strong{color:#4f493f}
+.data-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.data-grid>div{min-width:0;padding:10px;border:1px solid var(--line);border-radius:4px;background:#f9faf9}
+.data-grid small{display:block;color:var(--muted);font-size:9px;text-transform:uppercase}
+.data-grid b{display:block;margin-top:4px;color:var(--navy);font-size:12px;overflow-wrap:anywhere}
+.notice-text{padding:14px;border:1px solid var(--line);border-radius:4px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7}
+.document{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #edf0f1}
+.document:last-child{border-bottom:0}.document strong{font-size:11px;overflow-wrap:anywhere}.document small{display:block;margin-top:3px;color:var(--muted);font-size:10px}
+.submission{padding:12px 0;border-bottom:1px solid #edf0f1}.submission:last-child{border-bottom:0}
+.submission p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6}
+.pill{display:inline-flex;padding:4px 7px;border-radius:3px;background:#edf1f3;color:#4b5d66;font-size:10px;font-weight:700}
+.form-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.error{color:#a22;font-size:11px}.success{color:var(--green);font-size:11px}
+.empty{padding:24px;text-align:center;border:1px dashed var(--line);border-radius:5px;background:#fff;color:var(--muted);font-size:12px}
+.divider{height:1px;margin:14px 0;background:#edf0f1}
+@media(min-width:620px){.wrap{padding:22px 20px 40px}.login{margin:55px auto;padding:28px}.data-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{padding:17px}}
+@media(min-width:900px){.wrap{padding:28px 24px 48px}.case-card{padding:16px}.data-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><strong>ACC · Advocate Portal</strong><small>SECURE SERVICE NOTICE · RESPONSES · SUPPORTING DOCUMENTS</small></div>
+  <button id="logoutBtn" class="hidden" onclick="logout()">Sign out</button>
+</header>
+
+<section id="loginView" class="login">
+  <div class="eyebrow">Secure advocate access</div><h1>Advocate sign in</h1>
+  <p class="muted">This portal is available only to advocates whose identity and access have been verified by the Commission. You cannot search for or claim a matter yourself.</p>
+  <form id="loginForm">
+    <div class="field"><label>Email address</label><input name="email" type="email" autocomplete="username" required></div>
+    <div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn" style="width:100%">Sign in securely</button><p id="loginError" class="error" role="status"></p>
+  </form>
+  <div id="activationBox" class="hidden">
+    <div class="divider"></div><h3>First time using this portal?</h3>
+    <p class="muted">Use the private invitation link sent by the Commission to activate your account. The link expires after seven days.</p>
+    <form id="activationForm">
+      <div class="field"><label>Create a password (at least 12 characters)</label><input name="password" type="password" minlength="12" autocomplete="new-password" required></div>
+      <div class="field"><label>Confirm password</label><input name="confirm" type="password" minlength="12" autocomplete="new-password" required></div>
+      <button class="btn secondary" style="width:100%">Activate advocate account</button><p id="activationError" class="error" role="status"></p>
+    </form>
+  </div>
+  <p class="notice" style="margin-top:15px"><strong>Important:</strong> Receiving an invitation is not a finding of misconduct. This portal is a secure channel for submissions to the Commission; it does not replace any formal service, hearing or filing requirements.</p>
+</section>
+
+<main id="app" class="wrap hidden">
+  <div class="head"><div><div class="eyebrow">Your Commission matters</div><h1 id="welcome">Advocate workspace</h1><p>Review service notices and make submissions only in matters served to this account.</p></div><button class="btn secondary" onclick="loadCases()">Refresh matters</button></div>
+  <div class="notice" style="margin-bottom:14px">You will see only matters for which the Commission has issued and recorded advocate access. Case documents are available only where the Commission has expressly disclosed them to you.</div>
+  <section id="caseList"><div class="empty">Loading matters…</div></section>
+  <section id="matterView" class="hidden">
+    <div class="panel-head"><div><div class="eyebrow">Served matter</div><h2 id="matterReference">Matter</h2><p id="matterMeta" class="muted"></p></div><button class="btn secondary" onclick="closeMatter()">Back to matters</button></div>
+    <div id="matterContent"></div>
+  </section>
+</main>
+
+<script>
+const API='/api',TOKEN_KEY='lis_advocate_token';
+const params=new URLSearchParams(location.search),invitation=params.get('invite')||'';
+let token=localStorage.getItem(TOKEN_KEY),currentUser=null,currentMatter=null;
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,options={}){
+ const response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});
+ const data=await response.json().catch(()=>({}));
+ if(response.status===401){logout();throw Error(data.error||'Your session has expired.');}
+ if(!response.ok)throw Error(data.error||'The request could not be completed.');
+ return data;
+}
+function logout(){localStorage.removeItem(TOKEN_KEY);token=null;currentUser=null;$('app').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('loginView').classList.remove('hidden');}
+function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Advocate');loadCases();}
+$('activationBox').classList.toggle('hidden',!invitation);
+$('loginForm').addEventListener('submit',async event=>{
+ event.preventDefault();$('loginError').textContent='Signing in…';
+ try{
+  const result=await api('/advocate/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
+  token=result.token;localStorage.setItem(TOKEN_KEY,token);
+  if(invitation){await api('/advocate/accept-invitation',{method:'POST',body:JSON.stringify({token:invitation})});history.replaceState({},'',location.pathname);}
+  $('loginError').textContent='';showApp(result.user);
+ }catch(error){$('loginError').textContent=error.message;}
+});
+$('activationForm').addEventListener('submit',async event=>{
+ event.preventDefault();const data=Object.fromEntries(new FormData(event.target));
+ if(data.password!==data.confirm){$('activationError').textContent='The passwords do not match.';return;}
+ $('activationError').textContent='Activating account…';
+ try{
+  const result=await api('/advocate/activate',{method:'POST',body:JSON.stringify({token:invitation,password:data.password})});
+  token=result.token;localStorage.setItem(TOKEN_KEY,token);history.replaceState({},'',location.pathname);$('activationError').textContent='';showApp(result.user);
+ }catch(error){$('activationError').textContent=error.message;}
+});
+function fmtDate(value){if(!value)return'Not specified';const d=new Date(value);return Number.isNaN(d.getTime())?'Not specified':d.toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'});}
+async function loadCases(){
+ $('caseList').classList.remove('hidden');$('matterView').classList.add('hidden');$('caseList').innerHTML='<div class="empty">Loading served matters…</div>';
+ try{
+  const data=await api('/advocate/cases');
+  $('caseList').innerHTML=data.cases.length?data.cases.map(c=>'<button class="case-card" type="button" onclick="openMatter(\''+esc(c.case_id)+'\')"><div class="case-card-top"><span class="ref">'+esc(c.reference)+'</span><span class="pill">'+esc(c.status)+'</span></div><h3>'+esc(c.category||'Commission complaint')+'</h3><p>'+esc(c.notice_preview||'Open to review the Commission service notice.')+'</p><div class="case-card-top"><small class="muted">Served '+fmtDate(c.served_at)+'</small><small class="muted">'+(c.response_due_at?'Response date: '+fmtDate(c.response_due_at):'No response date specified here')+'</small></div></button>').join(''):'<div class="empty">No active matters have been served to this account.</div>';
+ }catch(error){$('caseList').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+async function openMatter(id){
+ currentMatter=id;$('caseList').classList.add('hidden');$('matterView').classList.remove('hidden');$('matterContent').innerHTML='<div class="empty">Loading the served matter…</div>';
+ try{
+  const data=await api('/advocate/cases/'+encodeURIComponent(id)),m=data.matter,s=data.service;
+  $('matterReference').textContent=m.reference;$('matterMeta').textContent=m.category+' · Current Commission stage: '+m.status;
+  const docs=data.disclosed_documents||[];
+  const documentHtml=docs.length?docs.map(d=>'<div class="document"><div><strong>'+esc(d.filename)+'</strong><small>'+esc(d.mime_type)+' · '+Math.round(Number(d.byte_size||0)/1024)+' KB · Disclosed '+fmtDate(d.disclosed_at)+'</small></div><button class="btn secondary" onclick="downloadDisclosure(\''+esc(m.id)+'\',\''+esc(d.document_id)+'\',\''+esc(d.filename)+'\')">Download</button></div>').join(''):'<p class="muted">No supporting documents have been disclosed to this account.</p>';
+  const submissionHtml=(data.submissions||[]).length?data.submissions.map(x=>'<article class="submission"><div class="case-card-top"><strong>'+esc(x.title)+'</strong><span class="pill">'+esc(x.status)+'</span></div><p class="muted">'+esc(x.submission_type.replaceAll('_',' '))+' · '+fmtDate(x.created_at)+'</p><p>'+esc(x.content)+'</p>'+(x.review_note?'<p class="notice">Commission update: '+esc(x.review_note)+'</p>':'')+'</article>').join(''):'<p class="muted">No submissions have been made through this portal yet.</p>';
+  $('matterContent').innerHTML=
+   '<div class="data-grid"><div><small>Commission reference</small><b>'+esc(m.reference)+'</b></div><div><small>Current stage</small><b>'+esc(m.status)+'</b></div><div><small>Notice served</small><b>'+fmtDate(s.served_at)+'</b></div><div><small>Response date recorded</small><b>'+fmtDate(s.response_due_at)+'</b></div>'+(s.service_reference?'<div><small>Service reference</small><b>'+esc(s.service_reference)+'</b></div>':'')+'</div>'+
+   '<section class="panel"><h3>Commission notice and particulars</h3><div class="notice-text">'+esc(s.notice||'No notice text is available. Contact the Commission.')+'</div><p class="muted" style="margin-top:9px">Review the entire notice and contact the Commission promptly about any service or access issue.</p></section>'+
+   '<section class="panel"><h3>Documents disclosed by the Commission</h3><p class="muted">Only the documents expressly selected for disclosure are shown here.</p>' + documentHtml+'</section>'+
+   '<section class="panel" id="responsePanel"><h3>Submit your response or request</h3><p class="muted">You may provide your account, address the particulars, attach supporting material, seek procedural clarification or propose reconciliation where appropriate. Submissions are recorded for Commission review.</p>'+
+   '<form id="submissionForm"><div class="field"><label>Submission type</label><select name="submission_type"><option value="initial_response">Response to complaint</option><option value="supplementary_response">Supplementary response</option><option value="procedural_request">Procedural request / clarification</option><option value="reconciliation_proposal">Reconciliation proposal</option></select></div>'+
+   '<div class="field"><label>Subject</label><input name="title" required minlength="4" maxlength="180" placeholder="e.g. Advocate's response to the particulars"></div>'+
+   '<div class="field"><label>Your submission</label><textarea name="content" required minlength="30" maxlength="20000" placeholder="Set out your response clearly. Address the particulars in the Commission notice and identify any documents or procedural issues you wish the Commission to consider."></textarea></div>'+
+   '<div class="field"><label>Supporting documents (optional, up to 5)</label><input name="documents" id="submissionFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx"><small class="muted">PDF, JPG, PNG or DOCX · maximum 8 MB per file. Uploaded files are stored separately from complainant evidence.</small></div>'+
+   '<label class="notice" style="display:flex;gap:8px;align-items:flex-start"><input name="declaration" type="checkbox" required style="width:18px;height:18px;flex:0 0 auto;margin:1px 0 0"> I confirm that this submission is made on behalf of the advocate named in the Commission service notice and that the information provided is accurate to the best of my knowledge.</label>'+
+   '<div class="form-actions" style="margin-top:12px"><button class="btn" id="submitButton">Submit to Commission</button><span id="submissionMessage" class="muted" role="status"></span></div></form></section>'+
+   '<section class="panel"><h3>Previous submissions</h3>'+submissionHtml+'</section>'+
+   '<p class="notice">'+esc(data.procedural_note||'A portal submission does not replace formal Commission or Tribunal procedures.')+' The Commission retains responsibility for reviewing the response, investigating where appropriate, considering reconciliation where lawful, and deciding any referral or further action. A submission is not an automatic finding in favour of either party.</p>';
+  $('submissionForm').addEventListener('submit',submitResponse);
+ }catch(error){$('matterContent').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+function closeMatter(){currentMatter=null;$('matterView').classList.add('hidden');$('caseList').classList.remove('hidden');}
+async function downloadDisclosure(caseId,documentId,name){
+ try{const response=await fetch(API+'/advocate/cases/'+encodeURIComponent(caseId)+'/disclosures/'+encodeURIComponent(documentId),{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error('This document is no longer available to your account.');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
+ catch(error){alert(error.message);}
+}
+async function submitResponse(event){
+ event.preventDefault();const form=event.currentTarget,button=$('submitButton'),message=$('submissionMessage');
+ if(!currentMatter)return;
+ const values=Object.fromEntries(new FormData(form));delete values.documents;delete values.declaration;
+ button.disabled=true;button.textContent='Submitting…';message.textContent='Securely recording your submission…';
+ try{
+  const result=await api('/advocate/cases/'+encodeURIComponent(currentMatter)+'/submissions',{method:'POST',body:JSON.stringify(values)});
+  const files=$('submissionFiles').files;
+  if(files.length){
+   const body=new FormData();Array.from(files).slice(0,5).forEach(file=>body.append('documents',file));
+   const response=await fetch(API+'/advocate/submissions/'+encodeURIComponent(result.submission.id)+'/documents',{method:'POST',headers:{Authorization:'Bearer '+token},body});
+   const upload=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error('Your written response was saved, but the supporting documents could not be uploaded: '+(upload.error||'Please retry the file upload.'));
+  }
+  message.textContent=result.message||'Submission received.';message.className='success';
+  await openMatter(currentMatter);
+  const status=$('submissionMessage');if(status){status.textContent='Your submission has been recorded.';status.className='success';}
+ }catch(error){message.textContent=error.message;message.className='error';}
+ finally{button.disabled=false;button.textContent='Submit to Commission';}
+}
+async function startSession(){
+ if(!token)return;
+ try{const result=await api('/advocate/me');showApp(result.user);if(invitation){try{await api('/advocate/accept-invitation',{method:'POST',body:JSON.stringify({token:invitation})});history.replaceState({},'',location.pathname);await loadCases();}catch(e){console.warn(e.message);}}}
+ catch{logout();}
+}
+startSession();
+</script>
+</body>
+</html>
