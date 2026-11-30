@@ -42,7 +42,7 @@ assert.match(seeder,/type:'json_schema'/,'Groq must use structured JSON Schema o
 assert.match(seeder,/strict:true/,'Groq structured output must use strict schema mode.');
 assert.match(seeder,/additionalProperties:false/,'Strict JSON schema objects must reject undeclared fields.');
 assert.match(seeder,/reasoning_effort:'low'/,'GPT-OSS triage requests should use low reasoning effort to conserve tokens.');
-assert.doesNotMatch(seeder,/response_format:\\{type:'json_object'\\}/,'The deprecated JSON-object response mode must not be used for demo AI classification.');
+assert.ok(!seeder.includes("response_format:{type:'json_object'}"),'The deprecated JSON-object response mode must not be used for demo AI classification.');
 assert.ok(seeder.indexOf("await probePool.query('SELECT is_demo_data,demo_batch_id FROM cases LIMIT 0')")<seeder.indexOf('const analyses=await buildAnalyses(reports,useAi);'),'Database connectivity and schema must be validated before Groq requests.');
 assert.match(schema,/ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE/);
 assert.match(schema,/ADD COLUMN IF NOT EXISTS demo_batch_id TEXT/);
