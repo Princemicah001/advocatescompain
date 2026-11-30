@@ -27,6 +27,8 @@ assert.ok(COURTS.length>=30,'The court/forum list must contain a broad set of ve
 
 const seeder=fs.readFileSync('scripts/seed-demo-cases.js','utf8');
 const schema=fs.readFileSync('schema.sql','utf8');
+const server=fs.readFileSync('server.js','utf8');
+const staff=fs.readFileSync('staff.html','utf8');
 assert.match(seeder,/--confirm-demo-seed/,'Seeding must require explicit confirmation.');
 assert.match(seeder,/DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=\$1/,'Reset must be limited to the selected synthetic batch.');
 assert.match(seeder,/emails_sent:0/,'Seeding must explicitly report that it sends no emails.');
