@@ -16,8 +16,8 @@ const EMAIL_RETRY_DELAYS_MINUTES=[1,5,15,60,180,360,720];
 async function deliverClaimedNotification(notification){
  try{
   const fromEmail=String(process.env.RESEND_FROM_EMAIL||'').trim();
-  const fromName=String(process.env.RESEND_FROM_NAME||'Advocates Complaints Commission').replace(/[\\r\\n<>"]/g,' ').trim().slice(0,100);
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(fromEmail))throw Error('RESEND_FROM_EMAIL is missing or invalid.');
+  const fromName=String(process.env.RESEND_FROM_NAME||'Advocates Complaints Commission').replace(/[\r\n<>"]/g,' ').trim().slice(0,100);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail))throw Error('RESEND_FROM_EMAIL is missing or invalid.');
   const textBody=notification.body_enc?(dec(notification.body_enc)?.body||''):String(notification.body||'');
   const payload={from:fromName?fromName+' <'+fromEmail+'>':fromEmail,to:[notification.recipient],subject:String(notification.subject||'Notification'),text:textBody};
   if(process.env.RESEND_REPLY_TO_EMAIL)payload.reply_to=String(process.env.RESEND_REPLY_TO_EMAIL).trim();
