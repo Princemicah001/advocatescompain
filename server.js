@@ -6,8 +6,35 @@ app.set('trust proxy',1);
 app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
 app.use(express.static(path.join(__dirname,'public')));
 app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:60,standardHeaders:true,legacyHeaders:false}));
-const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
-const idUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:2},fileFilter:(req,file,cb)=>['image/jpeg','image/png','image/webp'].includes(file.mimetype)?cb(null,true):cb(new Error('ID scans must be JPEG, PNG or WebP images.'))});
+const wrapAsyncHandler=handler=>{
+ if(Array.isArray(handler))return handler.map(wrapAsyncHandler);
+ if(typeof handler!=='function'||handler.constructor?.name!=='AsyncFunction'||handler.__asyncRouteWrapped)return handler;
+ const wrapped=handler.length===4
+  ?function(error,req,res,next){Promise.resolve(handler(error,req,res,next)).catch(next);}
+  :function(req,res,next){Promise.resolve(handler(req,res,next)).catch(next);};
+ Object.defineProperty(wrapped,'__asyncRouteWrapped',{value:true});
+ return wrapped;
+};
+for(const method of ['use','get','post','put','patch','delete']){
+ const original=app[method].bind(app);
+ app[method]=(...args)=>original(...args.map(wrapAsyncHandler));
+}
+const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5,fields:20,fieldSize:2*1024*1024,parts:30},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
+const idUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:2,fields:4,fieldSize:2048,parts:6},fileFilter:(req,file,cb)=>['image/jpeg','image/png','image/webp'].includes(file.mimetype)?cb(null,true):cb(new Error('ID scans must be JPEG, PNG or WebP images.'))});
+function validateUploads(req,res,next){
+ const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
+ const signatures={
+  'application/pdf':buffer=>buffer.subarray(0,5).toString('ascii')==='%PDF-',
+  'image/jpeg':buffer=>buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff,
+  'image/png':buffer=>buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
+  'image/webp':buffer=>buffer.length>=12&&buffer.subarray(0,4).toString('ascii')==='RIFF'&&buffer.subarray(8,12).toString('ascii')==='WEBP',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':buffer=>buffer.length>=4&&buffer[0]===0x50&&buffer[1]===0x4b&&buffer[2]===0x03&&buffer[3]===0x04
+ };
+ const invalid=files.find(file=>!Buffer.isBuffer(file.buffer)||!file.size||!signatures[file.mimetype]?.(file.buffer));
+ if(invalid){for(const file of files){try{file.buffer?.fill(0);}catch{}}return res.status(400).json({error:'An uploaded file is empty or its content does not match its declared file type.'});}
+ next();
+}
+const idExtractLimit=rateLimit({windowMs:60*60*1000,limit:8,standardHeaders:true,legacyHeaders:false,message:{error:'Too many ID extraction attempts. Please try again later.'}});
 
 const EMAIL_MAX_ATTEMPTS=Math.max(1,Math.min(12,Number.parseInt(process.env.EMAIL_MAX_ATTEMPTS||'8',10)||8));
 const EMAIL_QUEUE_POLL_MS=Math.max(10000,Math.min(300000,Number.parseInt(process.env.EMAIL_QUEUE_POLL_MS||'30000',10)||30000));
@@ -41,11 +68,14 @@ async function deliverClaimedNotification(notification){
  }
 }
 
+async function queueEmailNotification(db,caseId,to,subject,textBody){
+ return db.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[caseId,to,subject,enc({body:String(textBody||'')})]);
+}
 async function sendCaseEmail(caseId,to,subject,textBody,notificationId){
  if(!to)return{sent:false,reason:'No recipient email address on record.'};
  let id=notificationId;
  if(!id){
-  const q=await pool.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[caseId,to,subject,textBody,'email','queued']);
+  const q=await queueEmailNotification(pool,caseId,to,subject,textBody);
   id=q.rows[0].id;
  }
  if(!process.env.RESEND_API_KEY||!process.env.RESEND_FROM_EMAIL)return{sent:false,queued:true,reason:'Resend is not fully configured; notification retained.'};
@@ -211,7 +241,22 @@ function enc(v){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256
 function dec(v){const [i,t,d]=v.split('.'),c=crypto.createDecipheriv('aes-256-gcm',key(),Buffer.from(i,'base64'));c.setAuthTag(Buffer.from(t,'base64'));return JSON.parse(Buffer.concat([c.update(Buffer.from(d,'base64')),c.final()]).toString());}
 function encryptFile(buffer){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key(),iv);return{data:Buffer.concat([c.update(buffer),c.final()]),iv,tag:c.getAuthTag()};}
 function decryptFile(row){const c=crypto.createDecipheriv('aes-256-gcm',key(),row.iv);c.setAuthTag(row.auth_tag);return Buffer.concat([c.update(row.content),c.final()]);}
-function auth(req,res,next){try{const t=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');if(!t)throw Error();req.user=jwt.verify(t,process.env.JWT_SECRET);if(req.user.portal==='advocate')throw Error();next();}catch{return res.status(401).json({error:'Authentication required or session expired.'});}}
+async function auth(req,res,next){
+ try{
+  if(req.staffAuthChecked){res.setHeader('Cache-Control','no-store, private');return next();}
+  const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+  if(!token)throw Error('Missing token');
+  const payload=jwt.verify(token,process.env.JWT_SECRET);
+  if(payload.portal==='advocate'||!payload.id)throw Error('Wrong portal');
+  const result=await pool.query('SELECT id,email,full_name,role,active FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
+  if(!result.rowCount||!result.rows[0].active)throw Error('Account is inactive');
+  const user=result.rows[0];
+  req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,portal:'staff'};
+  req.staffAuthChecked=true;
+  res.setHeader('Cache-Control','no-store, private');
+  next();
+ }catch{return res.status(401).json({error:'Authentication required, account inactive or session expired.'});}
+}
 function roles(...r){return(req,res,next)=>r.includes(req.user.role)?next():res.status(403).json({error:'Insufficient permissions.'});}
 async function assignedCaseGuard(req,res,next){
  try{
@@ -243,12 +288,12 @@ async function classify(d){const narrative=redactForAI(d.s5_complaint_details||d
 const registerOperations=require('./operations');
 const operations=registerOperations({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson});
 const registerAdvocatePortal=require('./advocate-portal');
-registerAdvocatePortal({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,jwt,bcrypt,upload,encryptFile,decryptFile});
+registerAdvocatePortal({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,jwt,bcrypt,upload,validateUploads,encryptFile,decryptFile});
 const registerAgentPortal=require('./agent-portal');
 registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson});
-async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');const passwordHash=await bcrypt.hash(pw,12);await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,active) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name,password_hash=EXCLUDED.password_hash,role=EXCLUDED.role,active=TRUE',[name,email,passwordHash,'admin']);console.log('[admin bootstrap] administrator credentials synchronised for',email);}}
+async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,active) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(email) DO NOTHING RETURNING id',[name,email,passwordHash,'admin']);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
 app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({status:'ok',database:'connected',ai:!!process.env.GROQ_API_KEY});}catch{s.status(503).json({status:'degraded',database:'unavailable',ai:!!process.env.GROQ_API_KEY});}});
-app.post('/api/public/id-extract',idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),async(req,res)=>{
+app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),validateUploads,async(req,res)=>{
  const files=req.files||{},front=files.front&&files.front[0],back=files.back&&files.back[0];
  try{
   if(!req.body||req.body.consent!=='true')return res.status(400).json({error:'Consent is required before sending ID images for extraction.'});
@@ -260,7 +305,7 @@ app.post('/api/public/id-extract',idUpload.fields([{name:'front',maxCount:1},{na
 });
 
 
-app.post('/api/public/complaints',upload.array('evidence',5),async(req,res)=>{
+app.post('/api/public/complaints',upload.array('evidence',5),validateUploads,async(req,res)=>{
  const raw=req.body&&req.body.data||req.body;let client;
  try{
   const d=clean(typeof raw==='string'?JSON.parse(raw):raw),name=clean(d.s1_fullname||d.complainant_name,180),email=clean(d.s1_email||d.complainant_email,180).toLowerCase(),adv=clean(d.s2_adv_fullname||d.advocate_name,180),advEmail=clean(d.s2_adv_email,180).toLowerCase(),narrative=clean(d.s5_complaint_details||d.s5_complaint||d.complaint||d.description,6000),submissionId=String(req.body&&req.body.submission_id||'');
@@ -477,7 +522,7 @@ app.get('/api/staff/documents/:id/text',auth,async(req,res)=>{
  res.json({text:textValue,method:r.rows[0].extraction_method,completed_at:r.rows[0].extraction_completed_at});
 });
 app.get('/api/staff/documents/:id',auth,async(req,res)=>{const r=await pool.query('SELECT filename,mime_type,content,iv,auth_tag FROM case_documents WHERE id=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'Document not found.'});const row=r.rows[0];if(!row.iv||!row.auth_tag)return res.status(410).json({error:'This legacy document is not encrypted and is unavailable through this endpoint.'});const data=decryptFile(row);res.setHeader('Content-Type',row.mime_type);res.setHeader('Content-Disposition','attachment; filename="'+row.filename.replace(/[^a-zA-Z0-9._-]/g,'_')+'"');res.send(data);});
-app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),async(req,res)=>{
+app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),validateUploads,async(req,res)=>{
  const c=await pool.query('SELECT id FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);
  if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
  const docs=[];
@@ -741,7 +786,7 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
  await audit(req,'staff.update','user',req.params.id,{fields:Object.keys(req.body)});
  res.json({user:result.rows[0]});
 });
-app.get('/api/public/statistics',async(req,res)=>{try{const [a,b,c]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Resolved')::int resolved,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*)>=3 ORDER BY count DESC'),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")]);res.json({totals:a.rows[0],categories:b.rows,monthly:c.rows,privacy:'Aggregated statistics only; personal identities are not published.'});}catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}});
+app.get('/api/public/statistics',async(req,res)=>{try{const [a,b,c]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Resolved')::int resolved,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases WHERE is_demo_data=FALSE"),pool.query('SELECT category,COUNT(*)::int count FROM cases WHERE is_demo_data=FALSE GROUP BY category HAVING COUNT(*)>=3 ORDER BY count DESC'),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE is_demo_data=FALSE AND received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")]);res.json({totals:a.rows[0],categories:b.rows,monthly:c.rows,privacy:'Aggregated statistics only; personal identities are not published.'});}catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}});
 app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{console.error(err);const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');const status=err.code==='LIMIT_FILE_SIZE'?413:err.code==='LIMIT_FILE_COUNT'||invalidFile?400:500;res.status(status).json({error:status===413?'Each evidence or ID image must be within the upload size limit.':status===400?(err.message||'Invalid upload.'): 'Unexpected server error.'});});
 init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; vision '+GROQ_VISION_MODEL+'; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
 process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
