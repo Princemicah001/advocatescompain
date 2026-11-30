@@ -150,43 +150,58 @@ module.exports = function registerAdvocatePortal(ctx) {
     } catch(e) { console.error("[advocate disclosure download]",e.message);res.status(503).json({error:"The disclosed document could not be downloaded."}); }
   });
 
-  app.post("/api/advocate/cases/:id/submissions",advocateAuth,async(req,res)=>{
-    try {
-      const access=await getAccess(req.params.id,req.advocate.id);
-      if(!access) return res.status(404).json({error:"No active advocate access exists for this matter."});
-      const type=clean(req.body?.submission_type,40),title=clean(req.body?.title,180),content=clean(req.body?.content,20000);
-      if(!["initial_response","supplementary_response","procedural_request","reconciliation_proposal"].includes(type)) return res.status(400).json({error:"Choose a valid response type."});
-      if(title.length<4||content.length<30) return res.status(400).json({error:"Provide a title and a substantive response of at least 30 characters."});
-      const client=await pool.connect();let saved;
-      try {
-        await client.query("BEGIN");
-        saved=await client.query("INSERT INTO advocate_submissions(access_id,case_id,advocate_id,submission_type,title,content_enc) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,submission_type,title,status,created_at",[access.id,access.case_id,req.advocate.id,type,title,enc({content})]);
-        await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,NULL,'Advocate submission received',$2,$3)",[access.case_id,"A submission was received through the secure advocate portal.",JSON.stringify({visibility:"internal",source:"advocate_portal",advocate_id:req.advocate.id,submission_id:saved.rows[0].id})]);
-        await client.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.submission.create','advocate_submission',$1,$2)",[String(saved.rows[0].id),JSON.stringify({advocate_id:req.advocate.id,case_id:access.case_id,reference:access.reference})]);
-        await client.query("COMMIT");
-      } catch(e) { await client.query("ROLLBACK");throw e; } finally { client.release(); }
-      const officeEmail=clean(process.env.COMMISSION_NOTIFICATION_EMAIL||process.env.ADMIN_EMAIL||"",180).toLowerCase();
-      if(validEmail(officeEmail)) {
-        try { await queueSecureEmail(access.case_id,officeEmail,"Advocate submission received — "+access.reference,"A submission has been received through the secure advocate portal.\n\nMatter: "+access.reference+"\nSubmission type: "+type.replaceAll("_"," ")+"\nTitle: "+title+"\n\nOpen the Commission dashboard to review it. The submission has not been accepted or determined on its merits."); }
-        catch(e){console.error("[advocate submission notice]",e.message);}
-      }
-      res.status(201).json({submission:saved.rows[0],message:"Your submission has been securely recorded for Commission review."});
-    } catch(e) { console.error("[advocate submission]",e.message);res.status(503).json({error:"The submission could not be recorded. Please retry."}); }
+    app.post("/api/advocate/cases/:id/submissions",advocateAuth,async(req,res)=>{
+    const type=clean(req.body?.submission_type,40),title=clean(req.body?.title,180),content=clean(req.body?.content,20000);
+    if(!["initial_response","supplementary_response","procedural_request","reconciliation_proposal"].includes(type))return res.status(400).json({error:"Choose a valid response type."});
+    if(title.length<4||content.length<30)return res.status(400).json({error:"Provide a title and a substantive response of at least 30 characters."});
+    const client=await pool.connect();
+    let saved,reference,caseId;
+    try{
+      await client.query("BEGIN");
+      const accessResult=await client.query("SELECT a.id access_id,a.case_id,c.reference FROM case_advocate_access a JOIN cases c ON c.id=a.case_id WHERE (c.id::text=$1 OR c.reference=$1) AND a.advocate_id=$2 AND a.status='active' LIMIT 1 FOR UPDATE OF a",[req.params.id,req.advocate.id]);
+      if(!accessResult.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"No active advocate access exists for this matter."});}
+      const access=accessResult.rows[0];caseId=access.case_id;reference=access.reference;
+      saved=await client.query("INSERT INTO advocate_submissions(access_id,case_id,advocate_id,submission_type,title,content_enc) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,submission_type,title,status,created_at",[access.access_id,access.case_id,req.advocate.id,type,title,enc({content})]);
+      await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,NULL,'Advocate submission received',$2,$3)",[access.case_id,"A submission was received through the secure advocate portal.",JSON.stringify({visibility:"internal",source:"advocate_portal",advocate_id:req.advocate.id,submission_id:saved.rows[0].id})]);
+      await client.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.submission.create','advocate_submission',$1,$2)",[String(saved.rows[0].id),JSON.stringify({advocate_id:req.advocate.id,case_id:access.case_id,reference})]);
+      await client.query("COMMIT");
+    }catch(error){
+      try{await client.query("ROLLBACK");}catch{}
+      console.error("[advocate submission]",error.message);
+      return res.status(503).json({error:"The submission could not be recorded. Please retry."});
+    }finally{client.release();}
+    const officeEmail=clean(process.env.COMMISSION_NOTIFICATION_EMAIL||process.env.ADMIN_EMAIL||"",180).toLowerCase();
+    if(validEmail(officeEmail)){
+      try{await queueSecureEmail(caseId,officeEmail,"Advocate submission received — "+reference,"A submission has been received through the secure advocate portal.\n\nMatter: "+reference+"\nSubmission type: "+type.replaceAll("_"," ")+"\nTitle: "+title+"\n\nOpen the Commission dashboard to review it. The submission has not been accepted or determined on its merits.");}
+      catch(error){console.error("[advocate submission notice]",error.message);}
+    }
+    res.status(201).json({submission:saved.rows[0],message:"Your submission has been securely recorded for Commission review."});
   });
 
-  app.post("/api/advocate/submissions/:id/documents",advocateAuth,upload.array("documents",5),validateUploads,async(req,res)=>{
-    try {
-      const s=await pool.query("SELECT sub.id,sub.case_id FROM advocate_submissions sub JOIN case_advocate_access a ON a.id=sub.access_id WHERE sub.id=$1 AND sub.advocate_id=$2 AND a.status='active'",[req.params.id,req.advocate.id]);
-      if(!s.rowCount) return res.status(404).json({error:"Submission not found for this advocate."});
-      const docs=[];
-      for(const file of(req.files||[])){
+    app.post("/api/advocate/submissions/:id/documents",advocateAuth,upload.array("documents",5),validateUploads,async(req,res)=>{
+    const files=req.files||[];
+    if(!files.length)return res.status(400).json({error:"Select at least one supporting document to upload."});
+    const client=await pool.connect();const docs=[];
+    try{
+      await client.query("BEGIN");
+      const target=await client.query("SELECT sub.id,sub.case_id,a.id access_id FROM advocate_submissions sub JOIN case_advocate_access a ON a.id=sub.access_id WHERE sub.id=$1 AND sub.advocate_id=$2 AND a.status='active' FOR UPDATE OF a",[req.params.id,req.advocate.id]);
+      if(!target.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Submission not found for this advocate or access has been revoked."});}
+      for(const file of files){
         const encrypted=encryptFile(file.buffer);
-        const r=await pool.query("INSERT INTO advocate_submission_documents(submission_id,filename,mime_type,byte_size,content,iv,auth_tag) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,mime_type,byte_size,uploaded_at",[s.rows[0].id,clean(String(file.originalname||"").split(/[\\/]/).pop(),180),file.mimetype,file.size,encrypted.data,encrypted.iv,encrypted.tag]);
-        docs.push(r.rows[0]);try{file.buffer.fill(0);}catch{}
+        const result=await client.query("INSERT INTO advocate_submission_documents(submission_id,filename,mime_type,byte_size,content,iv,auth_tag) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,filename,mime_type,byte_size,uploaded_at",[target.rows[0].id,clean(String(file.originalname||"").split(/[\\/]/).pop(),180),file.mimetype,file.size,encrypted.data,encrypted.iv,encrypted.tag]);
+        docs.push(result.rows[0]);
       }
-      await pool.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.submission.documents','advocate_submission',$1,$2)",[String(req.params.id),JSON.stringify({advocate_id:req.advocate.id,file_count:docs.length})]);
+      await client.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.submission.documents','advocate_submission',$1,$2)",[String(req.params.id),JSON.stringify({advocate_id:req.advocate.id,file_count:docs.length})]);
+      await client.query("COMMIT");
       res.status(201).json({documents:docs});
-    } catch(e) { console.error("[advocate submission documents]",e.message);res.status(503).json({error:"The supporting documents could not be saved."}); }
+    }catch(error){
+      try{await client.query("ROLLBACK");}catch{}
+      console.error("[advocate submission documents]",error.message);
+      res.status(503).json({error:"The supporting documents could not be saved. No partial upload was retained."});
+    }finally{
+      client.release();
+      for(const file of files){try{file.buffer?.fill(0);}catch{}}
+    }
   });
 
   app.get("/api/advocate/submission-documents/:id",advocateAuth,async(req,res)=>{
