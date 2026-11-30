@@ -34,6 +34,11 @@ assert.match(seeder,/DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id
 assert.match(seeder,/emails_sent:0/,'Seeding must explicitly report that it sends no emails.');
 assert.match(seeder,/case_documents/,'The seeder should create encrypted synthetic evidence documents.');
 assert.match(seeder,/case_workflow_transitions/,'The seeder should create synthetic workflow history.');
+assert.match(seeder,/DATABASE_URL is required for database seeding/,'The database must be checked before AI classification starts.');
+assert.match(seeder,/x-ratelimit-reset-tokens/,'The Groq client must respect token-window reset headers.');
+assert.match(seeder,/error\.status===429/,'The Groq client must retry rate-limited batches.');
+assert.match(seeder,/error\.status===413/,'Oversized AI batches must be split before falling back.');
+assert.ok(seeder.indexOf("await probePool.query('SELECT is_demo_data,demo_batch_id FROM cases LIMIT 0')")<seeder.indexOf('const analyses=await buildAnalyses(reports,useAi);'),'Database connectivity and schema must be validated before Groq requests.');
 assert.match(schema,/ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE/);
 assert.match(schema,/ADD COLUMN IF NOT EXISTS demo_batch_id TEXT/);
 assert.doesNotMatch(seeder,/api\.resend\.com|BREVO_API_KEY|RESEND_API_KEY/,'The seeder must not contact an email provider.');
