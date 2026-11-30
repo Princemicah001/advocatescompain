@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#173448">
-<title>Officer Workspace | Advocates Complaints Commission</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Agent Workspace | Advocates Complaints Commission</title>
 <style>
 :root{--navy:#173448;--navy2:#102d40;--red:#923744;--ink:#202b33;--muted:#687780;--paper:#f5f6f5;--line:#dfe4e5;--white:#fff;--gold:#a98342;--green:#286247}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:76px}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 Arial,Helvetica,sans-serif}
@@ -60,13 +62,13 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
 </head>
 <body>
 <header class="top">
-  <div class="brand"><strong>ACC · Officer Workspace</strong><small>ASSIGNED CASES · TASKS · AI CASEWORK SUPPORT</small></div>
+  <div class="brand"><strong>ACC · Agent Workspace</strong><small>ASSIGNED CASES · TASKS · AI CASEWORK SUPPORT</small></div>
   <div class="top-actions"><a href="/staff" id="supervisorLink" class="hidden">Commission dashboard</a><button id="logoutBtn" class="hidden" onclick="logout()">Sign out</button></div>
 </header>
 
 <section id="loginView" class="login">
   <div class="eyebrow">Authorised Commission personnel</div>
-  <h1>Officer sign in</h1>
+  <h1>Agent sign in</h1>
   <p class="muted">Use your Commission staff account. Officers and investigators will see only their assigned work.</p>
   <form id="loginForm">
     <div class="field"><label>Email address</label><input name="email" type="email" autocomplete="username" required></div>
@@ -78,7 +80,7 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
 
 <main id="app" class="wrap hidden">
   <div class="head">
-    <div><div class="eyebrow">Officer casework</div><h1 id="welcome">My work</h1><p>Cases and tasks assigned to your account.</p></div>
+    <div><div class="eyebrow">Agent workspace</div><h1 id="welcome">My work</h1><p>Cases and tasks assigned to your account.</p></div>
     <div class="row"><span id="updatedAt" class="muted"></span><button class="btn secondary" onclick="loadOverview()">Refresh</button></div>
   </div>
   <div class="metrics">
