@@ -158,7 +158,7 @@ async function classifyBatch(batch){
       messages,
       temperature:0,
       reasoning_effort:'low',
-      max_tokens:maxTokens,
+      max_completion_tokens:maxTokens,
       response_format:{
         type:'json_schema',
         json_schema:{name:'acc_demo_case_classification',strict:true,schema:responseSchema}
