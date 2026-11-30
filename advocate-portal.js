@@ -7,7 +7,7 @@ module.exports = function registerAdvocatePortal(ctx) {
   async function advocateAuth(req,res,next) {
     try {
       if(req.advocateAuthChecked){res.setHeader("Cache-Control","no-store, private");return next();}
-      const raw=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+      const raw=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
       if(!raw) throw Error("Missing token");
       const payload=jwt.verify(raw,process.env.JWT_SECRET);
       if(payload.portal!=="advocate" || payload.role!=="advocate" || !payload.id) return res.status(403).json({error:"An advocate portal session is required."});
