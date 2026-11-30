@@ -179,6 +179,7 @@ function pathForStatus(status){
     'Resolved':[['Received','Under review'],['Under review','Resolved']],
     'Closed':[['Received','Under review'],['Under review','Resolved'],['Resolved','Closed']]
   };
+  if(status==='Withdrawn')return [];
   return paths[status]||[];
 }
 function scores(report,analysis,documentCount){
@@ -191,7 +192,7 @@ function scores(report,analysis,documentCount){
   const complete=Math.round(required.filter(value=>Array.isArray(value)?value.length>0:String(value||'').trim().length>0).length/required.length*100);
   const evidence=0;
   const ageDays=Math.max(0,(Date.now()-report.receivedAt.getTime())/DAY);
-  const overdue=report.dueAt&&report.dueAt.getTime()<Date.now()&&!['Resolved','Closed'].includes(report.status);
+  const overdue=report.dueAt&&report.dueAt.getTime()<Date.now()&&!['Resolved','Closed','Withdrawn'].includes(report.status);
   const processing=Math.min(100,Math.round((overdue?65:0)+Math.min(35,ageDays/3)));
   const overall=Math.round(urgency*.30+complexity*.15+(100-complete)*.15+(100-evidence)*.15+processing*.25);
   return {
@@ -207,7 +208,7 @@ function scores(report,analysis,documentCount){
   };
 }
 function statusForTask(report,index){
-  if(report.status==='Resolved'||report.status==='Closed')return 'Completed';
+  if(report.status==='Resolved'||report.status==='Closed'||report.status==='Withdrawn')return 'Completed';
   if(index===0)return 'Open';
   if(index===1)return report.sequence%9===0?'Blocked':'In progress';
   return 'Open';
@@ -217,11 +218,11 @@ async function insertCase(client,report,analysis,officers,index){
   const assignedTo=officers.length?officers[index%officers.length].id:null;
   const updatedAt=new Date(Math.min(Date.now(),report.receivedAt.getTime()+Math.min(30,report.sequence%47)*DAY));
   const dueAt=report.dueAt;
-  const resolvedAt=report.status==='Resolved'||report.status==='Closed'?updatedAt:null;
+  const resolvedAt=report.status==='Resolved'||report.status==='Closed'||report.status==='Withdrawn'?updatedAt:null;
   const docCount=report.sequence%15===0?2:(report.sequence%4===0?1:0);
   const dbCase=await client.query(
     'INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,assigned_to,received_at,updated_at,due_at,resolved_at,is_demo_data,demo_batch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE,$16) RETURNING id,reference',
-    [reference,analysis.category,report.county,report.advocate,report.firm,report.status,analysis.priority,'[SYNTHETIC DEMO] '+clean(analysis.summary,550),enc(report.data),JSON.stringify({...analysis,demo_data:true,demo_batch_id:DEMO_BATCH_ID,notice:'Synthetic test record; allegations, people, advocates, firms and proceedings are fictional.'}),assignedTo,report.receivedAt,updatedAt,dueAt,resolvedAt,DEMO_BATCH_ID]
+    [reference,analysis.category,report.county,report.advocate,report.firm,report.status,analysis.priority,'[SYNTHETIC DEMO] '+clean(analysis.summary,550),enc(report.data),JSON.stringify({...analysis,demo_data:true,demo_batch_id:DEMO_BATCH_ID,demo_advocate_level:report.advocateLevel,demo_court_level:report.court.level,demo_court_name:report.court.name,notice:'Synthetic test record; allegations, people, advocates, firms and proceedings are fictional.'}),assignedTo,report.receivedAt,updatedAt,dueAt,resolvedAt,DEMO_BATCH_ID]
   );
   const caseId=dbCase.rows[0].id;
   await client.query(
@@ -239,6 +240,31 @@ async function insertCase(client,report,analysis,officers,index){
     await client.query(
       'INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,$2,$3,$4,$5)',
       [caseId,'Synthetic stage: '+transition[1],'Demo workflow state inserted to exercise case-management views.',JSON.stringify({source:'demo_seed',from_status:transition[0],to_status:transition[1]}),at]
+    );
+  }
+  if(report.status==='Withdrawn'){
+    const createdAt=new Date(Math.min(updatedAt.getTime(),report.receivedAt.getTime()+5*DAY));
+    await client.query(
+      "INSERT INTO case_public_requests(case_id,request_type,recipient_scope,message_enc,status,response_enc,created_at,updated_at,resolved_at) VALUES($1,'withdrawal','committee',$2,'Approved',$3,$4,$5,$5)",
+      [caseId,enc({body:'SYNTHETIC DEMO WITHDRAWAL REQUEST. The fictional complainant asks to discontinue this test complaint.'}),enc({body:'SYNTHETIC DEMO RESPONSE. This sample request is marked approved solely to exercise the workflow; it is not a real Commission decision.'}),createdAt,updatedAt]
+    );
+    await client.query(
+      "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Synthetic withdrawal request','Demo withdrawal request and outcome inserted for workflow testing only.',$2,$3)",
+      [caseId,JSON.stringify({source:'demo_seed',status:'Approved',demo_batch_id:DEMO_BATCH_ID}),createdAt]
+    );
+  }else if(report.sequence%10===0){
+    const publicStatuses=['Submitted','Acknowledged','Under review','Action taken','Declined'];
+    const requestStatus=publicStatuses[report.sequence%publicStatuses.length];
+    const createdAt=new Date(Math.min(updatedAt.getTime(),report.receivedAt.getTime()+4*DAY));
+    const resolvedRequest=['Action taken','Declined'].includes(requestStatus);
+    const responseEnc=resolvedRequest?enc({body:'SYNTHETIC DEMO RESPONSE. This text exists only to exercise the public follow-up workflow.'}):null;
+    await client.query(
+      'INSERT INTO case_public_requests(case_id,request_type,recipient_scope,message_enc,status,response_enc,created_at,updated_at,resolved_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [caseId,'concern','committee',enc({body:'SYNTHETIC DEMO CONCERN. The fictional complainant requests a neutral progress update and records the following concern for workflow testing.'}),requestStatus,responseEnc,createdAt,updatedAt,resolvedRequest?updatedAt:null]
+    );
+    await client.query(
+      "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Synthetic public concern','Demo follow-up request inserted for tracking workflow tests.',$2,$3)",
+      [caseId,JSON.stringify({source:'demo_seed',request_status:requestStatus}),createdAt]
     );
   }
   const taskDefinitions=[
