@@ -71,6 +71,14 @@ async function deliverClaimedNotification(notification){
 async function queueEmailNotification(db,caseId,to,subject,textBody){
  return db.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[caseId,to,subject,enc({body:String(textBody||'')})]);
 }
+async function migrateLegacyNotificationBodies(){
+ const legacy=await pool.query("SELECT id,body FROM notifications WHERE channel='email' AND body_enc IS NULL AND COALESCE(body,'')<>'' ORDER BY created_at");
+ for(const row of legacy.rows){
+  await pool.query("UPDATE notifications SET body='',body_enc=$2,updated_at=NOW() WHERE id=$1 AND body_enc IS NULL",[row.id,enc({body:String(row.body||'')})]);
+ }
+ await pool.query("UPDATE notifications SET body='' WHERE channel='email' AND body_enc IS NOT NULL AND body<>''");
+ if(legacy.rowCount)console.log('[notification privacy] encrypted '+legacy.rowCount+' legacy email body/bodies.');
+}
 async function sendCaseEmail(caseId,to,subject,textBody,notificationId){
  if(!to)return{sent:false,reason:'No recipient email address on record.'};
  let id=notificationId;
@@ -291,7 +299,7 @@ const registerAdvocatePortal=require('./advocate-portal');
 registerAdvocatePortal({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,jwt,bcrypt,upload,validateUploads,encryptFile,decryptFile});
 const registerAgentPortal=require('./agent-portal');
 registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson});
-async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,active) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(email) DO NOTHING RETURNING id',[name,email,passwordHash,'admin']);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
+async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));await migrateLegacyNotificationBodies();const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,active) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(email) DO NOTHING RETURNING id',[name,email,passwordHash,'admin']);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
 app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({status:'ok',database:'connected',ai:!!process.env.GROQ_API_KEY});}catch{s.status(503).json({status:'degraded',database:'unavailable',ai:!!process.env.GROQ_API_KEY});}});
 app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),validateUploads,async(req,res)=>{
  const files=req.files||{},front=files.front&&files.front[0],back=files.back&&files.back[0];
@@ -333,11 +341,11 @@ app.post('/api/public/complaints',upload.array('evidence',5),validateUploads,asy
    const trackingBase=(process.env.PUBLIC_APP_URL||'').replace(/\/+$/,'');
   const trackingInstruction=trackingBase?'Open your private case-tracking page: '+trackingBase+'/track':'Open the private case-tracking page from the complaints portal.';
   const complainantBody='Dear '+name+',\n\nYour complaint has been received. Your tracking reference is: '+ref+'\n\n'+trackingInstruction+' and enter this reference to follow its progress. We will email you when its status changes.\n\nPlease keep this reference safe. Submission is not a finding that the allegations are established.';
-  const complainantQueue=await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[c.id,email,'Complaint received — '+ref,complainantBody,'email','queued']);
+  const complainantQueue=await queueEmailNotification(client,c.id,email,'Complaint received — '+ref,complainantBody);
   const respondentBody='Dear Advocate,\n\nA complaint naming you has been lodged with the Advocates Complaints Commission prototype and is recorded as pending initial review. Reference: '+ref+'.\n\nThis notice is not a finding of misconduct or liability. Any formal request for a response and relevant particulars will be communicated through the appropriate Commission process. Please preserve records relevant to the matter.\n\nAdvocates Complaints Commission — Demonstration Environment.';
-  let respondentQueue=null;if(advEmail)respondentQueue=await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[c.id,advEmail,'Notice of pending complaint — '+ref,respondentBody,'email','queued']);
+  let respondentQueue=null;if(advEmail)respondentQueue=await queueEmailNotification(client,c.id,advEmail,'Notice of pending complaint — '+ref,respondentBody);
   const adminEmail=clean(process.env.ADMIN_EMAIL,180).toLowerCase();let adminQueue=null,adminBody='';
-  if(adminEmail&&adminEmail!==email&&adminEmail!==advEmail){adminBody='A new complaint has been received.\n\nReference: '+ref+'\nComplainant: '+name+'\nAdvocate: '+adv+'\nCategory: '+ai.category+'\nInitial priority: '+ai.priority+'\n\nOpen the staff case-management workspace to review, assign and follow up. AI triage is advisory only.';adminQueue=await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[c.id,adminEmail,'New complaint received — '+ref,adminBody,'email','queued']);}
+  if(adminEmail&&adminEmail!==email&&adminEmail!==advEmail){adminBody='A new complaint has been received.\n\nReference: '+ref+'\nComplainant: '+name+'\nAdvocate: '+adv+'\nCategory: '+ai.category+'\nInitial priority: '+ai.priority+'\n\nOpen the staff case-management workspace to review, assign and follow up. AI triage is advisory only.';adminQueue=await queueEmailNotification(client,c.id,adminEmail,'New complaint received — '+ref,adminBody);}
   await client.query('COMMIT');client.release();client=null;
   setImmediate(()=>processDocumentQueue().catch(e=>console.error('[document queue trigger]',e.message)));
   let complainantNotice={sent:false,pending:true},respondentNotice={sent:false,pending:false},adminNotice={sent:false,pending:false};
@@ -369,11 +377,21 @@ app.get('/api/public/track/:reference',trackingAccessLimit,async(req,res)=>{
   const c=found.rows[0];let form={};
   try{form=dec(c.complaint_data_enc)||{};}catch{form={};}
   const [events,documents,requests,evaluation]=await Promise.all([
-   pool.query('SELECT event_type,description,created_at FROM case_events WHERE case_id=$1 AND event_type=ANY($2::text[]) ORDER BY created_at ASC',[c.id,PUBLIC_CASE_EVENTS]),
+   pool.query('SELECT event_type,description,metadata,created_at FROM case_events WHERE case_id=$1 AND event_type=ANY($2::text[]) ORDER BY created_at ASC',[c.id,PUBLIC_CASE_EVENTS]),
    pool.query('SELECT filename,mime_type,byte_size,uploaded_at FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at ASC',[c.id]),
    pool.query('SELECT id,request_type,recipient_scope,message_enc,status,response_enc,created_at,updated_at,resolved_at FROM case_public_requests WHERE case_id=$1 ORDER BY created_at DESC LIMIT 20',[c.id]),
    pool.query('SELECT evaluation_enc,created_at FROM case_progress_evaluations WHERE case_id=$1 ORDER BY created_at DESC LIMIT 1',[c.id])
   ]);
+  const publicEvents=events.rows.map(event=>{
+   const metadata=event.metadata&&typeof event.metadata==='object'?event.metadata:{};
+   if(event.event_type==='Status changed'){
+    const from=clean(metadata.from,40),to=clean(metadata.to,40);
+    return{...event,description:from&&to?'The recorded case status changed from '+from+' to '+to+'.':'The recorded case status changed.'};
+   }
+   if(event.event_type==='Case assigned')return{...event,description:'The case has been assigned for handling.'};
+   delete event.metadata;
+   return event;
+  });
   const publicRequests=requests.rows.map(row=>{
    let message='',response='';
    try{message=dec(row.message_enc)?.message||'';}catch{message='This message is temporarily unavailable.';}
@@ -398,7 +416,7 @@ app.get('/api/public/track/:reference',trackingAccessLimit,async(req,res)=>{
     advocate_contact_available:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(form.s2_adv_email,180)),
     evidence:documents.rows.map((d,index)=>({number:index+1,filename:d.filename,mime_type:d.mime_type,byte_size:d.byte_size,uploaded_at:d.uploaded_at}))
    },
-   events:events.rows,requests:publicRequests,latest_ai_evaluation:latestEvaluation,
+   events:publicEvents,requests:publicRequests,latest_ai_evaluation:latestEvaluation,
    privacy:'This reference is the access key to this private case-tracking page. Keep it confidential. Internal notes, identity numbers and private contact details are not displayed.'
   });
  }catch(error){console.error('[public tracking]',error.message);res.status(503).json({error:'Case tracking is temporarily unavailable. Please retry.'});}
@@ -569,7 +587,7 @@ app.post('/api/staff/cases/:id/public-updates',auth,async(req,res)=>{
   const event=await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[c.id,req.user.id,eventType,message,JSON.stringify({visibility:'public',update_type:eventType})]);
   await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[c.id]);
   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
-   await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[c.id,email,'Public case update — '+c.reference,'A public update has been added to your complaint.\n\n'+message+'\n\nReference: '+c.reference,'email','queued']);
+   await queueEmailNotification(client,c.id,email,'Public case update — '+c.reference,'A public update has been added to your complaint.\n\n'+message+'\n\nReference: '+c.reference);
   }
   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.public_update','case',String(c.id),req.ip,JSON.stringify({event_id:event.rows[0].id})]);
   await client.query('COMMIT');client.release();client=null;
@@ -583,28 +601,36 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   const status=clean(req.body.status||'',30),response=clean(req.body.response||'',1800);
   if(!['Acknowledged','Under review','Action taken','Declined','Approved'].includes(status))return res.status(400).json({error:'Choose a valid request outcome.'});
   if(response.length<10)return res.status(400).json({error:'Provide a public response of at least 10 characters.'});
-  const found=await pool.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1',[req.params.id]);
-  if(!found.rowCount)return res.status(404).json({error:'Public request not found.'});
-  const row=found.rows[0],withdrawal=row.request_type==='withdrawal';
-  if(['Action taken','Declined','Approved'].includes(row.status))return res.status(409).json({error:'This request has already received a final outcome.'});
-  if(withdrawal&&status==='Approved'&&['Resolved','Closed'].includes(row.case_status))return res.status(409).json({error:'This case has already been resolved or closed and cannot be changed to withdrawn.'});
-  if(status==='Approved'&&!withdrawal)return res.status(400).json({error:'Only a withdrawal request can be approved.'});
-  if(withdrawal&&status==='Action taken')return res.status(400).json({error:'Approve or decline a withdrawal request explicitly.'});
-  const form=dec(row.complaint_data_enc)||{},complainantEmail=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   client=await pool.connect();await client.query('BEGIN');
+  const found=await client.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc,c.assigned_to FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1 FOR UPDATE OF r,c',[req.params.id]);
+  if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'Public request not found.'});}
+  const row=found.rows[0],supervisor=['admin','reviewer'].includes(req.user.role);
+  if(!supervisor&&!['officer','investigator'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Your account cannot respond to case follow-up requests.'});}
+  if(!supervisor&&String(row.assigned_to||'')!==String(req.user.id)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'This request belongs to a case not assigned to your account.'});}
+  const withdrawal=row.request_type==='withdrawal';
+  if(['Action taken','Declined','Approved'].includes(row.status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This request has already received a final outcome.'});}
+  if(withdrawal&&status==='Approved'&&['Resolved','Closed','Withdrawn'].includes(row.case_status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This case is already concluded and cannot be changed to withdrawn.'});}
+  if(status==='Approved'&&!withdrawal){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Only a withdrawal request can be approved.'});}
+  if(withdrawal&&status==='Action taken'){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Approve or decline a withdrawal request explicitly.'});}
+  const form=dec(row.complaint_data_enc)||{},complainantEmail=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   await client.query('UPDATE case_public_requests SET status=$2,response_enc=$3,responded_by=$4,updated_at=NOW(),resolved_at=CASE WHEN $2 = ANY($5::text[]) THEN NOW() ELSE NULL END WHERE id=$1',[row.id,status,enc({response}),req.user.id,['Action taken','Declined','Approved']]);
-  if(withdrawal&&status==='Approved'&&row.case_status!=='Withdrawn'){
-   await client.query("UPDATE cases SET status='Withdrawn',updated_at=NOW() WHERE id=$1",[row.case_id]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','Status changed from '+row.case_status+' to Withdrawn.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id})]);
+  if(withdrawal&&status==='Approved'){
+   await client.query("UPDATE cases SET status='Withdrawn',updated_at=NOW(),resolved_at=NOW() WHERE id=$1",[row.case_id]);
+   await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,row.case_status,'Withdrawn','Withdrawal request approved by an authorised staff member.']);
+   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','The complaint was marked withdrawn following approval of the complainant request.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id})]);
   }
   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Public response',response,JSON.stringify({visibility:'public',request_id:row.id,request_status:status})]);
   await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[row.case_id]);
-  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(complainantEmail))await client.query('INSERT INTO notifications(case_id,recipient,subject,body,channel,status) VALUES($1,$2,$3,$4,$5,$6)',[row.case_id,complainantEmail,'Response to your case request — '+row.reference,'A response has been recorded for your case request.\n\n'+response+'\n\nReference: '+row.reference,'email','queued']);
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(complainantEmail))await queueEmailNotification(client,row.case_id,complainantEmail,'Response to your case request — '+row.reference,'A response has been recorded for your case request.\n\n'+response+'\n\nReference: '+row.reference);
   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.public_request.respond','case_public_request',String(row.id),req.ip,JSON.stringify({status,case_id:row.case_id})]);
   await client.query('COMMIT');client.release();client=null;
   setImmediate(()=>processEmailQueue().catch(error=>console.error('[public request response email queue]',error.message)));
   res.json({request:{id:row.id,status},case_status:withdrawal&&status==='Approved'?'Withdrawn':row.case_status});
- }catch(error){if(client){try{await client.query('ROLLBACK');}catch{}client.release();}console.error('[staff public request response]',error.message);res.status(503).json({error:'The response could not be saved.'});}
+ }catch(error){
+  if(client){try{await client.query('ROLLBACK');}catch{}client.release();}
+  console.error('[staff public request response]',error.message);
+  res.status(503).json({error:'The response could not be saved.'});
+ }
 });
 
 app.post('/api/staff/cases/:id/events',auth,async(req,res)=>{const c=await pool.query('SELECT id FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});const d=clean(req.body.description,1800);if(!d)return res.status(400).json({error:'Description required.'});const e=await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING *',[c.rows[0].id,req.user.id,clean(req.body.event_type||'Officer note',80),d,JSON.stringify({visibility:'internal'})]);await audit(req,'case.event.create','case',c.rows[0].id);res.status(201).json({event:e.rows[0]});});
