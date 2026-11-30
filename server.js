@@ -569,7 +569,44 @@ app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),valida
  setImmediate(()=>processDocumentQueue().catch(e=>console.error('[document queue trigger]',e.message)));
  res.status(201).json({documents:docs});
 });
-app.patch('/api/staff/cases/:id',auth,async(req,res)=>{if(['officer','investigator'].includes(req.user.role)&&(req.body.status!==undefined||req.body.priority!==undefined||req.body.assigned_to!==undefined||req.body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may change the formal case stage, priority, assignment or due date.'});const r=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'Case not found.'});const c=r.rows[0],sets=[],v=[];if(req.body.due_at!==undefined&&req.body.due_at!==null&&req.body.due_at!==''&&Number.isNaN(Date.parse(req.body.due_at)))return res.status(400).json({error:'Enter a valid due date.'});if(req.body.status!==undefined&&req.body.status!==c.status)return res.status(409).json({error:'Use the formal workflow transition endpoint to change the case stage and record the required reason.'});if(req.body.assigned_to!==undefined){if(!['admin','reviewer'].includes(req.user.role))return res.status(403).json({error:'Only a supervisor may assign a case.'});if(req.body.assigned_to){const activeOfficer=await pool.query('SELECT id FROM staff_users WHERE id=$1 AND active=TRUE',[req.body.assigned_to]);if(!activeOfficer.rowCount)return res.status(400).json({error:'Selected officer is not active.'});}}for(const f of ['priority','assigned_to','due_at'])if(req.body[f]!==undefined){if(f==='status'&&!STATUSES.includes(req.body[f]))continue;if(f==='status'&&req.body[f]!==c.status&&!operations.ALLOWED_TRANSITIONS[c.status]?.includes(req.body[f]))return res.status(409).json({error:'This case-stage transition is not permitted. Use the workflow process.'});if(f==='priority'&&!PRIORITIES.includes(req.body[f]))continue;v.push(req.body[f]||null);sets.push(f+'=$'+v.length);}if(!sets.length)return res.status(400).json({error:'No valid updates supplied.'});sets.push('updated_at=NOW()');v.push(c.id);const u=await pool.query('UPDATE cases SET '+sets.join(',')+' WHERE id=$'+v.length+' RETURNING id,reference,status,priority,assigned_to,updated_at,due_at',v);if(req.body.assigned_to!==undefined&&String(req.body.assigned_to||'')!==String(c.assigned_to||''))await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'Case assigned',req.body.assigned_to?'Your complaint has been assigned for handling.':'The case assignment was removed.',JSON.stringify({assigned:!!req.body.assigned_to})]);if(req.body.priority&&req.body.priority!==c.priority)await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[c.id,req.user.id,'Priority changed','Priority changed from '+c.priority+' to '+req.body.priority+'.',JSON.stringify({from:c.priority,to:req.body.priority})]);await audit(req,'case.update','case',c.id,{fields:Object.keys(req.body)});res.json({case:u.rows[0]});});
+app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
+ const body=req.body||{};
+ if(['officer','investigator'].includes(req.user.role)&&(body.status!==undefined||body.priority!==undefined||body.assigned_to!==undefined||body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may change the formal case stage, priority, assignment or due date.'});
+ if(body.due_at!==undefined&&body.due_at!==null&&body.due_at!==''&&Number.isNaN(Date.parse(body.due_at)))return res.status(400).json({error:'Enter a valid due date.'});
+ if(body.priority!==undefined&&!PRIORITIES.includes(body.priority))return res.status(400).json({error:'Choose a valid priority.'});
+ let client;
+ try{
+  client=await pool.connect();await client.query('BEGIN');
+  const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
+  if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'Case not found.'});}
+  const current=found.rows[0];
+  if(body.status!==undefined&&body.status!==current.status){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'Use the formal workflow transition endpoint to change the case stage and record the required reason.'});}
+  if(body.assigned_to!==undefined){
+   if(!['admin','reviewer'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only a supervisor may assign a case.'});}
+   if(body.assigned_to){
+    const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[body.assigned_to]);
+    if(!eligible.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Choose an active officer, investigator or reviewer.'});}
+   }
+  }
+  const sets=[],values=[];
+  for(const field of ['priority','assigned_to','due_at']){
+   if(body[field]===undefined)continue;
+   values.push(field==='assigned_to'?(body[field]||null):field==='due_at'?(body[field]||null):body[field]);
+   sets.push(field+'=$'+values.length);
+  }
+  if(!sets.length){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'No valid updates supplied.'});}
+  sets.push('updated_at=NOW()');values.push(current.id);
+  const changed=await client.query('UPDATE cases SET '+sets.join(',')+' WHERE id=$'+values.length+' RETURNING id,reference,status,priority,assigned_to,updated_at,due_at',values);
+  if(body.assigned_to!==undefined&&String(body.assigned_to||'')!==String(current.assigned_to||'')){
+   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[current.id,req.user.id,'Case assigned',body.assigned_to?'Your complaint has been assigned for handling.':'The case assignment was removed.',JSON.stringify({assigned:!!body.assigned_to})]);
+  }
+  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.update','case',String(current.id),req.ip,JSON.stringify({fields:Object.keys(body).filter(key=>['priority','assigned_to','due_at'].includes(key))})]);
+  await client.query('COMMIT');res.json({case:changed.rows[0]});
+ }catch(error){
+  if(client){try{await client.query('ROLLBACK');}catch{}client.release();client=null;}
+  console.error('[case update]',error.message);res.status(503).json({error:'The case update could not be saved.'});
+ }finally{if(client)client.release();}
+});
 
 app.get('/api/staff/cases/:id/public-requests',auth,async(req,res)=>{
  try{
