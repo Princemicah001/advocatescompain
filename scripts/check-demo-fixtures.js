@@ -13,7 +13,7 @@ assert.equal(unique(reports.map(x=>x.narrative)),300,'Every report needs a disti
 assert.equal(unique(reports.map(x=>x.caseNumber)),300,'Every report needs a unique synthetic court file reference.');
 assert.ok(unique(reports.map(x=>x.county))>=35,'The dataset must cover a broad spread of counties.');
 assert.ok(unique(reports.map(x=>x.court.name))>=20,'The dataset must cover multiple court levels and forums.');
-assert.equal(unique(reports.map(x=>x.status)),8,'The dataset must exercise all eight seeded workflow states.');
+assert.equal(unique(reports.map(x=>x.status)),9,'The dataset must exercise all eight seeded workflow states.');
 assert.ok(reports.every(x=>x.data.demo_data===true),'Every record must be marked synthetic.');
 assert.ok(reports.every(x=>x.data.s1_email.endsWith('@example.invalid')),'All test email addresses must use the reserved invalid domain.');
 assert.ok(reports.every(x=>!x.data.s2_adv_email),'No advocate test email may be eligible for outbound email.');
