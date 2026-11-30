@@ -179,6 +179,13 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
+<style id="embedded-operations">
+body.embedded-operations>.top{display:none!important}
+body.embedded-operations .wrap.admin-layout{width:100%;max-width:none;padding:12px 10px 24px}
+body.embedded-operations .tabs{top:0}
+body.embedded-operations .head{margin-top:0}
+body.embedded-operations .footer{padding-bottom:28px}
+</style>
 </head><body>
 <header class="top">
   <div class="brand">
@@ -421,7 +428,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 
 <script>
 const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
-function logout(){localStorage.removeItem(tokenKey);location.href='/staff';}
+const embeddedOperations=new URLSearchParams(location.search).get('embed')==='1';if(embeddedOperations)document.body.classList.add('embedded-operations');function logout(){if(window.parent!==window)window.parent.postMessage({type:'acc-operations-logout'},location.origin);localStorage.removeItem(tokenKey);location.href='/staff';}
 function showTab(name){const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],legal:['Legal resources','Official legal sources and the reviewed internal reference library.'],email:['Email issues','Review and retry messages that could not be delivered.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','legal','email'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='legal')loadSources();if(name==='email')loadEmailQueue();}
 function barRows(items,label='label',value='count'){const max=Math.max(1,...items.map(x=>Number(x[value]||0)));return items.length?items.map(x=>'<div class="bar"><span>'+esc(x[label])+'</span><div class="rail"><i style="width:'+Math.round(Number(x[value]||0)/max*100)+'%"></i></div><b>'+Number(x[value]||0)+'</b></div>').join(''):'<p class="muted">No records available.</p>';}
 const countyPoints=[['Nairobi',-1.29,36.82],['Mombasa',-4.04,39.66],['Kiambu',-1.17,36.83],['Nakuru',-0.30,36.07],['Kisumu',-0.09,34.77],['Uasin Gishu',0.51,35.27],['Machakos',-1.52,37.26],['Kajiado',-2.10,36.78],['Meru',0.05,37.65],['Nyeri',-0.42,36.95],['Kakamega',0.28,34.75],['Kilifi',-3.22,40.12],['Garissa',-0.45,39.64],['Bungoma',0.57,34.56],['Trans Nzoia',1.02,35.00],['Embu',-0.54,37.46],['Kericho',-0.37,35.28],['Narok',-1.08,35.87],['Turkana',3.12,35.60],['Marsabit',2.33,37.99],['Isiolo',0.35,37.58],['Taita Taveta',-3.40,38.36],['Laikipia',0.36,36.78],['Homa Bay',-0.53,34.46],['Busia',0.46,34.11]];
@@ -445,4 +452,11 @@ async function retryEmail(id){const button=$('retry-'+id);if(button){button.disa
 $('managementForm').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.provider_consent=true;$('managementResult').innerHTML='<p class="load">Analysing aggregated operational data…</p>';try{const r=await api('/staff/management/ask',{method:'POST',body:JSON.stringify(d)});$('managementResult').innerHTML='<div class="result"><b>Analysis</b><p>'+esc(r.answer)+'</p>'+(r.key_findings||[]).map(x=>'<p>• '+esc(x)+'</p>').join('')+'<p class="muted">'+esc(r.limitations)+'</p></div>';}catch(x){$('managementResult').textContent=x.message;}});
 
 if(token){$('app').classList.remove('hidden');refreshAll();}else $('login').classList.remove('hidden');
+if(embeddedOperations&&window.parent!==window){
+ const reportHeight=()=>window.parent.postMessage({type:'acc-operations-height',height:document.documentElement.scrollHeight},location.origin);
+ const observer=new MutationObserver(reportHeight);
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true});
+ window.addEventListener('resize',reportHeight);
+ reportHeight();
+}
 </script></body></html>
