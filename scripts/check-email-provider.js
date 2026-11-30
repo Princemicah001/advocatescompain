@@ -18,7 +18,7 @@ assert.match(server, /process\.env\.RESEND_API_KEY\|\|!process\.env\.RESEND_FROM
 assert.doesNotMatch(server, /BREVO|brevo/);
 assert.match(server, /function queueEmailNotification[\s\S]*?body_enc[\s\S]*?enc\(\{body:String\(textBody\|\|''\)\}\)/);
 assert.match(server, /migrateLegacyNotificationBodies\(\)/);
-assert.doesNotMatch(server, /INSERT INTO notifications\\(case_id,recipient,subject,body,channel,status\\)/, 'Email notification bodies must not be inserted as plaintext.');
+assert.doesNotMatch(server, /INSERT INTO notifications\(case_id,recipient,subject,body,channel,status\)/, 'Email notification bodies must not be inserted as plaintext.');
 
 assert.match(env, /^RESEND_API_KEY=/m);
 assert.match(env, /^RESEND_FROM_EMAIL=notifications@advocatescomplain\.lexshub\.xyz$/m);
