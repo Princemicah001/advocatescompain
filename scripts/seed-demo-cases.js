@@ -157,6 +157,7 @@ async function classifyBatch(batch){
       model,
       messages,
       temperature:0,
+      reasoning_effort:'low',
       max_tokens:maxTokens,
       response_format:{
         type:'json_schema',
@@ -222,7 +223,15 @@ async function buildAnalyses(reports,useAi){
             console.warn('[demo AI] Splitting an oversized batch of '+batch.length+' reports.');
             break;
           }
-          if(error.retryableJson&&attempt<2){\n            const wait=1500*(attempt+1);\n            console.warn('[demo AI] Incomplete/invalid JSON for report '+batch[0].sequence+'; retrying after '+Math.ceil(wait/1000)+'s (attempt '+(attempt+1)+'/2).');\n            await pause(wait);\n            groqRateState=null;\n            attempt++;\n            continue;\n          }\n          if(error.status===429&&attempt<3){
+          if(error.retryableJson&&attempt<2){
+            const wait=1500*(attempt+1);
+            console.warn('[demo AI] Incomplete/invalid JSON for report '+batch[0].sequence+'; retrying after '+Math.ceil(wait/1000)+'s (attempt '+(attempt+1)+'/2).');
+            await pause(wait);
+            groqRateState=null;
+            attempt++;
+            continue;
+          }
+          if(error.status===429&&attempt<3){
             const wait=Math.max(error.retryMs||0,1000)+350;
             console.warn('[demo AI] Rate limit reached; retrying batch after '+Math.ceil(wait/1000)+'s (attempt '+(attempt+1)+'/3).');
             await pause(wait);
