@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173448">
+<title>Officer Workspace | Advocates Complaints Commission</title>
+<style>
+:root{--navy:#173448;--navy2:#102d40;--red:#923744;--ink:#202b33;--muted:#687780;--paper:#f5f6f5;--line:#dfe4e5;--white:#fff;--gold:#a98342;--green:#286247}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:76px}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 Arial,Helvetica,sans-serif}
+button,input,select,textarea{font:inherit;max-width:100%}button{cursor:pointer;touch-action:manipulation}a{color:inherit}
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:62px;padding:10px 14px;background:var(--navy);color:white;border-bottom:3px solid var(--red)}
+.brand{min-width:0}.brand strong{display:block;font-size:14px;line-height:1.25}.brand small{display:block;margin-top:3px;color:#cbd5dc;font-size:9px;letter-spacing:.08em}
+.top-actions{display:flex;align-items:center;gap:7px}.top-actions button,.top-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:7px 10px;border:1px solid #ffffff55;border-radius:4px;background:transparent;color:#fff;text-decoration:none;font-size:11px}
+.wrap{width:100%;max-width:1200px;margin:0 auto;padding:16px 13px 32px}.hidden{display:none!important}
+.login{width:calc(100% - 24px);max-width:430px;margin:42px auto;padding:23px;background:#fff;border:1px solid var(--line);border-radius:5px}
+h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin:0;color:var(--navy);font-size:17px}h3{margin:0;color:var(--navy);font-size:14px}.muted{color:var(--muted);font-size:11px}.eyebrow{color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+.field{display:grid;gap:5px;margin:12px 0}.field label{font-size:11px;font-weight:700;color:#485861}
+.field input,.field select,.field textarea{width:100%;min-width:0;min-height:44px;padding:10px 11px;border:1px solid #d1d9dc;border-radius:4px;background:#fff;font-size:16px;color:var(--ink)}
+.field textarea{min-height:96px;resize:vertical}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:0;border-radius:4px;background:var(--navy);color:#fff;font-size:12px;font-weight:700}
+.btn.secondary{border:1px solid var(--line);background:#f1f4f4;color:var(--navy)}.btn:disabled{opacity:.55;cursor:not-allowed}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:3px 0 16px;padding-bottom:13px;border-bottom:1px solid var(--line)}
+.head p{margin:5px 0;color:var(--muted);font-size:12px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.metric{min-width:0;padding:13px;border:1px solid var(--line);border-radius:5px;background:#fff}
+.metric span{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;margin-top:6px;color:var(--navy);font-size:25px;line-height:1;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.panel{min-width:0;margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:5px;background:#fff}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.switcher{position:sticky;top:62px;z-index:20;display:flex;gap:6px;overflow-x:auto;padding:8px 0;background:var(--paper);border-bottom:1px solid var(--line)}
+.switcher button{flex:0 0 auto;min-height:40px;padding:8px 12px;border:1px solid #d9e0e2;border-radius:4px;background:#fff;color:#4a5b64;font-size:11px;font-weight:700}
+.switcher button.active{background:var(--navy);border-color:var(--navy);color:white}
+.case-card,.task-card{width:100%;margin:0 0 9px;padding:13px;border:1px solid var(--line);border-radius:5px;background:#fff;text-align:left}
+.case-card-top,.row{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.ref{font:700 12px ui-monospace,monospace;color:#36596d}.tag{display:inline-flex;align-items:center;padding:4px 7px;border-radius:3px;background:#edf1f3;color:#4b5d66;font-size:10px;font-weight:700}
+.tag.urgent,.tag.high{background:#fff0ed;color:#9c3427}.tag.overdue{background:#fff1e9;color:#9b4d22}.tag.done{background:#e9f4ec;color:#286247}
+.case-card h3{margin:7px 0 3px;font-size:13px}.case-card p,.task-card p{margin:3px 0;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.task-card select{width:100%;min-height:42px;margin-top:9px;padding:8px;border:1px solid #d6dfe1;border-radius:4px;background:white;font-size:14px}
+.empty{padding:24px 12px;text-align:center;color:var(--muted);font-size:12px;border:1px dashed #d7dfe1;border-radius:5px;background:#fff}
+.consent{display:flex;align-items:flex-start;gap:9px;padding:11px;margin:10px 0;border:1px solid #e9dfc9;border-radius:4px;background:#faf8f3;color:#635d50;font-size:11px;line-height:1.5}
+.consent input{flex:0 0 auto;width:18px;height:18px;margin:1px 0 0}
+.plan-block{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:4px;background:#fff}
+.plan-block h3{margin-bottom:8px}.plan-item{padding:9px 0;border-top:1px solid #edf0f1}.plan-item:first-of-type{border-top:0}.plan-item strong{display:block;color:#324c5b;font-size:12px}.plan-item p{margin:4px 0;color:var(--muted);font-size:11px}
+.drawer{position:fixed;inset:0;z-index:50;display:flex;justify-content:flex-end;background:#0c2435a8}
+.drawer-panel{width:min(760px,100%);height:100%;overflow:auto;padding:15px;background:var(--paper);overscroll-behavior:contain}
+.drawer-head{position:sticky;top:-15px;z-index:3;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 0;background:var(--paper);border-bottom:1px solid var(--line)}
+.drawer-content{padding:12px 0 32px}.data-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.data-grid>div{min-width:0;padding:10px;border:1px solid var(--line);border-radius:4px;background:#fff}
+.data-grid small{display:block;color:var(--muted);font-size:9px;text-transform:uppercase}.data-grid b{display:block;margin-top:4px;font-size:12px;overflow-wrap:anywhere}
+.section{margin:12px 0;padding:13px;border:1px solid var(--line);border-radius:5px;background:#fff}.section h3{margin-bottom:9px}
+.narrative{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7}
+.doc{padding:9px 0;border-top:1px solid #edf0f1;font-size:11px}.doc:first-of-type{border-top:0}
+.timeline{border-left:2px solid #dce2e3;margin:10px 0 0 5px;padding-left:14px}.event{position:relative;margin:0 0 13px}.event:before{position:absolute;left:-20px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--gold);content:""}.event strong{font-size:11px}.event p{margin:3px 0;color:var(--muted);font-size:11px}
+.ai-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.ai-tools button{min-height:54px;padding:9px;border:1px solid #d9e1e3;border-radius:4px;background:#f8faf9;color:#2b4656;text-align:left;font-size:11px;font-weight:700}
+.ai-result{margin-top:12px;padding:13px;border:1px solid var(--line);border-radius:4px;background:#f7f9f8;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.65}
+.error{color:#a22;font-size:11px}.success{color:var(--green);font-size:11px}
+@media(min-width:640px){.wrap{padding:22px 20px 40px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:17px}.case-card{padding:15px}.ai-tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:960px){.wrap{padding:28px 26px 44px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.grid{grid-template-columns:1fr 1fr}.drawer-panel{padding:22px}.data-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><strong>ACC · Officer Workspace</strong><small>ASSIGNED CASES · TASKS · AI CASEWORK SUPPORT</small></div>
+  <div class="top-actions"><a href="/staff" id="supervisorLink" class="hidden">Commission dashboard</a><button id="logoutBtn" class="hidden" onclick="logout()">Sign out</button></div>
+</header>
+
+<section id="loginView" class="login">
+  <div class="eyebrow">Authorised Commission personnel</div>
+  <h1>Officer sign in</h1>
+  <p class="muted">Use your Commission staff account. Officers and investigators will see only their assigned work.</p>
+  <form id="loginForm">
+    <div class="field"><label>Email address</label><input name="email" type="email" autocomplete="username" required></div>
+    <div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn" style="width:100%">Sign in securely</button>
+    <p id="loginError" class="error" role="status"></p>
+  </form>
+</section>
+
+<main id="app" class="wrap hidden">
+  <div class="head">
+    <div><div class="eyebrow">Officer casework</div><h1 id="welcome">My work</h1><p>Cases and tasks assigned to your account.</p></div>
+    <div class="row"><span id="updatedAt" class="muted"></span><button class="btn secondary" onclick="loadOverview()">Refresh</button></div>
+  </div>
+  <div class="metrics">
+    <div class="metric"><span>Assigned active cases</span><strong id="caseCount">—</strong></div>
+    <div class="metric"><span>Open tasks</span><strong id="taskCount">—</strong></div>
+    <div class="metric"><span>Priority cases</span><strong id="priorityCount">—</strong></div>
+    <div class="metric"><span>Recorded overdue cases</span><strong id="overdueCount">—</strong></div>
+  </div>
+
+  <nav class="switcher" aria-label="Officer workspace sections">
+    <button class="active" data-view="cases" onclick="showView('cases')">My cases</button>
+    <button data-view="tasks" onclick="showView('tasks')">My tasks</button>
+    <button data-view="assistant" onclick="showView('assistant')">AI work organiser</button>
+  </nav>
+
+  <section id="view-cases" class="view">
+    <div class="panel-head"><div><h2>Cases assigned to me</h2><p class="muted">Open a case to review the record and available evidence.</p></div></div>
+    <div id="caseList"><div class="empty">Loading assigned cases…</div></div>
+  </section>
+
+  <section id="view-tasks" class="view hidden">
+    <div class="panel-head"><div><h2>My outstanding tasks</h2><p class="muted">Update task progress. Supervisors control reassignment and due dates.</p></div></div>
+    <div id="taskList"><div class="empty">Loading tasks…</div></div>
+  </section>
+
+  <section id="view-assistant" class="view hidden">
+    <div class="panel">
+      <div class="eyebrow">AI work organisation</div><h2 style="margin:4px 0 6px">Plan your workload</h2>
+      <p class="muted">The assistant organises only cases assigned to you and related task metadata. It does not decide complaint merits or change deadlines or case stages.</p>
+      <label class="consent"><input type="checkbox" id="organiseConsent"> I authorise the assigned case summaries and task details to be sent to the configured AI provider for this workload plan.</label>
+      <button id="organiseBtn" class="btn" onclick="organiseWork()">Organise my work</button>
+      <div id="workPlan" class="ai-result hidden" aria-live="polite"></div>
+    </div>
+    <div class="panel"><h2>AI guidance</h2><p class="muted">Use the case assistant to organise evidence, build a chronology, identify missing information and prepare draft correspondence. Every output requires your verification. The Commission retains authority over case stage, findings and referral decisions.</p></div>
+  </section>
+</main>
+
+<div id="caseDrawer" class="drawer hidden" onclick="if(event.target===this)closeCase()">
+  <section class="drawer-panel">
+    <div class="drawer-head">
+      <div><div class="eyebrow">Assigned case record</div><h2 id="drawerTitle">Case details</h2><div id="drawerMeta" class="muted"></div></div>
+      <button class="btn secondary" onclick="closeCase()">Close</button>
+    </div>
+    <div id="drawerContent" class="drawer-content"><div class="empty">Loading case…</div></div>
+  </section>
+</div>
+
+<script>
+const API='/api',TOKEN_KEY='lis_staff_token';
+let token=localStorage.getItem(TOKEN_KEY),currentUser=null,overviewData=null,currentCase=null;
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,options={}){
+ const response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});
+ const data=await response.json().catch(()=>({}));
+ if(response.status===401){logout();throw Error(data.error||'Your session has expired.');}
+ if(!response.ok)throw Error(data.error||'The request could not be completed.');
+ return data;
+}
+function logout(){localStorage.removeItem(TOKEN_KEY);token=null;currentUser=null;$('app').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('loginView').classList.remove('hidden');}
+function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Officer');loadOverview();}
+$('loginForm').addEventListener('submit',async event=>{
+ event.preventDefault();$('loginError').textContent='Signing in…';
+ try{
+  const data=await api('/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(event.target)))});
+  token=data.token;localStorage.setItem(TOKEN_KEY,token);
+  if(!['officer','investigator'].includes(data.user.role)){location.replace('/staff');return;}
+  $('loginError').textContent='';showApp(data.user);
+ }catch(error){$('loginError').textContent=error.message;}
+});
+function showView(name){
+ document.querySelectorAll('.switcher button').forEach(button=>button.classList.toggle('active',button.dataset.view===name));
+ document.querySelectorAll('.view').forEach(section=>section.classList.toggle('hidden',section.id!=='view-'+name));
+}
+function fmtDate(value){if(!value)return'Not set';const date=new Date(value);return Number.isNaN(date.getTime())?'Not set':date.toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'});}
+function priorityTag(value){const cls=['Urgent','High'].includes(value)?'urgent':value==='Normal'?'':' ';return '<span class="tag '+cls+'">'+esc(value||'Normal')+'</span>';}
+function renderCases(cases){
+ $('caseList').innerHTML=cases.length?cases.map(c=>{
+  const overdue=c.due_at&&new Date(c.due_at)<new Date();
+  return '<button type="button" class="case-card" onclick="openCase(\''+esc(c.id)+'\')"><div class="case-card-top"><span class="ref">'+esc(c.reference)+'</span><span>'+priorityTag(c.priority)+'</span></div><h3>'+esc(c.category||'Complaint')+'</h3><p>'+esc(c.summary||'No short summary recorded.')+'</p><div class="case-card-top"><span class="tag">'+esc(c.status)+'</span><span class="muted">'+(overdue?'<span class="tag overdue">Recorded due date passed</span>':('Updated '+fmtDate(c.updated_at)))+'</span></div></button>';
+ }).join(''):'<div class="empty">No active cases are currently assigned to your account.</div>';
+}
+function renderTasks(tasks){
+ $('taskList').innerHTML=tasks.length?tasks.map(t=>{
+  const overdue=t.due_at&&new Date(t.due_at)<new Date()&&!['Completed','Cancelled'].includes(t.status);
+  return '<article class="task-card"><div class="row"><span class="ref">'+esc(t.reference)+'</span>'+priorityTag(t.priority)+'</div><h3 style="margin:7px 0 3px">'+esc(t.title)+'</h3><p>'+esc(t.description||'No further instructions recorded.')+'</p><div class="row"><span class="muted">Due: '+fmtDate(t.due_at)+'</span>'+(overdue?'<span class="tag overdue">Overdue</span>':'')+'</div><label class="field"><span class="muted">Task progress</span><select onchange="updateTask(\''+esc(t.id)+'\',this.value)">'+['Open','In progress','Blocked','Completed','Cancelled'].map(s=>'<option '+(s===t.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label><button class="btn secondary" onclick="openCase(\''+esc(t.case_id)+'\')">Open case record</button></article>';
+ }).join(''):'<div class="empty">No outstanding tasks are assigned to your current cases.</div>';
+}
+async function loadOverview(){
+ $('caseList').innerHTML='<div class="empty">Loading your cases…</div>';
+ try{
+  const data=await api('/agent/overview');overviewData=data;
+  $('caseCount').textContent=data.counts.active_cases;
+  $('taskCount').textContent=data.counts.open_tasks;
+  $('priorityCount').textContent=data.counts.urgent_cases;
+  $('overdueCount').textContent=data.counts.overdue_cases;
+  renderCases(data.cases||[]);renderTasks(data.tasks||[]);
+  $('updatedAt').textContent='Updated '+new Date().toLocaleTimeString();
+ }catch(error){$('caseList').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+async function updateTask(id,status){
+ try{await api('/staff/tasks/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status})});await loadOverview();}
+ catch(error){alert(error.message);await loadOverview();}
+}
+function showDocs(docs){
+ if(!docs.length)return'<p class="muted">No evidence files are recorded for this case.</p>';
+ return docs.map(d=>'<div class="doc"><strong>'+esc(d.filename)+'</strong><p class="muted">'+esc(d.mime_type)+' · '+Math.round(Number(d.byte_size||0)/1024)+' KB · '+esc(d.extraction_status||'not requested')+'</p><div class="row"><button class="btn secondary" onclick="downloadEvidence(\''+esc(d.id)+'\',\''+esc(d.filename)+'\')">Download securely</button>'+(d.extraction_status==='completed'?'<button class="btn secondary" onclick="viewExtracted(\''+esc(d.id)+'\')">View extracted text</button>':'')+'</div><pre id="text-'+esc(d.id)+'" class="hidden" style="white-space:pre-wrap;overflow:auto;max-height:250px;padding:10px;background:#f6f8f7;font-size:11px"></pre></div>').join('');
+}
+async function openCase(id){
+ $('caseDrawer').classList.remove('hidden');$('drawerContent').innerHTML='<div class="empty">Loading assigned case record…</div>';
+ try{
+  const data=await api('/staff/cases/'+encodeURIComponent(id));currentCase=data.case;$('drawerTitle').textContent=currentCase.reference;$('drawerMeta').textContent=currentCase.category+' · '+currentCase.status;
+  const form=currentCase.complaint||{},narrative=form.s5_complaint_details||form.s5_complaint||form.complaint||'No complaint narrative was returned.';
+  const events=(data.events||[]).map(e=>'<article class="event"><strong>'+esc(e.event_type)+'</strong><p>'+esc(e.description)+'</p><p>'+fmtDate(e.created_at)+' · '+esc(e.actor_name||'System')+'</p></article>').join('');
+  const tasks=(overviewData?.tasks||[]).filter(t=>t.case_id===id);
+  $('drawerContent').innerHTML=
+   '<div class="data-grid"><div><small>Stage</small><b>'+esc(currentCase.status)+'</b></div><div><small>Recorded priority</small><b>'+esc(currentCase.priority)+'</b></div><div><small>Respondent</small><b>'+esc(currentCase.advocate_name||form.s2_adv_fullname||'Not recorded')+'</b></div><div><small>Firm</small><b>'+esc(currentCase.firm_name||form.s2_firm_name||'Not recorded')+'</b></div><div><small>Received</small><b>'+fmtDate(currentCase.received_at)+'</b></div><div><small>Recorded due date</small><b>'+fmtDate(currentCase.due_at)+'</b></div></div>'+
+   '<section class="section"><h3>Complaint narrative</h3><div class="narrative">'+esc(narrative)+'</div><p class="muted" style="margin-top:10px">The complaint contains allegations. This workspace does not determine credibility, misconduct or liability.</p></section>'+
+   '<section class="section"><h3>Evidence available to this case</h3>'+showDocs(data.documents||[])+'</section>'+
+   '<section class="section"><h3>Tasks for this case</h3>'+(tasks.length?tasks.map(t=>'<div class="doc"><strong>'+esc(t.title)+'</strong><p class="muted">'+esc(t.status)+' · Due '+fmtDate(t.due_at)+'</p></div>').join(''):'<p class="muted">No open tasks for this case are currently assigned or unassigned.</p>')+'</section>'+
+   '<section class="section"><h3>AI casework support</h3><p class="muted">AI can help structure casework but cannot determine allegations or change Commission decisions.</p><label class="consent"><input id="caseConsent" type="checkbox"> I authorise this case record and available extracted evidence to be sent to the configured AI provider for the selected analysis.</label><div class="ai-tools"><button onclick="runCaseAI(\'action_plan\')">Build action plan</button><button onclick="runCaseAI(\'evidence_review\')">Review evidence</button><button onclick="runCaseAI(\'chronology\')">Build chronology</button><button onclick="runCaseAI(\'correspondence\')">Draft correspondence</button><button onclick="runCaseAI(\'legal_analysis\')">Analyse verified Kenyan law</button></div><div class="field"><label>Ask about this case</label><textarea id="caseQuestion" maxlength="1600" placeholder="What information is still missing before a preliminary assessment?"></textarea><button class="btn" onclick="runCaseAI(\'ask\')">Ask AI</button></div><div id="caseAiResult" class="ai-result hidden"></div></section>'+
+   '<section class="section"><h3>Internal officer note</h3><div class="field"><label>Record an action, review note or blocker</label><textarea id="caseNote" maxlength="1800" placeholder="Record a factual note for the internal case history."></textarea><button class="btn secondary" onclick="saveCaseNote()">Add internal note</button><span id="noteMessage" class="muted"></span></div></section>'+
+   '<section class="section"><h3>Case history</h3><div class="timeline">'+(events||'<p class="muted">No case history recorded.</p>')+'</div></section>';
+ }catch(error){$('drawerContent').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+function closeCase(){$('caseDrawer').classList.add('hidden');currentCase=null;}
+async function downloadEvidence(id,name){
+ try{const response=await fetch(API+'/staff/documents/'+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error('This evidence file could not be downloaded.');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
+ catch(error){alert(error.message);}
+}
+async function viewExtracted(id){
+ const target=$('text-'+id);if(!target)return;target.classList.remove('hidden');target.textContent='Loading extracted text…';
+ try{const data=await api('/staff/documents/'+encodeURIComponent(id)+'/text');target.textContent=data.text||'No extracted text returned.';}
+ catch(error){target.textContent=error.message;}
+}
+async function runCaseAI(mode){
+ const id=currentCase?.id;if(!id)return;
+ if(!$('caseConsent')?.checked)return alert('Please confirm provider consent before AI analysis.');
+ const question=mode==='ask'?($('caseQuestion').value||'').trim():mode==='correspondence'?'Prepare a neutral draft for officer review based on the case record.':'';
+ if(['ask','correspondence','legal_analysis'].includes(mode)&&!question)return alert('Enter the question or drafting instruction first.');
+ const result=$('caseAiResult');result.classList.remove('hidden');result.textContent='Preparing '+mode.replaceAll('_',' ')+'…';
+ try{
+  const data=await api('/staff/cases/'+encodeURIComponent(id)+'/ai-assistant',{method:'POST',body:JSON.stringify({mode,question,provider_consent:true})});
+  const r=data.result||{};result.textContent=(r.title||'AI casework support')+'\n\n'+(r.answer||'')+'\n\nKey points:\n'+(r.key_points||[]).map(x=>'• '+x).join('\n')+'\n\nSuggested next steps:\n'+(r.recommended_next_steps||[]).map(x=>'• '+x).join('\n')+'\n\nEvidence gaps:\n'+(r.evidence_gaps||[]).map(x=>'• '+x).join('\n')+'\n\nLimitations: '+(r.limitations||data.disclaimer||'Officer verification required.');
+ }catch(error){result.textContent=error.message;}
+}
+async function saveCaseNote(){
+ const id=currentCase?.id,note=$('caseNote')?.value.trim()||'';if(!id||note.length<5)return alert('Enter an internal note of at least five characters.');
+ try{await api('/staff/cases/'+encodeURIComponent(id)+'/events',{method:'POST',body:JSON.stringify({event_type:'Officer note',description:note})});$('caseNote').value='';$('noteMessage').textContent='Internal note saved.';}
+ catch(error){$('noteMessage').textContent=error.message;}
+}
+function renderPlan(plan){
+ const groups=[['Immediate attention',plan.immediate_attention],['Next actions',plan.next_actions],['Waiting or blocked',plan.waiting_or_blocked],['Reminders',plan.reminders]];
+ return groups.map(([title,items])=>'<section class="plan-block"><h3>'+title+'</h3>'+(items?.length?items.map(x=>'<div class="plan-item"><strong>'+esc(x.title||x.case_reference||x.task_id)+'</strong><p>'+(x.case_reference?'Case: '+esc(x.case_reference)+' · ':'')+(x.task_id?'Task: '+esc(x.task_id)+' · ':'')+esc(x.reason||'')+'</p><p>'+esc(x.suggested_action||'')+'</p></div>').join(''):'<p class="muted">Nothing specifically flagged in this group.</p>')+'</section>').join('')+'<p class="muted">'+esc(plan.workload_notes||'')+'</p><p class="muted">'+esc(plan.limitations||'')+'</p>';
+}
+async function organiseWork(){
+ if(!$('organiseConsent').checked)return alert('Confirm provider consent before using workload organisation.');
+ const button=$('organiseBtn'),host=$('workPlan');button.disabled=true;button.textContent='Organising…';host.classList.remove('hidden');host.textContent='Reviewing assigned cases and tasks…';
+ try{const data=await api('/agent/organise',{method:'POST',body:JSON.stringify({provider_consent:true})});host.innerHTML=renderPlan(data.plan||{});}
+ catch(error){host.textContent=error.message;}
+ finally{button.disabled=false;button.textContent='Organise my work';}
+}
+async function startSession(){
+ if(!token)return;
+ try{
+  const data=await api('/auth/me');
+  if(!['officer','investigator'].includes(data.user.role)){location.replace('/staff');return;}
+  showApp(data.user);
+ }catch{logout();}
+}
+startSession();
+</script>
+</body>
+</html>
