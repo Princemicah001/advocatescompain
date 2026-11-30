@@ -452,7 +452,7 @@ app.get('/api/staff/cases',auth,async(req,res)=>{
  if(!['admin','reviewer'].includes(req.user.role)){vals.push(req.user.id);w.push('assigned_to=$'+vals.length);}
  const where=w.length?'WHERE '+w.join(' AND '):'';
  const total=await pool.query('SELECT COUNT(*)::int count FROM cases '+where,vals);
- const sql="SELECT c.id,c.reference,c.category,c.advocate_name,c.firm_name,c.status,c.priority,c.summary,c.received_at,c.updated_at,u.full_name assigned_name,COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) triage_score FROM cases c LEFT JOIN staff_users u ON u.id=c.assigned_to "+where+" ORDER BY COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) DESC,c.received_at ASC LIMIT $"+(vals.length+1)+" OFFSET $"+(vals.length+2);
+ const sql="SELECT c.id,c.reference,c.is_demo_data,c.category,c.advocate_name,c.firm_name,c.status,c.priority,c.summary,c.received_at,c.updated_at,u.full_name assigned_name,COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) triage_score FROM cases c LEFT JOIN staff_users u ON u.id=c.assigned_to "+where+" ORDER BY COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) DESC,c.received_at ASC LIMIT $"+(vals.length+1)+" OFFSET $"+(vals.length+2);
  const rows=await pool.query(sql,[...vals,limit,(page-1)*limit]);
  res.json({cases:rows.rows,total:total.rows[0].count,page,limit,pages:Math.ceil(total.rows[0].count/limit)});
 });
