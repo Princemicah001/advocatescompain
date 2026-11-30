@@ -62,7 +62,7 @@ module.exports = function registerAdvocatePortal(ctx) {
         if(!passwordSet.rowCount)throw Error("This invitation has already been activated. Sign in to your advocate account.");
         const accessActivated=await client.query("UPDATE case_advocate_access SET status='active',accepted_at=NOW(),updated_at=NOW() WHERE id=$1 AND status='invited' RETURNING id",[row.access_id]);
         if(!accessActivated.rowCount)throw Error("This invitation is no longer awaiting activation.");
-        const invitationUsed=await client.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1 AND used_at IS NULL RETURNING id",[row.invitation_id]);
+        const invitationUsed=await client.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1 AND used_at IS NULL AND expires_at>NOW() RETURNING id",[row.invitation_id]);
         if(!invitationUsed.rowCount)throw Error("This invitation has already been used.");
         await client.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.invitation.accept','advocate_case_access',$1,$2)",[String(row.access_id),JSON.stringify({advocate_id:row.advocate_id,portal:"advocate"})]);
         await client.query("COMMIT");
@@ -75,17 +75,26 @@ module.exports = function registerAdvocatePortal(ctx) {
   app.post("/api/advocate/accept-invitation",advocateAuth,async(req,res)=>{
     const invite=clean(req.body?.token,180);
     if(!invite) return res.status(400).json({error:"Enter the invitation token."});
+    const client=await pool.connect();
     try {
-      const r=await pool.query("SELECT i.id invitation_id,i.expires_at,i.used_at,a.id access_id,a.status access_status FROM advocate_invitations i JOIN case_advocate_access a ON a.id=i.access_id WHERE i.token_hash=$1 AND a.advocate_id=$2 LIMIT 1",[tokenHash(invite),req.advocate.id]);
-      if(!r.rowCount) return res.status(400).json({error:"This invitation is not valid for the signed-in account."});
+      await client.query("BEGIN");
+      const r=await client.query("SELECT i.id invitation_id,i.expires_at,i.used_at,a.id access_id,a.status access_status FROM advocate_invitations i JOIN case_advocate_access a ON a.id=i.access_id WHERE i.token_hash=$1 AND a.advocate_id=$2 FOR UPDATE OF i,a",[tokenHash(invite),req.advocate.id]);
+      if(!r.rowCount){await client.query("ROLLBACK");return res.status(400).json({error:"This invitation is not valid for the signed-in account."});}
       const row=r.rows[0];
-      if(row.used_at&&row.access_status==="active")return res.json({accepted:true,already_accepted:true});
-      if(row.used_at||new Date(row.expires_at)<new Date()||row.access_status==="revoked") return res.status(410).json({error:"This invitation has expired or has been withdrawn."});
-      await pool.query("UPDATE case_advocate_access SET status='active',accepted_at=COALESCE(accepted_at,NOW()),updated_at=NOW() WHERE id=$1",[row.access_id]);
-      await pool.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1",[row.invitation_id]);
-      await pool.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.invitation.accept','advocate_case_access',$1,$2)",[String(row.access_id),JSON.stringify({advocate_id:req.advocate.id,portal:"advocate"})]);
+      if(row.used_at&&row.access_status==="active"){await client.query("COMMIT");return res.json({accepted:true,already_accepted:true});}
+      if(row.used_at||new Date(row.expires_at)<new Date()||row.access_status!=="invited"){await client.query("ROLLBACK");return res.status(410).json({error:"This invitation has expired or has been withdrawn."});}
+      const activated=await client.query("UPDATE case_advocate_access SET status='active',accepted_at=COALESCE(accepted_at,NOW()),updated_at=NOW() WHERE id=$1 AND status='invited' RETURNING id",[row.access_id]);
+      if(!activated.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"This case access is no longer awaiting acceptance."});}
+      const used=await client.query("UPDATE advocate_invitations SET used_at=NOW() WHERE id=$1 AND used_at IS NULL AND expires_at>NOW() RETURNING id",[row.invitation_id]);
+      if(!used.rowCount){await client.query("ROLLBACK");return res.status(410).json({error:"This invitation has expired or has already been used."});}
+      await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'advocate.invitation.accept','advocate_case_access',$2,$3,$4)",[req.advocate.id,String(row.access_id),req.ip,JSON.stringify({portal:"advocate"})]);
+      await client.query("COMMIT");
       res.json({accepted:true});
-    } catch(e) { console.error("[advocate accept invitation]",e.message); res.status(503).json({error:"The invitation could not be accepted."}); }
+    } catch(e) {
+      try{await client.query("ROLLBACK");}catch{}
+      console.error("[advocate accept invitation]",e.message);
+      res.status(503).json({error:"The invitation could not be accepted."});
+    } finally { client.release(); }
   });
 
   app.get("/api/advocate/me",advocateAuth,(req,res)=>{
