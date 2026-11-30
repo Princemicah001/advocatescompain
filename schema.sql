@@ -342,3 +342,108 @@ PART X — COMPLAINTS COMMISSION
 WHERE source_url='https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication'
   AND citation='Advocates Act, No. 18 of 1989, sections 53–54 (Part X)'
   AND verification_status='Pending';
+
+
+
+-- Verified advocate portal identities. Accounts are created only through an ACC-issued invitation.
+CREATE TABLE IF NOT EXISTS advocate_users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  full_name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  firm_name TEXT,
+  enrolment_number TEXT,
+  password_hash TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  identity_verified_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  identity_verified_at TIMESTAMPTZ,
+  email_verified_at TIMESTAMPTZ,
+  last_login_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Each access row records an ACC-authorised service event for one respondent and one case.
+CREATE TABLE IF NOT EXISTS case_advocate_access (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  advocate_id UUID NOT NULL REFERENCES advocate_users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'invited'
+    CHECK (status IN ('invited','active','revoked')),
+  service_notice_enc TEXT NOT NULL,
+  response_due_at TIMESTAMPTZ,
+  served_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  served_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  accepted_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(case_id, advocate_id)
+);
+CREATE INDEX IF NOT EXISTS case_advocate_access_advocate_idx
+  ON case_advocate_access(advocate_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS case_advocate_access_case_idx
+  ON case_advocate_access(case_id,status);
+
+-- One-time, expiring, email-delivered activation or case-access tokens.
+CREATE TABLE IF NOT EXISTS advocate_invitations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  access_id UUID NOT NULL REFERENCES case_advocate_access(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS advocate_invitations_access_idx
+  ON advocate_invitations(access_id,created_at DESC);
+
+-- A complainant's evidence is not automatically visible to the respondent.
+-- Only files expressly disclosed by an authorised ACC officer appear in the advocate portal.
+CREATE TABLE IF NOT EXISTS case_advocate_disclosures (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  access_id UUID NOT NULL REFERENCES case_advocate_access(id) ON DELETE CASCADE,
+  document_id UUID NOT NULL REFERENCES case_documents(id) ON DELETE CASCADE,
+  disclosed_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  disclosed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  revoked_at TIMESTAMPTZ,
+  UNIQUE(access_id,document_id)
+);
+CREATE INDEX IF NOT EXISTS case_advocate_disclosures_access_idx
+  ON case_advocate_disclosures(access_id,revoked_at);
+
+-- Advocate submissions remain separate from the original complaint and Commission findings.
+CREATE TABLE IF NOT EXISTS advocate_submissions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  access_id UUID NOT NULL REFERENCES case_advocate_access(id) ON DELETE CASCADE,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  advocate_id UUID NOT NULL REFERENCES advocate_users(id) ON DELETE CASCADE,
+  submission_type TEXT NOT NULL
+    CHECK (submission_type IN ('initial_response','supplementary_response','procedural_request','reconciliation_proposal')),
+  title TEXT NOT NULL,
+  content_enc TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Submitted'
+    CHECK (status IN ('Submitted','Acknowledged','Under review','Response recorded')),
+  reviewed_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  review_note_enc TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS advocate_submissions_case_idx
+  ON advocate_submissions(case_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS advocate_submissions_advocate_idx
+  ON advocate_submissions(advocate_id,created_at DESC);
+
+-- Supporting documents uploaded by the advocate are separately encrypted and never replace complainant evidence.
+CREATE TABLE IF NOT EXISTS advocate_submission_documents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  submission_id UUID NOT NULL REFERENCES advocate_submissions(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  byte_size INTEGER NOT NULL,
+  content BYTEA NOT NULL,
+  iv BYTEA NOT NULL,
+  auth_tag BYTEA NOT NULL,
+  uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS advocate_submission_documents_idx
+  ON advocate_submission_documents(submission_id,uploaded_at);
