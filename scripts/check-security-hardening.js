@@ -1,7 +1,4 @@
 'use strict';
-assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
-  'Staff administration must preserve at least one active administrator.');
-
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 
@@ -11,6 +8,10 @@ const operations = read('operations.js');
 const advocate = read('advocate-portal.js');
 const agent = read('agent-portal.js');
 const agentHtml = read('agent.html');
+
+assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
+  'Staff administration must preserve at least one active administrator.');
+
 
 assert.match(server, /async function auth\(req,res,next\)[\s\S]*?SELECT id,email,full_name,role,active FROM staff_users WHERE id=\$1[\s\S]*?active/,
   'Staff JWTs must be checked against the live active account and role.');
