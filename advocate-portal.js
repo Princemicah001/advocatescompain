@@ -38,7 +38,7 @@ module.exports = function registerAdvocatePortal(ctx) {
     try {
       const email=clean(req.body?.email,180).toLowerCase(),password=String(req.body?.password||"");
       const r=await pool.query("SELECT * FROM advocate_users WHERE email=$1 AND active=TRUE",[email]),u=r.rows[0];
-      if(!u||!u.password_hash||!(await bcrypt.compare(password,u.password_hash))) return res.status(401).json({error:"Invalid email or password. Advocate access is issued by the Commission."});
+      if(Buffer.byteLength(password,'utf8')>72||!u||!u.password_hash||!(await bcrypt.compare(password,u.password_hash))) return res.status(401).json({error:"Invalid email or password. Advocate access is issued by the Commission."});
       await pool.query("UPDATE advocate_users SET last_login_at=NOW() WHERE id=$1",[u.id]);
       await pool.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('advocate.login','advocate',$1,$2)",[String(u.id),JSON.stringify({email:u.email,portal:"advocate"})]);
       res.json({token:issueToken(u),user:{id:u.id,name:u.full_name,email:u.email,role:"advocate"}});
@@ -48,7 +48,7 @@ module.exports = function registerAdvocatePortal(ctx) {
   app.post("/api/advocate/activate",loginLimit,async(req,res)=>{
     const invite=clean(req.body?.token,180),password=String(req.body?.password||"");
     if(!invite) return res.status(400).json({error:"The invitation link is missing or incomplete."});
-    if(password.length<12) return res.status(400).json({error:"Choose a password with at least 12 characters."});
+    if(password.length<12||Buffer.byteLength(password,'utf8')>72) return res.status(400).json({error:"Choose a password with at least 12 characters and no more than 72 UTF-8 bytes."});
     try {
       const r=await pool.query("SELECT i.id invitation_id,i.expires_at,i.used_at,a.id access_id,a.status access_status,u.id advocate_id,u.email,u.full_name,u.password_hash,u.active FROM advocate_invitations i JOIN case_advocate_access a ON a.id=i.access_id JOIN advocate_users u ON u.id=a.advocate_id WHERE i.token_hash=$1 LIMIT 1",[tokenHash(invite)]);
       if(!r.rowCount) return res.status(400).json({error:"This invitation link is invalid."});
@@ -259,9 +259,9 @@ module.exports = function registerAdvocatePortal(ctx) {
         const body="The Advocates Complaints Commission has recorded service of a response notice in a matter naming you.\n\nMatter reference: "+c.reference+"\nService method recorded: "+serviceMethod+"\nService reference: "+serviceReference+"\nService date recorded: "+new Date(servedAt).toLocaleString("en-KE")+"\n\nOpen the secure Advocate Portal to review the notice and respond: "+link+"\n\n"+
           (dueAt?"Response date recorded in the notice: "+new Date(dueAt).toLocaleString("en-KE")+"\n\n":"No response date is specified in the notice. Check the served notice in the portal.\n\n")+
           "This email provides portal access to a notice already served through the process recorded by the Commission; this email is not itself proof of formal service. It is not a finding of misconduct. Do not forward this secure link.";
-        try{await queueSecureEmail(c.id,email,"Commission response notice — "+c.reference,body);}catch(e){console.error("[advocate invitation email]",e.message);}
+        let emailQueued=false;try{const delivery=await queueSecureEmail(c.id,email,"Commission response notice — "+c.reference,body);emailQueued=!!delivery.sent||!!delivery.queued;}catch(e){console.error("[advocate invitation email]",e.message);}
       } catch(e) { await client.query("ROLLBACK");throw e; } finally {client.release();}
-      res.status(201).json({access:{id:accessId,status:"invited",email:account.email,account_exists:!!account.password_hash},email_queued:true,message:"Advocate access has been issued. Only this verified advocate account can see the matter and selected disclosures."});
+      res.status(201).json({access:{id:accessId,status:"invited",email:account.email,account_exists:!!account.password_hash},email_queued:emailQueued,message:emailQueued?"Advocate access has been issued and the notice email is queued or sent. Only this verified advocate account can see the matter and selected disclosures.":"Advocate access has been issued, but the notice email could not be queued. Verify the email configuration and send the notice through the Commission process."});
     } catch(e) { console.error("[advocate access invite]",e.message);res.status(e.portalStatus||503).json({error:e.portalStatus?e.message:"Advocate access could not be issued. Check the case, verified identity and database connection."}); }
   });
 
