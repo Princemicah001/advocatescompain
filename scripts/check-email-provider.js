@@ -10,6 +10,8 @@ assert.match(server, /https:\/\/api\.resend\.com\/emails/);
 assert.match(server, /Authorization:'Bearer '\+process\.env\.RESEND_API_KEY/);
 assert.match(server, /process\.env\.RESEND_FROM_EMAIL/);
 assert.match(server, /process\.env\.RESEND_FROM_NAME/);
+assert.match(server, /Idempotency-Key/);
+assert.ok(server.includes("fromEmail.slice(fromEmail.lastIndexOf('@')+1).toLowerCase()!=='advocatescomplain.lexshub.xyz'"));
 assert.match(server, /status='sent',[\s\S]*?sent_at=NOW\(\)/);
 assert.match(server, /status='failed',[\s\S]*?next_attempt_at=/);
 assert.match(server, /process\.env\.RESEND_API_KEY\|\|!process\.env\.RESEND_FROM_EMAIL/);
@@ -24,4 +26,4 @@ assert.match(readme, /Resend HTTPS API/);
 assert.match(readme, /notifications@advocatescomplain\.lexshub\.xyz/);
 assert.doesNotMatch(readme, /BREVO|Brevo/);
 
-process.stdout.write('Email-provider regression checks passed: Resend API, sender configuration, queued delivery and documentation.\\n');
+process.stdout.write('Email-provider regression checks passed: Resend API, sender configuration, queued delivery and documentation.\n');
