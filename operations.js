@@ -121,7 +121,14 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   const existing=await pool.query('SELECT t.assigned_to,c.assigned_to case_assigned_to FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1',[req.params.id]);if(!existing.rowCount)return res.status(404).json({error:'Task not found.'});const supervisor=['admin','reviewer'].includes(req.user.role);if(!supervisor&&(String(existing.rows[0].case_assigned_to||'')!==String(req.user.id)||(existing.rows[0].assigned_to&&String(existing.rows[0].assigned_to)!==String(req.user.id))))return res.status(403).json({error:'You may update only tasks for cases assigned to you.'});if(!supervisor&&(req.body.assigned_to!==undefined||req.body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may reassign a task or change its due date.'});
   const allowed=['Open','In progress','Blocked','Completed','Cancelled'],sets=[],vals=[];
   if(req.body.status!==undefined){if(!allowed.includes(req.body.status))return res.status(400).json({error:'Invalid task status.'});vals.push(req.body.status);sets.push('status=$'+vals.length);sets.push("completed_at=CASE WHEN $"+vals.length+"='Completed' THEN NOW() ELSE NULL END");}
-  if(req.body.assigned_to!==undefined){if(req.body.assigned_to){const u=await pool.query('SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN (\'officer\',\'investigator\',\'reviewer\')',[req.body.assigned_to]);if(!u.rowCount)return res.status(400).json({error:'Selected case handler is not active or eligible.'});if(String(req.body.assigned_to)!==String(existing.rows[0].case_assigned_to||''))return res.status(400).json({error:'A task must be assigned to the current case handler. Change the case assignment first.'});}vals.push(req.body.assigned_to||null);sets.push('assigned_to=
+  if(req.body.assigned_to!==undefined){
+   if(req.body.assigned_to){
+    const u=await pool.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer')",[req.body.assigned_to]);
+    if(!u.rowCount)return res.status(400).json({error:'Selected case handler is not active or eligible.'});
+    if(String(req.body.assigned_to)!==String(existing.rows[0].case_assigned_to||''))return res.status(400).json({error:'A task must be assigned to the current case handler. Change the case assignment first.'});
+   }
+   vals.push(req.body.assigned_to||null);sets.push('assigned_to=$'+vals.length);
+  }
   if(req.body.due_at!==undefined){if(req.body.due_at&&Number.isNaN(Date.parse(req.body.due_at)))return res.status(400).json({error:'Enter a valid due date.'});vals.push(req.body.due_at||null);sets.push('due_at=$'+vals.length);sets.push('reminder_sent_at=NULL');sets.push('overdue_notice_sent_at=NULL');}
   if(!sets.length)return res.status(400).json({error:'No task changes supplied.'});
   sets.push('updated_at=NOW()');vals.push(req.params.id);const r=await pool.query('UPDATE case_tasks SET '+sets.join(',')+' WHERE id=$'+vals.length+' RETURNING *',vals);
