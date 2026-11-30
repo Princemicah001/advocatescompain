@@ -42,11 +42,43 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  }
  const OFFICIAL_LEGAL_HOSTS=['kenyalaw.org','new.kenyalaw.org','judiciary.go.ke','parliament.go.ke','kenya.go.ke','ag.go.ke','klrc.go.ke','odpc.go.ke','lsk.or.ke'];
  function isOfficialLegalUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&OFFICIAL_LEGAL_HOSTS.some(host=>u.hostname===host||u.hostname.endsWith('.'+host));}catch{return false;}}
+ async function queueTaskReminder(candidate,kind){
+  const flag=kind==='overdue'?'overdue_notice_sent_at':'reminder_sent_at';
+  const isOverdue=kind==='overdue';
+  let client=null,notificationId=null,task=null;
+  try{
+   client=await pool.connect();await client.query('BEGIN');
+   const conditions=isOverdue
+    ?"t.due_at<NOW()"
+    :"t.due_at>NOW() AND t.due_at<=NOW()+INTERVAL '24 hours'";
+   const found=await client.query("SELECT t.id,t.case_id,t.title,t.due_at,c.reference,u.id staff_id,u.email FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.id=$1 AND t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND u.active=TRUE AND t."+flag+" IS NULL AND "+conditions+" FOR UPDATE OF t,c,u",[candidate.id]);
+   if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return false;}
+   task=found.rows[0];
+   const marked=await client.query("UPDATE case_tasks SET "+flag+"=NOW(),updated_at=NOW() WHERE id=$1 AND "+flag+" IS NULL RETURNING id",[task.id]);
+   if(!marked.rowCount){await client.query('ROLLBACK');client.release();client=null;return false;}
+   const subject=(isOverdue?'Overdue task — ':'Task due soon — ')+task.reference;
+   const body=isOverdue
+    ?'An assigned task is now overdue.\n\nTask: '+task.title+'\nCase: '+task.reference+'\nDue: '+new Date(task.due_at).toLocaleString('en-KE')+'\n\nPlease update its status or escalate the blocker.'
+    :'Your assigned task is due within 24 hours.\n\nTask: '+task.title+'\nCase: '+task.reference+'\nDue: '+new Date(task.due_at).toLocaleString('en-KE')+'\n\nUpdate the task in the staff operations workspace.';
+   const queued=await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[task.case_id,task.email,subject,enc({body})]);
+   notificationId=queued.rows[0].id;
+   await client.query('COMMIT');client.release();client=null;
+  }catch(error){
+   if(client){try{await client.query('ROLLBACK');}catch{}client.release();client=null;}
+   console.error('[task reminder queue]',error.message);
+   return false;
+  }
+  try{await sendCaseEmail(task.case_id,task.email,(isOverdue?'Overdue task — ':'Task due soon — ')+task.reference,'',notificationId);}
+  catch(error){console.error('[task reminder delivery]',error.message,'outbox notification',notificationId,'will be retried by the email worker.');}
+  return true;
+ }
  async function processTaskReminders(){
-  const due=await pool.query("SELECT t.id,t.case_id,t.title,t.due_at,c.reference,u.email FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND t.due_at>NOW() AND t.due_at<=NOW()+INTERVAL '24 hours' AND t.reminder_sent_at IS NULL AND u.active=TRUE ORDER BY t.due_at LIMIT 25");
-  for(const t of due.rows){const claimed=await pool.query('UPDATE case_tasks SET reminder_sent_at=NOW() WHERE id=$1 AND reminder_sent_at IS NULL RETURNING id',[t.id]);if(claimed.rowCount)await sendCaseEmail(t.case_id,t.email,'Task due soon — '+t.reference,'Your assigned task is due within 24 hours.\n\nTask: '+t.title+'\nCase: '+t.reference+'\nDue: '+new Date(t.due_at).toLocaleString('en-KE')+'\n\nUpdate the task in the staff operations workspace.');}
-  const overdue=await pool.query("SELECT t.id,t.case_id,t.title,t.due_at,c.reference,u.email FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND t.due_at<NOW() AND t.overdue_notice_sent_at IS NULL AND u.active=TRUE ORDER BY t.due_at LIMIT 25");
-  for(const t of overdue.rows){const claimed=await pool.query('UPDATE case_tasks SET overdue_notice_sent_at=NOW() WHERE id=$1 AND overdue_notice_sent_at IS NULL RETURNING id',[t.id]);if(claimed.rowCount)await sendCaseEmail(t.case_id,t.email,'Overdue task — '+t.reference,'An assigned task is now overdue.\n\nTask: '+t.title+'\nCase: '+t.reference+'\nDue: '+new Date(t.due_at).toLocaleString('en-KE')+'\n\nPlease update its status or escalate the blocker.');}
+  const [due,overdue]=await Promise.all([
+   pool.query("SELECT t.id FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND t.due_at>NOW() AND t.due_at<=NOW()+INTERVAL '24 hours' AND t.reminder_sent_at IS NULL AND u.active=TRUE ORDER BY t.due_at LIMIT 25"),
+   pool.query("SELECT t.id FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND t.due_at<NOW() AND t.overdue_notice_sent_at IS NULL AND u.active=TRUE ORDER BY t.due_at LIMIT 25")
+  ]);
+  for(const task of due.rows)await queueTaskReminder(task,'due');
+  for(const task of overdue.rows)await queueTaskReminder(task,'overdue');
  }
  function startTaskReminderWorker(){processTaskReminders().catch(e=>console.error('[task reminders startup]',e.message));const timer=setInterval(()=>processTaskReminders().catch(e=>console.error('[task reminders]',e.message)),15*60*1000);if(typeof timer.unref==='function')timer.unref();return timer;}
 
