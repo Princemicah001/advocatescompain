@@ -48,7 +48,8 @@ function durationMs(value){
   return matched?Math.max(0,total):0;
 }
 function updateGroqRateState(response){
-  const remaining=Number(response.headers.get('x-ratelimit-remaining-tokens'));
+  const remainingHeader=response.headers.get('x-ratelimit-remaining-tokens');
+  const remaining=remainingHeader===null?NaN:Number(remainingHeader);
   const reset=durationMs(response.headers.get('x-ratelimit-reset-tokens'));
   groqRateState={
     remainingTokens:Number.isFinite(remaining)?remaining:null,
@@ -144,11 +145,11 @@ async function classifyBatch(batch){
   if(!response.ok){
     const error=new Error('Groq API returned HTTP '+response.status+': '+(await response.text()).slice(0,240));
     error.status=response.status;
-    error.retryMs=Math.max(
+    const providerWait=Math.max(
       durationMs(response.headers.get('retry-after')),
-      durationMs(response.headers.get('x-ratelimit-reset-tokens')),
-      response.status===429?1000:0
+      durationMs(response.headers.get('x-ratelimit-reset-tokens'))
     );
+    error.retryMs=response.status===429?(providerWait||60000):providerWait;
     throw error;
   }
   const payload=await response.json();
