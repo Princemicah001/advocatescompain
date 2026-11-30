@@ -18,7 +18,7 @@ async function deliverClaimedNotification(notification){
   if(!process.env.RESEND_API_KEY)throw Error('RESEND_API_KEY is missing.');
   const fromEmail=String(process.env.RESEND_FROM_EMAIL||'').trim();
   const fromName=String(process.env.RESEND_FROM_NAME||'Advocates Complaints Commission').replace(/[\r\n<>"]/g,' ').trim().slice(0,100);
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail))throw Error('RESEND_FROM_EMAIL is missing or invalid.');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail)||fromEmail.slice(fromEmail.lastIndexOf('@')+1).toLowerCase()!=='advocatescomplain.lexshub.xyz')throw Error('RESEND_FROM_EMAIL must use the verified advocatescomplain.lexshub.xyz domain.');
   const textBody=notification.body_enc?(dec(notification.body_enc)?.body||''):String(notification.body||'');
   const payload={from:fromName?fromName+' <'+fromEmail+'>':fromEmail,to:[notification.recipient],subject:String(notification.subject||'Notification'),text:textBody};
   if(process.env.RESEND_REPLY_TO_EMAIL)payload.reply_to=String(process.env.RESEND_REPLY_TO_EMAIL).trim();
