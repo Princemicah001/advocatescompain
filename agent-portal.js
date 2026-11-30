@@ -2,8 +2,8 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
   app.get("/api/agent/overview",auth,roles("officer","investigator"),async(req,res)=>{
     try {
       const [cases,tasks]=await Promise.all([
-        pool.query("SELECT c.id,c.reference,c.category,c.status,c.priority,c.summary,c.received_at,c.updated_at,c.due_at,COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) attention_score FROM cases c WHERE c.assigned_to=$1 AND c.status NOT IN ('Closed','Withdrawn') ORDER BY CASE c.priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Normal' THEN 2 ELSE 3 END,c.due_at NULLS LAST,c.received_at ASC LIMIT 100",[req.user.id]),
-        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY CASE WHEN t.due_at<NOW() THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",[req.user.id])
+        pool.query("SELECT c.id,c.reference,c.category,c.status,c.priority,c.summary,c.received_at,c.updated_at,c.due_at,c.is_demo_data,COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) attention_score FROM cases c WHERE c.assigned_to=$1 AND c.status NOT IN ('Closed','Withdrawn') ORDER BY CASE c.priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Normal' THEN 2 ELSE 3 END,c.due_at NULLS LAST,c.received_at ASC LIMIT 100",[req.user.id]),
+        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference,c.is_demo_data FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY CASE WHEN t.due_at<NOW() THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",[req.user.id])
       ]);
       const active=cases.rows.length,overdueCases=cases.rows.filter(c=>c.due_at&&new Date(c.due_at)<new Date()).length;
       res.setHeader("Cache-Control","no-store, private");
@@ -17,7 +17,7 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
       if(!process.env.GROQ_API_KEY) return res.status(503).json({error:"AI workload organisation is unavailable. Configure GROQ_API_KEY."});
       const [cases,tasks]=await Promise.all([
         pool.query("SELECT id,reference,category,status,priority,summary,received_at,due_at FROM cases WHERE assigned_to=$1 AND status NOT IN ('Closed','Withdrawn') ORDER BY received_at ASC LIMIT 60",[req.user.id]),
-        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY t.due_at NULLS LAST LIMIT 120",[req.user.id])
+        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference,c.is_demo_data FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY t.due_at NULLS LAST LIMIT 120",[req.user.id])
       ]);
       const context={cases:cases.rows.map(c=>({reference:c.reference,category:c.category,status:c.status,recorded_priority:c.priority,summary:clean(c.summary,500),received_at:c.received_at,recorded_due_at:c.due_at})),tasks:tasks.rows.map(t=>({task_id:t.id,case_reference:t.reference,title:t.title,description:clean(t.description,300),status:t.status,priority:t.priority,recorded_due_at:t.due_at}))};
       const raw=await askGroq([
