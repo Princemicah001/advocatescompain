@@ -190,9 +190,11 @@ module.exports = function registerAdvocatePortal(ctx) {
     if(!process.env.PUBLIC_APP_URL) return res.status(503).json({error:"Set PUBLIC_APP_URL to the public HTTPS site URL before issuing advocate invitations."});
     let baseUrl;try{baseUrl=new URL(process.env.PUBLIC_APP_URL);if(baseUrl.protocol!=="https:")throw Error("HTTPS required");}catch{return res.status(503).json({error:"PUBLIC_APP_URL must be a valid HTTPS URL."});}
     try {
-      const cResult=await pool.query("SELECT id,reference,complaint_data_enc FROM cases WHERE id::text=$1 OR reference=$1",[caseId]);
+      const cResult=await pool.query("SELECT id,reference,status,complaint_data_enc FROM cases WHERE id::text=$1 OR reference=$1",[caseId]);
       if(!cResult.rowCount) return res.status(404).json({error:"Case not found."});
-      const c=cResult.rows[0],complaint=dec(c.complaint_data_enc)||{};
+      const c=cResult.rows[0];
+      if(c.status!=="Awaiting response")return res.status(409).json({error:"A formal advocate response notice can be issued only after the Commission has completed its preliminary review and placed the matter at Awaiting response."});
+      const complaint=dec(c.complaint_data_enc)||{};
       const complainantEmail=clean(complaint.s1_email||complaint.complainant_email,180).toLowerCase();
       const recordedEmail=clean(complaint.s2_adv_email||"",180).toLowerCase();
       if(email===complainantEmail) return res.status(400).json({error:"The complainant address cannot be used for advocate access."});
@@ -204,8 +206,9 @@ module.exports = function registerAdvocatePortal(ctx) {
       const client=await pool.connect();let accessId,account;
       try {
         await client.query("BEGIN");
-        const accountResult=await client.query("INSERT INTO advocate_users(full_name,email,firm_name,enrolment_number,identity_verified_by,identity_verified_at) VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(email) DO UPDATE SET firm_name=COALESCE(NULLIF(EXCLUDED.firm_name,''),advocate_users.firm_name),enrolment_number=COALESCE(NULLIF(EXCLUDED.enrolment_number,''),advocate_users.enrolment_number),identity_verified_by=EXCLUDED.identity_verified_by,identity_verified_at=NOW(),updated_at=NOW() RETURNING id,full_name,email,password_hash",[fullName,email,firmName,enrolmentNumber,req.user.id]);
+        const accountResult=await client.query("INSERT INTO advocate_users(full_name,email,firm_name,enrolment_number,identity_verified_by,identity_verified_at) VALUES($1,$2,$3,$4,$5,NOW()) ON CONFLICT(email) DO UPDATE SET firm_name=COALESCE(NULLIF(EXCLUDED.firm_name,''),advocate_users.firm_name),enrolment_number=COALESCE(NULLIF(EXCLUDED.enrolment_number,''),advocate_users.enrolment_number),identity_verified_by=EXCLUDED.identity_verified_by,identity_verified_at=NOW(),updated_at=NOW() RETURNING id,full_name,email,password_hash,active",[fullName,email,firmName,enrolmentNumber,req.user.id]);
         account=accountResult.rows[0];
+        if(!account.active)throw Object.assign(new Error("This advocate account has been deactivated. Restore the account through the Commission's advocate-access process before issuing another invitation."),{portalStatus:409});
         const access=await client.query("INSERT INTO case_advocate_access(case_id,advocate_id,status,service_notice_enc,response_due_at,served_by,served_at,revoked_at) VALUES($1,$2,'invited',$3,$4,$5,NOW(),NULL) ON CONFLICT(case_id,advocate_id) DO UPDATE SET status='invited',service_notice_enc=EXCLUDED.service_notice_enc,response_due_at=EXCLUDED.response_due_at,served_by=EXCLUDED.served_by,served_at=NOW(),accepted_at=NULL,revoked_at=NULL,updated_at=NOW() RETURNING id",[c.id,account.id,enc({notice,service_reference:serviceReference}),dueAt,req.user.id]);
         accessId=access.rows[0].id;
         if(disclosedIds.length) {
@@ -224,7 +227,7 @@ module.exports = function registerAdvocatePortal(ctx) {
         try{await queueSecureEmail(c.id,email,"Commission response notice — "+c.reference,body);}catch(e){console.error("[advocate invitation email]",e.message);}
       } catch(e) { await client.query("ROLLBACK");throw e; } finally {client.release();}
       res.status(201).json({access:{id:accessId,status:"invited",email:account.email,account_exists:!!account.password_hash},email_queued:true,message:"Advocate access has been issued. Only this verified advocate account can see the matter and selected disclosures."});
-    } catch(e) { console.error("[advocate access invite]",e.message);res.status(503).json({error:"Advocate access could not be issued. Check the case, verified identity and database connection."}); }
+    } catch(e) { console.error("[advocate access invite]",e.message);res.status(e.portalStatus||503).json({error:e.portalStatus?e.message:"Advocate access could not be issued. Check the case, verified identity and database connection."}); }
   });
 
   app.get("/api/staff/cases/:id/advocate-access",auth,roles("admin","reviewer"),async(req,res)=>{
