@@ -43,6 +43,25 @@ assert.match(operations, /ensureStageTasks\(caseRow\.id,caseRow\.status,req\.use
   'Assignment and initial task creation must commit together.');
 assert.match(operations, /role IN \('officer','investigator','reviewer'\) FOR SHARE/,
   'Assignments must not target administrator accounts or inactive staff.');
+assert.match(operations, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/,
+  'Task creation must lock the case while validating ownership and inserting the task.');
+assert.match(operations, /SELECT t\.\*,c\.assigned_to case_assigned_to FROM cases c JOIN case_tasks t ON t\.case_id=c\.id WHERE t\.id=\$1 FOR UPDATE OF c,t/,
+  'Task updates must serialize with concurrent case reassignment.');
+assert.match(operations, /Assign this task to the current case handler/);
+assert.match(operations, /A task must be assigned to the current case handler/);
+assert.match(operations, /UPDATE case_tasks SET assigned_to=\$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL/,
+  'Open tasks must move with the case when its assigned handler changes.');
+assert.match(server, /UPDATE case_tasks SET assigned_to=\$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL/,
+  'Direct case edits must also transfer the previous handler’s open tasks.');
+assert.match(operations, /async function queueTaskReminder[\s\S]*?FOR UPDATE OF t,c,u[\s\S]*?INSERT INTO notifications\(case_id,recipient,subject,body,body_enc,channel,status\)[\s\S]*?COMMIT/,
+  'Reminder state and the encrypted outbox entry must be committed together.');
+assert.match(server, /Buffer\.byteLength\(p,'utf8'\)>72/);
+assert.match(server, /Buffer\.byteLength\(pw,'utf8'\)>72/);
+assert.match(advocate, /Buffer\.byteLength\(password,'utf8'\)>72/,
+  'Passwords must respect bcrypt’s 72-byte input limit.');
+assert.match(advocate, /email_queued:emailQueued/,
+  'The advocate invitation response must report actual email-queue success.');
+
 assert.match(server, /role IN \('officer','investigator','reviewer'\) FOR SHARE/,
   'Direct case edits must use the same eligible assignment roles.');
 assert.match(server, /api\/staff\/directory[\s\S]*?role IN \('officer','investigator','reviewer'\)/,
