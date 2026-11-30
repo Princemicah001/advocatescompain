@@ -6,7 +6,7 @@ module.exports = function registerAdvocatePortal(ctx) {
 
   async function advocateAuth(req,res,next) {
     if(req.advocateAuthChecked){res.setHeader("Cache-Control","no-store, private");return next();}
-    const raw=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+    const raw=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
     if(!raw)return res.status(401).json({error:"Sign in to the advocate portal to continue."});
     let payload;
     try{payload=jwt.verify(raw,process.env.JWT_SECRET);}catch{return res.status(401).json({error:"Sign in to the advocate portal to continue."});}
