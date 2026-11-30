@@ -31,6 +31,11 @@ CREATE INDEX IF NOT EXISTS cases_priority_idx ON cases(priority);
 CREATE INDEX IF NOT EXISTS cases_received_idx ON cases(received_at DESC);
 CREATE INDEX IF NOT EXISTS cases_category_idx ON cases(category);
 
+-- Explicitly tag synthetic fixtures so a test batch can be audited and removed safely.
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS demo_batch_id TEXT;
+CREATE INDEX IF NOT EXISTS cases_demo_batch_idx ON cases(demo_batch_id) WHERE is_demo_data=TRUE;
+
 CREATE TABLE IF NOT EXISTS case_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
