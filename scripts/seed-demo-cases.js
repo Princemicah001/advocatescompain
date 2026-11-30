@@ -118,9 +118,10 @@ function validateAiResult(item,report){
   };
 }
 async function classifyBatch(batch){
+  if(batch.length!==1)throw new Error('Groq classifier accepts one synthetic report per request.');
+  const report=batch[0];
   const model=process.env.GROQ_MODEL||'openai/gpt-oss-120b';
-  const input=batch.map(report=>({
-    sequence:report.sequence,
+  const input={
     county:report.county,
     court:report.court.name,
     court_level:report.court.level,
@@ -128,37 +129,26 @@ async function classifyBatch(batch){
     practice_area:report.scenario.work,
     narrative:report.narrative,
     remedies:report.data.s6_remedy
-  }));
-  const maxTokens=Math.min(2200,500+batch.length*400);
+  };
+  const maxTokens=700;
   const responseSchema={
     type:'object',
     properties:{
-      cases:{
-        type:'array',
-        items:{
-          type:'object',
-          properties:{
-            sequence:{type:'integer'},
-            category:{type:'string',enum:CATEGORIES},
-            priority:{type:'string',enum:['Low','Normal','High','Urgent']},
-            summary:{type:'string'},
-            rationale:{type:'string'},
-            confidence:{type:'number'},
-            recommended_department:{type:'string'},
-            next_steps:{type:'array',items:{type:'string'}}
-          },
-          required:['sequence','category','priority','summary','rationale','confidence','recommended_department','next_steps'],
-          additionalProperties:false
-        }
-      }
+      category:{type:'string',enum:CATEGORIES},
+      priority:{type:'string',enum:['Low','Normal','High','Urgent']},
+      summary:{type:'string'},
+      rationale:{type:'string'},
+      confidence:{type:'number'},
+      recommended_department:{type:'string'},
+      next_steps:{type:'array',items:{type:'string'}}
     },
-    required:['cases'],
+    required:['category','priority','summary','rationale','confidence','recommended_department','next_steps'],
     additionalProperties:false
   };
   await waitForGroqBudget(estimateGroqTokens(batch,maxTokens));
   const messages=[
-    {role:'system',content:'You are an administrative intake assistant for a Kenyan advocates complaints prototype. Every item is synthetic test data. Classify each report neutrally for administrative triage only. Allegations are not findings. Never infer guilt, credibility, liability, professional misconduct or an outcome. Do not invent law, court events or statutory deadlines. Use only the supplied facts. Return one result for every supplied report. Preserve each sequence number exactly. Keep summary and rationale concise (at most 35 words each). A missing fact should be identified as missing, not assumed. Prioritise only explicitly time-sensitive facts.'},
-    {role:'user',content:'Classify these synthetic complaint reports independently. Reports:\n'+JSON.stringify(input)}
+    {role:'system',content:'Classify one fictional Kenyan advocates-complaint test record for administrative intake only. Allegations are not findings. Never infer guilt, credibility, liability or outcome. Do not invent law, events or deadlines. Use only supplied facts. Keep summary and rationale under 25 words each. Return only the requested JSON object.'},
+    {role:'user',content:'Classify this synthetic record. If a fact is absent, say it is absent. Record:\n'+JSON.stringify(input)}
   ];
   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
     method:'POST',
@@ -166,8 +156,7 @@ async function classifyBatch(batch){
     body:JSON.stringify({
       model,
       messages,
-      temperature:0.1,
-      reasoning_effort:'low',
+      temperature:0,
       max_tokens:maxTokens,
       response_format:{
         type:'json_schema',
@@ -178,8 +167,10 @@ async function classifyBatch(batch){
   });
   updateGroqRateState(response);
   if(!response.ok){
-    const error=new Error('Groq API returned HTTP '+response.status+': '+(await response.text()).slice(0,240));
+    const body=await response.text();
+    const error=new Error('Groq API returned HTTP '+response.status+': '+body.slice(0,240));
     error.status=response.status;
+    error.retryableJson=response.status===400&&/json_validate_failed|Failed to generate JSON|Failed to validate JSON/i.test(body);
     const providerWait=Math.max(
       durationMs(response.headers.get('retry-after')),
       durationMs(response.headers.get('x-ratelimit-reset-tokens'))
@@ -188,10 +179,15 @@ async function classifyBatch(batch){
     throw error;
   }
   const payload=await response.json();
-  const parsed=parseJson(payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content);
-  const entries=Array.isArray(parsed.cases)?parsed.cases:(Array.isArray(parsed.results)?parsed.results:[]);
-  const map=new Map(entries.map(x=>[Number(x.sequence),x]));
-  return new Map(batch.map(report=>[report.sequence,validateAiResult(map.get(report.sequence),report)]));
+  let parsed;
+  try{
+    parsed=parseJson(payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content);
+  }catch(error){
+    error.retryableJson=true;
+    throw error;
+  }
+  const validated=validateAiResult(parsed,report);
+  return new Map([[report.sequence,validated]]);
 }
 async function buildAnalyses(reports,useAi){
   const results=new Map();
@@ -201,7 +197,7 @@ async function buildAnalyses(reports,useAi){
     return {results,groqCount,fallbackCount,failedBatches};
   }
   if(!process.env.GROQ_API_KEY)throw new Error('GROQ_API_KEY is required when --ai is selected.');
-  const batchSize=4;
+  const batchSize=1;
   for(let offset=0;offset<reports.length;offset+=batchSize){
     const originalBatch=reports.slice(offset,offset+batchSize);
     const pending=[originalBatch];
@@ -226,7 +222,7 @@ async function buildAnalyses(reports,useAi){
             console.warn('[demo AI] Splitting an oversized batch of '+batch.length+' reports.');
             break;
           }
-          if(error.status===429&&attempt<3){
+          if(error.retryableJson&&attempt<2){\n            const wait=1500*(attempt+1);\n            console.warn('[demo AI] Incomplete/invalid JSON for report '+batch[0].sequence+'; retrying after '+Math.ceil(wait/1000)+'s (attempt '+(attempt+1)+'/2).');\n            await pause(wait);\n            groqRateState=null;\n            attempt++;\n            continue;\n          }\n          if(error.status===429&&attempt<3){
             const wait=Math.max(error.retryMs||0,1000)+350;
             console.warn('[demo AI] Rate limit reached; retrying batch after '+Math.ceil(wait/1000)+'s (attempt '+(attempt+1)+'/3).');
             await pause(wait);
@@ -420,7 +416,7 @@ async function insertCase(client,report,analysis,officers,index){
 }
 function usage(){
   console.log('Usage: node scripts/seed-demo-cases.js --confirm-demo-seed [--count 300] [--ai] [--export-only] [--reset]');
-  console.log('--ai          Classify synthetic reports in batches using GROQ_API_KEY.');
+  console.log('--ai          Classify synthetic reports one at a time using GROQ_API_KEY; invalid JSON falls back safely.');
   console.log('--export-only Write a JSON fixture without connecting to PostgreSQL.');
   console.log('--reset       Delete only this script batch (requires --confirm-demo-seed).');
   console.log('The seeder creates synthetic cases, tasks, events, workflow history and encrypted sample PDFs. It sends no email.');
