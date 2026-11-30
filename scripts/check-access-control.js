@@ -20,7 +20,10 @@ assert.match(server, /app\.use\('\/api\/staff\/documents\/:id',auth,async\(req,r
 before(server, "app.use('/api/staff/documents/:id'", "app.get('/api/staff/documents/:id/text'", 'Document guard must run before document routes.');
 
 // Agent case lists and AI organisation must be scoped in SQL, not only in the UI.
-assert.match(server, /WHERE assigned_to=\$\d+/);
+// Agent case lists build the assignment WHERE clause with a parameter index.
+assert.match(server, /if\(!\['admin','reviewer'\]\.includes\(req\.user\.role\)\)\{vals\.push\(req\.user\.id\);w\.push\('assigned_to=\$'\+vals\.length\);\}/);
+assert.match(server, /const where=w\.length\?'WHERE '\+w\.join\(' AND '\):''/);
+assert.match(server, /SELECT COUNT\(\*\)::int count FROM cases '\+where/);
 assert.match(agent, /roles\("officer","investigator"\)/);
 assert.match(agent, /WHERE c\.assigned_to=\$1/);
 
