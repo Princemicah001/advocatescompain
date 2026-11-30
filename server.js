@@ -599,9 +599,12 @@ app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
   const changed=await client.query('UPDATE cases SET '+sets.join(',')+' WHERE id=$'+values.length+' RETURNING id,reference,status,priority,assigned_to,updated_at,due_at',values);
   if(body.assigned_to!==undefined&&String(body.assigned_to||'')!==String(current.assigned_to||'')){
    await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND status NOT IN ('Completed','Cancelled') AND (assigned_to=$3 OR assigned_to IS NULL)",[body.assigned_to||null,current.id,current.assigned_to||null]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[current.id,req.user.id,'Case assigned',body.assigned_to?'Your complaint has been assigned for handling.':'The case assignment was removed.',JSON.stringify({assigned:!!body.assigned_to})]);
+   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[current.id,req.user.id,'Case assigned',body.assigned_to?'Your complaint has been assigned for handling.':'The case assignment was removed.',JSON.stringify({from_assigned_to:current.assigned_to||null,to_assigned_to:body.assigned_to||null})]);
   }
-  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.update','case',String(current.id),req.ip,JSON.stringify({fields:Object.keys(body).filter(key=>['priority','assigned_to','due_at'].includes(key))})]);
+  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.update','case',String(current.id),req.ip,JSON.stringify({
+    before:Object.fromEntries(Object.keys(body).filter(key=>['priority','assigned_to','due_at'].includes(key)).map(key=>[key,current[key]])),
+    after:Object.fromEntries(Object.keys(body).filter(key=>['priority','assigned_to','due_at'].includes(key)).map(key=>[key,changed.rows[0][key]]))
+   })]);
   await client.query('COMMIT');res.json({case:changed.rows[0]});
  }catch(error){
   if(client){try{await client.query('ROLLBACK');}catch{}client.release();client=null;}
