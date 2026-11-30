@@ -37,6 +37,20 @@ assert.match(operations, /SELECT \* FROM cases WHERE id::text=\$1 OR reference=\
 assert.match(operations, /WHERE actor_id=\$1[\s\S]*?ORDER BY created_at DESC LIMIT 30/,
   'Non-supervisory legal research history must be private to its creator.');
 assert.match(operations, /You may link legal research only to a case assigned to your account/);
+assert.match(operations, /WITH transitions AS[\\s\\S]*?SELECT case_id,to_status stage,created_at started_at,next_at ended_at FROM transitions/,
+  'Stage-duration analytics must measure time within the stage actually occupied.');
+assert.match(operations, /ensureStageTasks\\(caseRow\.id,caseRow\.status,req\.user\.id,client\\)/,
+  'Assignment and initial task creation must commit together.');
+assert.match(operations, /role IN \\('officer','investigator','reviewer'\\) FOR SHARE/,
+  'Assignments must not target administrator accounts or inactive staff.');
+assert.match(server, /role IN \\('officer','investigator','reviewer'\\) FOR SHARE/,
+  'Direct case edits must use the same eligible assignment roles.');
+assert.match(server, /api\\/staff\\/directory[\\s\\S]*?role IN \\('officer','investigator','reviewer'\\)/,
+  'Staff directory choices must match server-side assignment eligibility.');
+assert.match(server, /app\.use\\('\/api\/auth',noStoreApi\\);app\.use\\('\/api\/public',noStoreApi\\);app\.use\\('\/api\/advocate',noStoreApi\\)/,
+  'Sensitive public, authentication and advocate responses must not be cached.');
+assert.match(server, /complaintSubmissionLimit,upload\.array\\('evidence',5\\)/,
+  'Public complaint submission must be rate limited.');
 
 assert.match(server, /function queueEmailNotification[\s\S]*?body_enc[\s\S]*?enc\(\{body:String\(textBody\|\|''\)\}\)/,
   'New transactional email bodies must be encrypted at rest.');
