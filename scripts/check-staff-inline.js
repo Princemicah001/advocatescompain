@@ -38,4 +38,57 @@ assert.match(landing, /grid-template-columns:repeat\(6,minmax\(0,1fr\)\)!importa
 assert.match(landing, /grid-auto-flow:column!important/,
   'Mobile navigation must keep all six destinations in one horizontal row.');
 
+// Public statistics must be aggregated, include tagged demo records, and use the same response shape as the page.
+const server = read('server.js');
+const statsRoutes = [...server.matchAll(/app\.get\('\/api\/public\/statistics'/g)];
+assert.equal(statsRoutes.length, 1, 'There must be exactly one public statistics endpoint.');
+const statsRouteStart = statsRoutes[0].index;
+const statsRouteEnd = server.indexOf("app.get('/staff'", statsRouteStart);
+const statsRoute = server.slice(statsRouteStart, statsRouteEnd);
+assert.match(statsRoute, /COUNT\(\*\) FILTER\(WHERE is_demo_data=TRUE\)/,
+  'Public aggregate statistics must count synthetic demonstration cases.');
+assert.match(statsRoute, /byCounty:/, 'Public statistics must expose county-level aggregate counts.');
+assert.match(landing, /fetch\('\/api\/public\/statistics'/, 'The public dashboard must load live aggregate statistics.');
+assert.match(landing, /publicCountyMap/, 'The public statistics area must contain the Kenya county map.');
+assert.match(landing, /topojson\.feature/, 'The public map must render actual county boundary geometry.');
+
+const topology = JSON.parse(read('public/kenya-counties.topojson'));
+assert.equal(topology.type, 'Topology', 'The Kenya boundary asset must be valid TopoJSON.');
+assert.equal(topology.objects['counties.final'].geometries.length, 47,
+  'The Kenya boundary asset must contain all 47 counties.');
+
+const tracking = read('tracking.html');
+assert.match(tracking, /otp\/request/, 'The tracking UI must request an email OTP.');
+assert.match(tracking, /otp\/verify/, 'The tracking UI must verify the email OTP.');
+assert.match(tracking, /Authorization:'Bearer '\+trackingToken/,
+  'Private tracking requests must include the verified tracking token.');
+assert.match(server, /NOW\(\)\+INTERVAL '24 hours'/,
+  'Tracking OTPs must expire after 24 hours.');
+assert.match(server, /crypto\.timingSafeEqual/,
+  'OTP comparisons must use a timing-safe comparison.');
+assert.match(server, /crypto\.randomInt\(100000,1000000\)/,
+  'Tracking OTPs must be cryptographically generated six-digit codes.');
+
+const operations = read('operations.html');
+const operationsJs = read('operations.js');
+assert.match(operations, /L\.geoJSON\(features/,
+  'The operations dashboard must render actual county polygons.');
+assert.match(operations, /topojson\.feature/,
+  'The operations dashboard must load the 47-county boundary topology.');
+assert.match(operationsJs, /complainant_notification/,
+  'Workflow transitions must return complainant email delivery status.');
+assert.match(operationsJs, /Case stage update — /,
+  'Every formal workflow transition must queue a complainant status email.');
+assert.match(staff, /id="stageReason"/,
+  'Staff case-stage changes must collect the reason in the page UI.');
+assert.doesNotMatch(staff, /\bprompt\s*\(/,
+  'The staff case-stage workflow must not use a browser prompt.');
+
+for (const file of files) {
+  const html = read(file);
+  assert.doesNotMatch(html, /\balert\s*\(/, file + ' must not use browser alert dialogs.');
+  assert.doesNotMatch(html, /\bprompt\s*\(/, file + ' must not use browser prompt dialogs.');
+  assert.doesNotMatch(html, /\bconfirm\s*\(/, file + ' must use the styled confirmation UI.');
+}
+
 process.stdout.write('Frontend syntax check passed (' + checked + ' inline script(s) across ' + files.length + ' pages, including six-link navigation).\n');
