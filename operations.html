@@ -110,7 +110,7 @@ tbody{display:block;width:100%}
 .login h1{color:var(--admin-navy);font:700 24px Arial,sans-serif}
 .login .btn{margin-top:10px;text-decoration:none}
 .mapbox{padding:6px;border:1px solid var(--admin-line);border-radius:4px;background:#f8f8f5;overflow:hidden}
-.mapbox svg{display:block;width:100%;height:auto}
+.mapbox #countyMap{display:block;width:100%;height:430px;min-height:320px}
 .map-note,.muted{color:var(--admin-muted);font-size:11px;line-height:1.5}
 .footer{grid-column:1;grid-row:4;padding:15px 0;color:#879197;font-size:10px}
 #emailQueue{font-size:12px;overflow-wrap:anywhere}
@@ -200,6 +200,8 @@ body.embedded-operations .footer{padding-bottom:28px}
 </style>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/png" href="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>.mapbox #countyMap{width:100%;height:430px;min-height:320px;background:#f4f5f1;border:0}.mapbox .leaflet-container{font:12px Arial,sans-serif}</style>
 </head><body>
 <header class="top">
   <div class="brand">
@@ -281,8 +283,8 @@ body.embedded-operations .footer{padding-bottom:28px}
         <div class="cols report-cols">
           <div class="panel">
             <h2>Complaints by county</h2>
-            <div class="mapbox"><svg id="countyMap" viewBox="0 0 560 390" role="img" aria-label="Illustrative county centroid map showing complaint counts"><path d="M100 25 L230 18 L330 55 L420 90 L455 170 L430 260 L355 345 L250 370 L155 325 L90 240 L70 145 Z" fill="#e8ece8" stroke="#bdc7c2" stroke-width="2"/><g id="mapDots"></g></svg></div>
-            <p class="map-note">Illustrative county-centroid view, not an official boundary map.</p>
+            <div class="mapbox"><div id="countyMap" role="img" aria-label="Actual map of Kenya's 47 county boundaries with complaint markers"></div></div>
+            <p class="map-note">County boundaries use a 47-county administrative topology. Pins are placed at each county's mapped centre and sized by recorded complaint volume.</p>
             <div id="countyBars" class="bars"></div>
           </div>
           <div class="panel">
@@ -464,29 +466,65 @@ body.embedded-operations .footer{padding-bottom:28px}
 
 
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script>
 let operationsRole=null,operationsUserId=null;
 const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
 const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary referral'}[s]||s);
+function notify(message,type='info'){
+ let host=document.getElementById('accToastHost');if(!host){host=document.createElement('div');host.id='accToastHost';host.setAttribute('aria-live','polite');host.style.cssText='position:fixed;right:18px;bottom:18px;z-index:10050;display:grid;gap:8px;width:min(380px,calc(100vw - 28px));';document.body.appendChild(host);}
+ const item=document.createElement('div');item.textContent=String(message||'');item.setAttribute('role','status');item.style.cssText='padding:13px 15px;border:1px solid #d9d6ce;border-left:4px solid '+(type==='error'?'#922b36':type==='success'?'#27634a':'#a98342')+';background:#fff;color:#202a32;box-shadow:0 8px 28px #142b3b20;font:13px/1.5 Arial,sans-serif;';host.appendChild(item);setTimeout(()=>item.remove(),5200);
+}
+function confirmDialog(message,title='Please confirm'){
+ return new Promise(resolve=>{
+  const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:10060;background:#142b3b88;display:grid;place-items:center;padding:18px;';
+  overlay.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="accConfirmTitle" style="width:min(440px,100%);background:#fff;border:1px solid #d9d6ce;padding:22px;box-shadow:0 20px 60px #0003"><h2 id="accConfirmTitle" style="margin:0 0 9px;color:#142b3b;font-size:18px">'+esc(title)+'</h2><p style="margin:0;color:#58636c;font-size:13px;line-height:1.6">'+esc(message)+'</p><div style="display:flex;justify-content:flex-end;gap:9px;margin-top:20px"><button type="button" data-choice="no" class="btn secondary">Cancel</button><button type="button" data-choice="yes" class="btn">Continue</button></div></section>';
+  const finish=value=>{overlay.remove();resolve(value);};overlay.addEventListener('click',event=>{if(event.target===overlay)finish(false);});
+  overlay.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>finish(button.dataset.choice==='yes')));
+  document.body.appendChild(overlay);overlay.querySelector('[data-choice="no"]').focus();
+ });
+}
 const embeddedOperations=new URLSearchParams(location.search).get('embed')==='1';if(embeddedOperations)document.body.classList.add('embedded-operations');function logout(){if(window.parent!==window)window.parent.postMessage({type:'acc-operations-logout'},location.origin);localStorage.removeItem(tokenKey);location.href='/staff';}
 function showTab(name){if(name==='staff'&&operationsRole!=='admin')return showTab('overview');const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],legal:['Legal resources','Official legal sources and the reviewed internal reference library.'],email:['Email issues','Review and retry messages that could not be delivered.'],staff:['Staff accounts','Manage Commission personnel and their access.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','legal','email','staff'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='legal')loadSources();if(name==='email')loadEmailQueue();if(name==='staff')loadStaff();}
 function barRows(items,label='label',value='count'){const max=Math.max(1,...items.map(x=>Number(x[value]||0)));return items.length?items.map(x=>'<div class="bar"><span>'+esc(x[label])+'</span><div class="rail"><i style="width:'+Math.round(Number(x[value]||0)/max*100)+'%"></i></div><b>'+Number(x[value]||0)+'</b></div>').join(''):'<p class="muted">No records available.</p>';}
-const countyPoints=[['Nairobi',-1.29,36.82],['Mombasa',-4.04,39.66],['Kiambu',-1.17,36.83],['Nakuru',-0.30,36.07],['Kisumu',-0.09,34.77],['Uasin Gishu',0.51,35.27],['Machakos',-1.52,37.26],['Kajiado',-2.10,36.78],['Meru',0.05,37.65],['Nyeri',-0.42,36.95],['Kakamega',0.28,34.75],['Kilifi',-3.22,40.12],['Garissa',-0.45,39.64],['Bungoma',0.57,34.56],['Trans Nzoia',1.02,35.00],['Embu',-0.54,37.46],['Kericho',-0.37,35.28],['Narok',-1.08,35.87],['Turkana',3.12,35.60],['Marsabit',2.33,37.99],['Isiolo',0.35,37.58],['Taita Taveta',-3.40,38.36],['Laikipia',0.36,36.78],['Homa Bay',-0.53,34.46],['Busia',0.46,34.11]];
-function renderMap(rows){const values=new Map(rows.map(x=>[x.label,Number(x.count)])),max=Math.max(1,...rows.map(x=>Number(x.count)));$('mapDots').innerHTML=countyPoints.map(([name,lat,lon])=>{const x=80+(lon-34)/8*390,y=35+(4-lat)/9*320,n=values.get(name)||0,r=4+Math.sqrt(n/max)*12;return '<g><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#31536a" fill-opacity=".82" stroke="#fff" stroke-width="1.5"><title>'+esc(name)+': '+n+' complaints</title></circle><text x="'+(x+7)+'" y="'+(y-7)+'" font-size="9" fill="#263b4b">'+esc(name)+'</text></g>';}).join('');}
+let countyMapInstance=null,countyMapLayer=null;
+const normaliseCounty=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+async function renderMap(rows){
+ if(!window.L||!window.topojson){$('countyMap').textContent='County map libraries could not be loaded.';return;}
+ try{
+  const response=await fetch('/kenya-counties.topojson');if(!response.ok)throw Error('County boundary data could not be loaded.');
+  const topology=await response.json(),features=topojson.feature(topology,topology.objects['counties.final']).features;
+  const values=new Map(rows.map(row=>[normaliseCounty(row.label),row]));
+  if(!countyMapInstance){countyMapInstance=L.map('countyMap',{scrollWheelZoom:false,attributionControl:false}).setView([0.1,37.8],6);}
+  if(countyMapLayer)countyMapInstance.removeLayer(countyMapLayer);
+  countyMapLayer=L.geoJSON(features,{style:{color:'#526b7b',weight:1,fillColor:'#dce5e5',fillOpacity:.75},onEachFeature:(feature,shape)=>{
+   const name=feature.properties.name||'County',row=values.get(normaliseCounty(name))||{},total=Number(row.count||0),active=Number(row.active||0);
+   shape.bindTooltip(name+' · '+total+' complaints',{sticky:true});
+   shape.bindPopup('<strong>'+esc(name)+'</strong><br>Total complaints: '+total+'<br>Active matters: '+active);
+  }}).addTo(countyMapInstance);
+  features.forEach(feature=>{
+   const row=values.get(normaliseCounty(feature.properties.name))||{},total=Number(row.count||0),center=L.geoJSON(feature).getBounds().getCenter();
+   L.circleMarker(center,{radius:Math.min(12,4+Math.sqrt(total)),color:'#fff',weight:1.2,fillColor:'#922b36',fillOpacity:.92}).bindTooltip((feature.properties.name||'County')+' · '+total).addTo(countyMapInstance);
+  });
+  countyMapInstance.fitBounds(countyMapLayer.getBounds(),{padding:[10,10]});
+  setTimeout(()=>countyMapInstance.invalidateSize(),100);
+ }catch(error){$('countyMap').textContent=error.message;}
+}
 async function refreshAll(){try{const d=await api('/staff/operations/overview');for(const [id,v] of Object.entries({total:d.counts.total,active:d.counts.active,received:d.counts.received,overdueCases:d.counts.overdue_cases,openTasks:d.tasks.open,inProgress:d.tasks.in_progress,blocked:d.tasks.blocked,overdueTasks:d.tasks.overdue,concluded:d.counts.concluded}))$(id).textContent=Number(v||0).toLocaleString();$('monthly').innerHTML=d.monthly.map(x=>'<div><div class="actions" style="justify-content:space-between"><b>'+esc(x.label)+'</b><span class="muted">Intake '+x.received+' · Concluded '+x.concluded+'</span></div><div class="rail"><i style="width:'+Math.min(100,Number(x.received)/Math.max(1,...d.monthly.map(z=>Number(z.received)))*100)+'%"></i></div></div>').join('')||'<p class="muted">No monthly records.</p>';$('countyBars').innerHTML=barRows(d.byCounty.slice(0,12));$('categories').innerHTML=barRows(d.byCategory);$('stageDuration').innerHTML=barRows(d.stageDuration,'label','average_days');renderMap(d.byCounty);$('workload').innerHTML=d.workload.map(x=>'<tr><td data-label="Officer"><b>'+esc(x.full_name)+'</b></td><td data-label="Role">'+esc(x.role)+'</td><td data-label="Active cases">'+x.active_cases+'</td><td data-label="Open tasks">'+x.open_tasks+'</td><td data-label="Capacity">'+x.max_active_cases+'</td><td data-label="Workload"><span class="pill">'+Math.min(100,Math.round(x.active_cases/Math.max(1,x.max_active_cases)*100))+'%</span></td></tr>').join('')||'<tr><td colspan="6">No staff records.</td></tr>';$('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();}catch(e){$('lastUpdated').textContent=e.message;}}
 async function loadTasks(){try{const p=new URLSearchParams();if($('taskStatus').value)p.set('status',$('taskStatus').value);if($('taskOverdue').value)p.set('overdue',$('taskOverdue').value);const d=await api('/staff/tasks?'+p);$('tasks').innerHTML=d.tasks.length?d.tasks.map(t=>'<tr><td class="task-title-cell" data-label="Task"><b>'+esc(t.title)+'</b><div class="muted">'+esc(t.description||'')+'</div></td><td data-label="Complaint"><a href="/staff" target="_blank">'+esc(t.reference)+'</a><div class="muted">'+esc(stageLabel(t.case_status))+'</div></td><td data-label="Assigned to">'+esc(t.assigned_name||'Unassigned')+'</td><td data-label="Due">'+(t.due_at?new Date(t.due_at).toLocaleString():'Not set')+(t.due_at&&new Date(t.due_at)<new Date()&& !['Completed','Cancelled'].includes(t.status)?'<div class="pill overdue">Overdue</div>':'')+'</td><td data-label="Status">'+esc(t.status)+'</td><td data-label="Update"><select aria-label="Update task status" onchange="updateTask(\''+t.id+'\',this.value)">'+['Open','In progress','Blocked','Completed','Cancelled'].map(s=>'<option '+(s===t.status?'selected':'')+'>'+s+'</option>').join('')+'</select></td></tr>').join(''):'<tr><td colspan="6" class="load">No tasks match this queue.</td></tr>';}catch(e){$('tasks').innerHTML='<tr><td colspan="6">'+esc(e.message)+'</td></tr>';}}
-async function updateTask(id,status){try{await api('/staff/tasks/'+id,{method:'PATCH',body:JSON.stringify({status})});loadTasks();refreshAll();}catch(e){alert(e.message);}}
+async function updateTask(id,status){try{await api('/staff/tasks/'+id,{method:'PATCH',body:JSON.stringify({status})});loadTasks();refreshAll();}catch(e){notify(e.message);}}
 $('taskForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));if(data.due_at)data.due_at=new Date(data.due_at).toISOString();else delete data.due_at;try{await api('/staff/tasks',{method:'POST',body:JSON.stringify(data)});$('taskMessage').textContent='Task created.';e.target.reset();loadTasks();refreshAll();}catch(x){$('taskMessage').textContent=x.message;}});
 $('transitionForm').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{await api('/staff/cases/'+encodeURIComponent(d.case_id)+'/workflow/transition',{method:'POST',body:JSON.stringify(d)});$('transitionMessage').textContent='Transition recorded.';e.target.reset();refreshAll();}catch(x){$('transitionMessage').textContent=x.message;}});
 $('recommendForm').addEventListener('submit',async e=>{e.preventDefault();const id=new FormData(e.target).get('case_id');$('recommendations').innerHTML='<p class="load">Calculating workload…</p>';try{const d=await api('/staff/assignment/recommendations?case_id='+encodeURIComponent(id));$('recommendations').innerHTML=d.recommendations.map(u=>'<div class="source"><div class="actions" style="justify-content:space-between"><b>'+esc(u.full_name)+' · '+esc(u.role)+'</b><span class="pill">'+u.workload_percent+'% workload</span></div><p class="muted">'+esc(u.explanation)+'</p><div class="actions"><strong>Recommendation '+u.recommendation_score+'/100</strong><button class="btn" onclick="assignCase(\''+esc(id)+'\',\''+u.id+'\',\''+esc(u.full_name)+'\')">Approve assignment</button></div></div>').join('')||'<p class="muted">No active officers are available.</p>';}catch(x){$('recommendations').textContent=x.message;}});
-async function assignCase(ref,id,name){if(!confirm('Approve assignment of '+ref+' to '+name+'?'))return;try{await api('/staff/cases/'+encodeURIComponent(ref)+'/assign',{method:'POST',body:JSON.stringify({assigned_to:id,confirm:true})});alert('Assignment recorded.');refreshAll();}catch(e){alert(e.message);}}
+async function assignCase(ref,id,name){if(!await confirmDialog('Approve assignment of '+ref+' to '+name+'?'))return;try{await api('/staff/cases/'+encodeURIComponent(ref)+'/assign',{method:'POST',body:JSON.stringify({assigned_to:id,confirm:true})});notify('Assignment recorded.');refreshAll();}catch(e){notify(e.message);}}
 $('scoreForm').addEventListener('submit',async e=>{e.preventDefault();const id=new FormData(e.target).get('case_id');$('scoreResult').textContent='Calculating…';try{const d=await api('/staff/cases/'+encodeURIComponent(id)+'/score',{method:'POST',body:JSON.stringify({})}),s=d.score;$('scoreResult').innerHTML='<div class="scoregrid">'+[['Overall attention',s.overall_score],['Urgency',s.urgency_score],['Complexity',s.complexity_score],['Completeness',s.completeness_score],['Evidence readiness',s.evidence_readiness_score],['Processing risk',s.processing_risk_score]].map(([n,v])=>'<div class="scorebox"><b>'+v+'/100</b><span>'+n+'</span></div>').join('')+'</div><p class="muted">'+esc(d.disclaimer)+'</p><div class="result">'+esc(JSON.stringify(s.rationale,null,2))+'</div>';}catch(x){$('scoreResult').textContent=x.message;}});
 $('sourceForm').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));for(const k of ['effective_from','effective_to'])if(!d[k])delete d[k];try{const r=await api('/staff/legal/sources',{method:'POST',body:JSON.stringify(d)});$('sourceMessage').textContent=r.message;e.target.reset();loadSources();}catch(x){$('sourceMessage').textContent=x.message;}});
 async function loadSources(){try{const d=await api('/staff/legal/sources?status=');$('sources').innerHTML=d.sources.length?d.sources.map(s=>'<div class="source"><div class="actions" style="justify-content:space-between"><b>'+esc(s.title)+'</b><span class="pill">'+esc(s.verification_status)+'</span></div><div>'+esc(s.citation)+' · '+esc(s.source_type)+' · '+esc(s.authority_level)+'</div><a href="'+esc(s.source_url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.source_url)+'</a><div class="muted">'+esc(s.court||'')+' · '+esc(s.version_label||'Version not stated')+'</div>'+(s.verification_status==='Pending'?'<div class="actions" style="margin-top:8px"><button class="btn" onclick="verifySource(\''+s.id+'\',\'Verified\')">Verify source</button><button class="btn secondary" onclick="verifySource(\''+s.id+'\',\'Rejected\')">Reject</button></div>':'')+'</div>').join(''):'<p class="muted">No legal sources have been registered yet. Add official legislation or judgments and have them verified before AI research.</p>';}catch(e){$('sources').textContent=e.message;}}
-async function verifySource(id,status){if(!confirm(status+' this legal source? Confirm the citation, exact text, official URL and current version first.'))return;try{await api('/staff/legal/sources/'+id+'/verify',{method:'PATCH',body:JSON.stringify({status})});loadSources();}catch(e){alert(e.message);}}
+async function verifySource(id,status){if(!await confirmDialog(status+' this legal source? Confirm the citation, exact text, official URL and current version first.'))return;try{await api('/staff/legal/sources/'+id+'/verify',{method:'PATCH',body:JSON.stringify({status})});loadSources();}catch(e){notify(e.message);}}
 $('researchForm').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.provider_consent=true;$('researchResult').innerHTML='<p class="load">Searching verified source library and preparing research…</p>';try{const r=await api('/staff/legal/research',{method:'POST',body:JSON.stringify(d)});$('researchResult').innerHTML='<div class="result"><b>Research analysis</b><p>'+esc(r.answer)+'</p>'+(r.key_points||[]).map(x=>'<p>• '+esc(x)+'</p>').join('')+(r.issues_for_human_verification||[]).map(x=>'<p class="muted">Verify: '+esc(x)+'</p>').join('')+'</div><h3 style="margin-top:14px">Retrieved authorities</h3>'+(r.sources||[]).map(s=>'<div class="source"><b>'+esc(s.citation)+'</b> · '+esc(s.authority_level)+'<p>'+esc(s.title)+'</p><p class="muted">'+esc(s.excerpt||'')+'</p><a href="'+esc(s.source_url)+'" target="_blank" rel="noopener noreferrer">Open official source</a></div>').join('')+'<p class="notice">'+esc(r.disclaimer)+'</p>';}catch(x){$('researchResult').textContent=x.message;}});
 async function loadEmailQueue(){try{const d=await api('/staff/notifications?status=failed');$('emailQueue').innerHTML=d.notifications.length?'<div class="table-wrap"><table class="email-table"><thead><tr><th>Subject</th><th>Recipient</th><th>Attempts</th><th>Error</th><th>Action</th></tr></thead><tbody>'+d.notifications.map(n=>'<tr><td data-label="Subject">'+esc(n.subject)+'</td><td data-label="Recipient">'+esc(n.recipient)+'</td><td data-label="Attempts">'+n.attempts+'</td><td data-label="Error">'+esc(n.last_error||'Unknown')+'</td><td data-label="Action"><button id="retry-'+esc(n.id)+'" class="btn secondary" onclick="retryEmail(\''+n.id+'\')">Retry</button></td></tr>').join('')+'</tbody></table></div>':'No failed emails in the queue.';}catch(e){$('emailQueue').textContent=e.message;}}
-async function retryEmail(id){const button=$('retry-'+id);if(button){button.disabled=true;button.textContent='Processing…';}try{const result=await api('/staff/notifications/'+id+'/retry',{method:'POST',body:'{}'});await loadEmailQueue();alert(result.delivery?.sent?'Email sent successfully.':(result.delivery?.reason||'Retry attempted. Check the queue for the latest status.'));}catch(e){await loadEmailQueue();alert(e.message+(e.status===409?' The queue has been refreshed to show its current state.':''));}finally{const current=$('retry-'+id);if(current){current.disabled=false;current.textContent='Retry';}}}
+async function retryEmail(id){const button=$('retry-'+id);if(button){button.disabled=true;button.textContent='Processing…';}try{const result=await api('/staff/notifications/'+id+'/retry',{method:'POST',body:'{}'});await loadEmailQueue();notify(result.delivery?.sent?'Email sent successfully.':(result.delivery?.reason||'Retry attempted. Check the queue for the latest status.'));}catch(e){await loadEmailQueue();notify(e.message+(e.status===409?' The queue has been refreshed to show its current state.':''));}finally{const current=$('retry-'+id);if(current){current.disabled=false;current.textContent='Retry';}}}
 
 
 async function checkAdminFeatures(){
@@ -504,12 +542,12 @@ async function loadStaff(){
 async function saveStaff(id){
  const payload={role:$('staff-role-'+id).value,max_active_cases:Number($('staff-capacity-'+id).value),speciality:$('staff-speciality-'+id).value};
  try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)});await loadStaff();}
- catch(e){alert(e.message);}
+ catch(e){notify(e.message);}
 }
 async function setStaffActive(id,active){
  if(!confirm((active?'Reactivate':'Deactivate')+' this staff account?'))return;
  try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({active})});await loadStaff();}
- catch(e){alert(e.message);}
+ catch(e){notify(e.message);}
 }
 $('staffForm').addEventListener('submit',async e=>{
  e.preventDefault();const message=$('staffFormMessage'),payload=Object.fromEntries(new FormData(e.target));
