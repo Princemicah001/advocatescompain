@@ -355,11 +355,11 @@ async function openCase(reference){
  try{
   if(changingCase){trackingToken='';sessionStorage.removeItem('acc_tracking_token');sessionStorage.removeItem('acc_tracking_token_reference');}
   if(!trackingToken){
-   await request('/api/public/track/'+encodeURIComponent(ref)+'/otp/request',{method:'POST',body:'{}'});
+   const issued=await request('/api/public/track/'+encodeURIComponent(ref)+'/otp/request',{method:'POST',body:'{}'});
    $('otpForm').classList.remove('hidden');$('otpHelp').classList.remove('hidden');
    $('trackingOtp').value='';$('trackingOtp').focus();
    currentReference=ref;$('reference').value=ref;
-   setMessage('lookupMessage','Verification code requested. Check the complainant email address recorded on the complaint.','success');
+   setMessage('lookupMessage',issued.email_delivery==='sent'?'A six-digit verification code has been sent to the complainant email address on record.':'The six-digit verification code is queued for email delivery. It will work once it reaches the complainant inbox.','success');
    return;
   }
   const data=await request('/api/public/track/'+encodeURIComponent(ref));
