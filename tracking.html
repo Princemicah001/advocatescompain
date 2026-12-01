@@ -259,7 +259,7 @@ let currentReference='',currentCase=null;
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateTime=value=>value?new Date(value).toLocaleString():'Not recorded';
 const dateOnly=value=>value?new Date(value).toLocaleDateString():'Not recorded';
-const refPattern=/^ACC-\d{4}-[A-F0-9]{16,32}$/i;
+const refPattern=/^(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})$/i;
 async function request(path,options={}){
  const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
  const data=await response.json().catch(()=>({}));
@@ -341,7 +341,7 @@ function renderCase(data){
  $('lookupMessage').textContent='';
 }
 async function openCase(reference){
- const ref=String(reference||'').trim().toUpperCase();
+ const ref=String(reference||'').replace(/\s+/g,'').trim().toUpperCase();
  const changingCase=!!currentReference&&currentReference!==ref;
  if(!refPattern.test(ref)){setMessage('lookupMessage','Enter the complete tracking reference shown on your receipt.');return;}
  const button=$('lookupButton');button.disabled=true;button.textContent='Opening…';
@@ -355,6 +355,7 @@ async function openCase(reference){
  }catch(error){setMessage('lookupMessage',error.message);}
  finally{button.disabled=false;button.textContent='Open case';}
 }
+$('reference').addEventListener('input',()=>{$('reference').value=$('reference').value.toUpperCase().replace(/\s+/g,'');});
 $('lookupForm').addEventListener('submit',event=>{event.preventDefault();openCase($('reference').value);});
 $('refreshCase').addEventListener('click',()=>{if(currentReference)openCase(currentReference);});
 $('changeReference').addEventListener('click',()=>{
