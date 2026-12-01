@@ -729,8 +729,8 @@ html.acc-reading-guide #accReadingGuide{display:block}
 /* Mobile navigation: six evenly distributed links in a compact 3 × 2 grid. */
 @media(max-width:768px){
   .acc-service-nav-inner{display:block;min-height:0;padding:7px 10px}
-  .acc-nav-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(38px,auto));width:100%;gap:5px;overflow:visible;scroll-snap-type:none}
-  .acc-nav-links a,.acc-nav-links a:first-child{display:flex;justify-content:center;align-items:center;min-width:0;min-height:38px;padding:5px 3px;border:1px solid #dedbd3;border-radius:7px;text-align:center;white-space:normal;line-height:1.2;font-size:12px}
+  .acc-nav-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(38px,auto);width:100%;gap:5px;overflow:visible;scroll-snap-type:none}
+  .acc-nav-links a,.acc-nav-links a:first-child{display:flex;justify-content:center;align-items:center;min-width:0;min-height:38px;padding:5px 3px;border:1px solid #dedbd3;border-radius:0;text-align:center;white-space:normal;line-height:1.2;font-size:12px}
   .acc-nav-links a:hover{background:#e7e4dc}
   .acc-accessibility{display:none}
   .acc-quick-services-inner{padding:34px 14px}
@@ -746,7 +746,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
 }
 @media(max-width:480px){
   .acc-nav-links{gap:4px}
-  .acc-nav-links a,.acc-nav-links a:first-child{min-height:36px;padding:4px 2px;font-size:12px}
+  .acc-nav-links a,.acc-nav-links a:first-child{min-height:36px;padding:4px 2px;font-size:12px;border-radius:0}
   #landingView>section:nth-of-type(2) .grid,#public-intelligence .grid,#how-to-complain .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .acc-service-item,.acc-service-item:nth-child(2){min-height:145px;padding:13px 10px;border-bottom:1px solid var(--acc-line)}
   .acc-service-item:nth-child(odd){border-right:1px solid var(--acc-line)}
@@ -892,10 +892,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
             <div class="acc-service-nav-inner">
                 <div class="acc-nav-links">
                     <a href="#home">Home</a>
-                    <a href="#filing-guidelines">About ACC</a>
-                    <a href="#complaint-scope">What ACC handles</a>
-                    <a href="#how-to-complain">Filing Guide</a>
-                    <a href="#complaint-tracking">Track Complaint</a>
+                    <a href="#filing-guidelines">About</a>
                     <a href="#acc-contact">Contact</a>
                 </div>
 
