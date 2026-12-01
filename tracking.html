@@ -332,11 +332,10 @@ function renderCase(data){
  $('recipientScope').querySelector('option[value="both"]').disabled=!c.advocate_contact_available;
  $('advocateUnavailable').classList.toggle('hidden',c.advocate_contact_available);
  if(!c.advocate_contact_available&&['advocate','both'].includes($('recipientScope').value))$('recipientScope').value='committee';
+ const pendingWithdrawal=(data.requests||[]).some(r=>r.request_type==='withdrawal'&&['Submitted','Acknowledged','Under review'].includes(r.status));
  const withdrawalOption=$('requestType').querySelector('option[value="withdrawal"]');
  withdrawalOption.disabled=pendingWithdrawal||['Resolved','Closed','Withdrawn'].includes(c.status);
  if(withdrawalOption.disabled&&$('requestType').value==='withdrawal'){$('requestType').value='concern';$('requestType').dispatchEvent(new Event('change'));}
- const pendingWithdrawal=(data.requests||[]).some(r=>r.request_type==='withdrawal'&&['Submitted','Acknowledged','Under review'].includes(r.status));
- $('requestType').querySelector('option[value="withdrawal"]').disabled=pendingWithdrawal||['Resolved','Closed','Withdrawn'].includes(c.status);
  $('portal').classList.remove('hidden');
  $('lookupMessage').textContent='';
 }
