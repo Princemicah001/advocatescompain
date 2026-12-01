@@ -5,6 +5,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Advocates Complaints Commission | Public Complaints Portal (Prototype)</title>
+    <meta name="description" content="A public complaints and case-tracking portal concept for the Advocates Complaints Commission in Kenya.">
+    <meta name="theme-color" content="#142b3b">
+    <link rel="icon" type="image/png" href="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
+    <link rel="apple-touch-icon" href="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Advocates Complaints Commission | Kenya">
+    <meta property="og:description" content="Public complaints, case tracking and responsible case management.">
+    <meta property="og:image" content="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/1200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
+    <meta property="og:image:alt" content="Coat of Arms of the Republic of Kenya — Advocates Complaints Commission portal">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Advocates Complaints Commission | Kenya">
+    <meta name="twitter:description" content="Public complaints, case tracking and responsible case management.">
+    <meta name="twitter:image" content="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/1200px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
+
     <link rel="stylesheet" href="/tailwind.css">
     <!-- Google Fonts: Inter & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -711,6 +725,43 @@ html.acc-reading-guide #accReadingGuide{display:block}
 @media(max-width:640px){.acc-info-grid,.acc-info-grid-three,.acc-info-columns{grid-template-columns:minmax(0,1fr)}.acc-info-card,.acc-info-panel{padding:16px}.acc-law-reference{align-items:flex-start;flex-direction:column}.acc-law-reference>a{white-space:normal}}
 </style>
 
+<style id="requested-mobile-polish">
+/* Mobile navigation: six evenly distributed links in a compact 3 × 2 grid. */
+@media(max-width:768px){
+  .acc-service-nav-inner{display:block;min-height:0;padding:7px 10px}
+  .acc-nav-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(38px,auto));width:100%;gap:5px;overflow:visible;scroll-snap-type:none}
+  .acc-nav-links a,.acc-nav-links a:first-child{display:flex;justify-content:center;align-items:center;min-width:0;min-height:38px;padding:5px 3px;border:1px solid #dedbd3;border-radius:7px;text-align:center;white-space:normal;line-height:1.2;font-size:12px}
+  .acc-nav-links a:hover{background:#e7e4dc}
+  .acc-accessibility{display:none}
+  .acc-quick-services-inner{padding:34px 14px}
+  .acc-service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .acc-service-item,.acc-service-item:nth-child(2){min-height:150px;padding:14px 11px;border-right:1px solid var(--acc-line);border-bottom:1px solid var(--acc-line)}
+  .acc-service-item:nth-child(even){border-right:0}
+  .acc-service-item:nth-last-child(-n+2){border-bottom:0}
+  #how-to-complain .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #public-intelligence .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #public-intelligence .grid>div{padding:13px}
+  .acc-justice-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .acc-justice-photos figure{aspect-ratio:3/4}
+}
+@media(max-width:480px){
+  .acc-nav-links{gap:4px}
+  .acc-nav-links a,.acc-nav-links a:first-child{min-height:36px;padding:4px 2px;font-size:12px}
+  #landingView>section:nth-of-type(2) .grid,#public-intelligence .grid,#how-to-complain .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .acc-service-item,.acc-service-item:nth-child(2){min-height:145px;padding:13px 10px;border-bottom:1px solid var(--acc-line)}
+  .acc-service-item:nth-child(odd){border-right:1px solid var(--acc-line)}
+  .acc-service-item:nth-child(even){border-right:0}
+  .acc-service-item:nth-last-child(-n+2){border-bottom:0}
+  .acc-justice-photos figcaption{padding:8px}
+  .acc-justice-photos figcaption span:last-child{font-size:11px}
+}
+.acc-a11y-fab{width:54px;height:54px;min-height:54px;padding:0;justify-content:center;border-radius:16px;background:rgba(20,43,59,.72);border:1px solid rgba(255,255,255,.5);box-shadow:0 8px 26px rgba(10,25,35,.22);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.acc-a11y-fab svg{width:24px;height:24px;stroke-width:2}
+.acc-lsk-mark{display:inline-flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #d7d5cf;background:#fff;color:#202a32;text-decoration:none}
+.acc-lsk-symbol{display:grid;place-items:center;width:34px;height:34px;border:1px solid #202a32;font:700 11px Georgia,serif;letter-spacing:.04em}
+.acc-lsk-mark b{display:block;font:700 9px Arial,sans-serif;letter-spacing:.04em}
+.acc-lsk-mark small{display:block;margin-top:2px;color:#68737a;font:10px Arial,sans-serif}
+</style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
@@ -734,7 +785,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                 <div class="acc-a11y-voice-grid">
                     <label>Voice style
                         <select id="accSpeechGender" onchange="accRefreshVoices()">
-                            <option value="female" selected>Female</option>
+                            <option value="auto" selected>Automatic (browser language)</option><option value="female">Female</option>
                             <option value="male">Male</option>
                             <option value="auto">Automatic</option>
                         </select>
@@ -861,7 +912,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                 referrerpolicy="no-referrer"
                 fetchpriority="high"
                 onerror="if(this.dataset.fallback){this.remove()}else{this.dataset.fallback='1';this.src='https://upload.wikimedia.org/wikipedia/commons/0/0a/Supreme_Court_of_Kenya.JPG'}"
-                class="absolute inset-0 w-full h-full object-cover object-center opacity-30 grayscale contrast-125"
+                class="absolute inset-0 w-full h-full object-cover object-center opacity-30 contrast-110"
             >
             <div class="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/90 to-ink-950/70"></div>
 
@@ -1030,24 +1081,16 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     </div>
                 </div>
 
-                <!-- Editorial Legal Practice Photography Card -->
-                <div class="lg:col-span-5">
-                    <div class="relative rounded-md overflow-hidden border border-ink-200 bg-ink-100 aspect-[4/3]">
-                        <img
-                            src="https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Supreme_Court_of_Kenya.JPG/1280px-Supreme_Court_of_Kenya.JPG"
-                            onerror="this.onerror=null;this.src='https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Supreme_Court_of_Kenya.JPG/1280px-Supreme_Court_of_Kenya.JPG';"
-                            alt="Supreme Court of Kenya building in Nairobi"
-                            class="w-full h-full object-cover grayscale contrast-110"
-                        >
-                        <div class="absolute inset-0 bg-gradient-to-t from-ink-950/85 via-ink-950/20 to-transparent"></div>
-                        <div class="absolute bottom-0 inset-x-0 p-4 text-white flex items-end justify-between gap-3">
-                            <div>
-                                <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-300 block">Public Accountability</span>
-                                <p class="text-xs font-medium text-white mt-0.5">Independent Inquiry &amp; Client Protection</p>
-                            </div>
-                            <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-white/15 border border-white/20 shrink-0">SEC. 53</span>
-                        </div>
-                    </div>
+                <!-- Editorial photography: two colour images of Kenya's justice institutions -->
+                <div class="lg:col-span-5 grid grid-cols-2 gap-3 acc-justice-photos">
+                    <figure class="relative min-w-0 rounded-md overflow-hidden border border-ink-200 bg-ink-100 aspect-[4/5]">
+                        <img src="https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Supreme_Court_of_Kenya.JPG/1280px-Supreme_Court_of_Kenya.JPG" alt="Supreme Court of Kenya building in Nairobi" loading="lazy" class="w-full h-full object-cover">
+                        <figcaption class="absolute bottom-0 inset-x-0 p-3 text-white bg-gradient-to-t from-ink-950/90 to-transparent"><span class="font-mono text-[9px] uppercase tracking-wider">Judicial institutions</span><span class="block text-xs font-semibold">Supreme Court of Kenya</span></figcaption>
+                    </figure>
+                    <figure class="relative min-w-0 rounded-md overflow-hidden border border-ink-200 bg-ink-100 aspect-[4/5]">
+                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Kenya%20High%20Court.JPG?width=1200" alt="High Court of Kenya building" loading="lazy" class="w-full h-full object-cover">
+                        <figcaption class="absolute bottom-0 inset-x-0 p-3 text-white bg-gradient-to-t from-ink-950/90 to-transparent"><span class="font-mono text-[9px] uppercase tracking-wider">Access to justice</span><span class="block text-xs font-semibold">High Court of Kenya</span></figcaption>
+                    </figure>
                 </div>
             </div>
 
@@ -1141,7 +1184,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                         src="https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Supreme_Court_of_Kenya.JPG/1280px-Supreme_Court_of_Kenya.JPG"
                         onerror="this.onerror=null;this.style.display='none';"
                         alt="Supreme Court of Kenya building in Nairobi"
-                        class="absolute inset-0 w-full h-full object-cover opacity-15 grayscale"
+                        class="absolute inset-0 w-full h-full object-cover opacity-15"
                     >
                     <div class="relative space-y-2">
                         <span class="font-mono text-[11px] uppercase tracking-wider text-zinc-400">Ready to Begin?</span>
@@ -1928,6 +1971,10 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     <span class="font-semibold text-ink-900 block">Advocates Complaints Commission</span>
                     <span class="text-[11px] text-ink-500">Office of the Attorney General &amp; Department of Justice • Republic of Kenya<br><span class="prototype-note">Hackathon prototype — not an official Government of Kenya service</span></span>
                 </div>
+                <a class="acc-lsk-mark" href="https://lsk.or.ke/" target="_blank" rel="noopener noreferrer" aria-label="Law Society of Kenya website">
+                    <span class="acc-lsk-symbol" aria-hidden="true">LSK</span>
+                    <span><b>LAW SOCIETY OF KENYA</b><small>Official website</small></span>
+                </a>
             </div>
             <div class="text-center sm:text-right font-mono text-[11px] space-y-0.5">
                 <span class="block text-ink-700">Advocates Complaints Commission</span>
@@ -1949,7 +1996,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
  const maleNames=/\bmale\b|\bman\b|david|mark|guy|daniel|james|george|thomas|matthew|aaron|brian|christopher|oliver|rishi|fred|rocko|lee|ryan|alexander|andrew|jason|arthur|eddy|jorge|microsoft.*male/i;
  function voiceGender(voice){const name=String(voice.name||'');if(femaleNames.test(name))return'female';if(maleNames.test(name))return'male';return'unknown';}
  function voiceQuality(voice){const name=String(voice.name||'');return(/neural|natural|premium|enhanced|online|google.*english|microsoft.*online/i.test(name)?4:0)+(!voice.localService?2:0);}
- function voiceLanguage(voice){const lang=String(voice.lang||'').toLowerCase();return lang==='en-ke'?7:lang==='en-gb'?6:lang==='en-us'?5:lang.startsWith('en-')?4:lang==='en'?3:0;}
+ function voiceLanguage(voice){const lang=String(voice.lang||'').toLowerCase(),browser=String(navigator.language||document.documentElement.lang||'en').toLowerCase();if(lang===browser)return 20;if(lang.split('-')[0]===browser.split('-')[0])return 12;if(lang===document.documentElement.lang.toLowerCase())return 8;return 0;}
  window.accRefreshVoices=function(){
   const synth=speech(),select=byId('accSpeechVoice'),gender=byId('accSpeechGender');if(!synth||!select)return;
   const selectedName=select.selectedOptions?.[0]?.dataset?.voiceName||'',preference=gender?.value||'female';
@@ -1984,7 +2031,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
   const next=()=>{
    if(!readingActive)return;if(readingIndex>=readingQueue.length){readingActive=false;status(completed||'Finished reading.');return;}
    const utterance=new SpeechSynthesisUtterance(readingQueue[readingIndex++]),voice=selectedVoice();
-   if(voice){utterance.voice=voice;utterance.lang=voice.lang||'en-GB';}else utterance.lang='en-GB';
+   if(voice){utterance.voice=voice;utterance.lang=voice.lang||navigator.language||document.documentElement.lang||'en';}else utterance.lang=navigator.language||document.documentElement.lang||'en';
    utterance.rate=Number(byId('accSpeechRate')?.value)||.95;utterance.pitch=1;utterance.onstart=()=>status(label);utterance.onend=next;
    utterance.onerror=event=>{if(event.error==='canceled'||event.error==='interrupted')return;readingActive=false;status('The selected voice could not finish speaking. Try another available voice.');};
    synth.speak(utterance);
