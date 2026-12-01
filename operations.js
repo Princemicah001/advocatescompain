@@ -248,11 +248,12 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    console.error('[workflow transition]',error.message);
    return res.status(500).json({error:'The workflow transition could not be saved.'});
   }finally{client.release();}
+  let complainantNotification={sent:false,queued:false,reason:caseEmail?'The notification could not be confirmed. Check the email queue.':'No valid complainant email address is recorded.'};
   if(caseEmail){
-   try{await sendCaseEmail(updated.id,caseEmail,'Case stage update — '+reference,'Your complaint has moved from '+from+' to '+to+'.\n\nRecorded update: '+reason+'\n\nThis is an administrative update and is not a determination on the merits.');}
-   catch(error){console.error('[workflow email]',error.message);}
+   try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,'Case stage update — '+reference,'Your complaint has moved from '+from+' to '+to+'.\n\nRecorded update: '+reason+'\n\nThis is an administrative update and is not a determination on the merits.');}
+   catch(error){console.error('[workflow email]',error.message);complainantNotification={sent:false,queued:true,reason:'The status change was saved. Email delivery is pending retry; check the email queue.'};}
   }
-  res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length});
+  res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,complainant_notification:complainantNotification});
  });
  app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
   try{
