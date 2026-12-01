@@ -31,6 +31,24 @@ CREATE INDEX IF NOT EXISTS cases_priority_idx ON cases(priority);
 CREATE INDEX IF NOT EXISTS cases_received_idx ON cases(received_at DESC);
 CREATE INDEX IF NOT EXISTS cases_category_idx ON cases(category);
 
+-- Six-digit complainant verification codes for private case tracking. Never store the code itself.
+CREATE TABLE IF NOT EXISTS case_tracking_otps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  otp_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 6),
+  verified_at TIMESTAMPTZ,
+  invalidated_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_tracking_otps_case_idx
+  ON case_tracking_otps(case_id,created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS case_tracking_otps_one_active_idx
+  ON case_tracking_otps(case_id)
+  WHERE verified_at IS NULL AND invalidated_at IS NULL;
+
+
 -- Explicitly tag synthetic fixtures so a test batch can be audited and removed safely.
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS demo_batch_id TEXT;
