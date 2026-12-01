@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS ai_case_interactions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
   actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
-  mode TEXT NOT NULL CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence')),
+  mode TEXT NOT NULL CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis')),
   interaction_enc TEXT NOT NULL,
   source_manifest JSONB NOT NULL DEFAULT '[]'::jsonb,
   provider_consent BOOLEAN NOT NULL DEFAULT FALSE,
@@ -131,6 +131,13 @@ CREATE INDEX IF NOT EXISTS ai_case_interactions_case_idx
   ON ai_case_interactions(case_id, created_at DESC);
 
 ALTER TABLE ai_case_interactions ADD COLUMN IF NOT EXISTS provider_consent BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Keep the stored interaction modes aligned with the case assistant's supported workflows.
+-- Rebuild the check so existing databases gain legal_analysis as well as fresh installs.
+ALTER TABLE ai_case_interactions DROP CONSTRAINT IF EXISTS ai_case_interactions_mode_check;
+ALTER TABLE ai_case_interactions ADD CONSTRAINT ai_case_interactions_mode_check
+  CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'));
+
 
 -- Keep existing deployments compatible while adding the formal withdrawal outcome.
 ALTER TABLE cases DROP CONSTRAINT IF EXISTS cases_status_check;
