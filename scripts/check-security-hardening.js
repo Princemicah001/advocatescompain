@@ -8,6 +8,17 @@ const operations = read('operations.js');
 const advocate = read('advocate-portal.js');
 const agent = read('agent-portal.js');
 const agentHtml = read('agent.html');
+const envExample = read('.env.example');
+
+
+assert.match(envExample, /^ADMIN_EMAIL=$/m,
+  'The example environment must not ship a default administrator email.');
+assert.match(envExample, /^ADMIN_PASSWORD=$/m,
+  'The example environment must never ship a reusable administrator password.');
+assert.doesNotMatch(envExample, /^ADMIN_PASSWORD=.+$/m,
+  'A copied example environment must not expose a preselected administrator password.');
+assert.match(envExample, /^PUBLIC_APP_URL=$/m,
+  'The example environment must not point advocate invitations at a placeholder host.');
 
 assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
   'Staff administration must preserve at least one active administrator.');
