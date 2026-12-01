@@ -277,7 +277,7 @@ body.embedded-operations .footer{padding-bottom:28px}
       </div>
     </div>
 
-    <details class="expandable">
+    <details class="expandable" id="countyReportDetails">
       <summary><span><strong>View detailed reports</strong><small>County distribution, complaint categories and stage timings</small></span><span class="summary-arrow">+</span></summary>
       <div class="detail-content">
         <div class="cols report-cols">
@@ -490,6 +490,7 @@ const embeddedOperations=new URLSearchParams(location.search).get('embed')==='1'
 function showTab(name){if(name==='staff'&&operationsRole!=='admin')return showTab('overview');const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],legal:['Legal resources','Official legal sources and the reviewed internal reference library.'],email:['Email issues','Review and retry messages that could not be delivered.'],staff:['Staff accounts','Manage Commission personnel and their access.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','legal','email','staff'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='legal')loadSources();if(name==='email')loadEmailQueue();if(name==='staff')loadStaff();}
 function barRows(items,label='label',value='count'){const max=Math.max(1,...items.map(x=>Number(x[value]||0)));return items.length?items.map(x=>'<div class="bar"><span>'+esc(x[label])+'</span><div class="rail"><i style="width:'+Math.round(Number(x[value]||0)/max*100)+'%"></i></div><b>'+Number(x[value]||0)+'</b></div>').join(''):'<p class="muted">No records available.</p>';}
 let countyMapInstance=null,countyMapLayer=null;
+$('countyReportDetails').addEventListener('toggle',()=>{if($('countyReportDetails').open&&countyMapInstance)setTimeout(()=>countyMapInstance.invalidateSize(),160);});
 const normaliseCounty=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 async function renderMap(rows){
  if(!window.L||!window.topojson||!window.d3){$('countyMap').textContent='County map libraries could not be loaded.';return;}
