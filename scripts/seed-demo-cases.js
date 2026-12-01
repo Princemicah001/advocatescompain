@@ -413,7 +413,7 @@ async function insertCase(client,report,analysis,officers,index,batchId=DEMO_BAT
   const documentLines=[
     'ADVOCATES COMPLAINTS COMMISSION — SYNTHETIC TEST EVIDENCE',
     'NOT A REAL COURT DOCUMENT. NOT ISSUED BY ANY COURT OR ADVOCATE.',
-    'Demo batch: '+DEMO_BATCH_ID,
+    'Demo batch: '+batchId,
     'Demo case reference: '+reference,
     'Demo court / forum: '+report.court.name,
     'Demo case number: '+report.caseNumber,
