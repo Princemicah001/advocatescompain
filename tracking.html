@@ -261,7 +261,7 @@ input{min-height:46px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-let currentReference='',currentCase=null,trackingToken=sessionStorage.getItem('acc_tracking_token')||'';
+let trackingToken=sessionStorage.getItem('acc_tracking_token')||'',currentReference=trackingToken?sessionStorage.getItem('acc_tracking_token_reference')||'':'',currentCase=null;
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateTime=value=>value?new Date(value).toLocaleString():'Not recorded';
 const dateOnly=value=>value?new Date(value).toLocaleDateString():'Not recorded';
@@ -270,7 +270,7 @@ async function request(path,options={}){
  const headers={'Content-Type':'application/json',...(trackingToken?{Authorization:'Bearer '+trackingToken}:{}),...(options.headers||{})};
  const response=await fetch(path,{...options,headers,cache:'no-store'});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error(data.error||'The request could not be completed.');
+ if(!response.ok){const error=new Error(data.error||'The request could not be completed.');error.status=response.status;throw error;}
  return data;
 }
 function setMessage(id,message,type='error'){
@@ -369,8 +369,8 @@ async function openCase(reference){
   $('reference').value=ref;
   $('portal').scrollIntoView({behavior:'smooth',block:'start'});
  }catch(error){
-  if(error.message.includes('session has expired')||error.message.includes('Verify your email')){
-   trackingToken='';sessionStorage.removeItem('acc_tracking_token');
+  if(error.status===401||error.status===403||error.message.includes('session has expired')||error.message.includes('Verify your email')){
+   trackingToken='';sessionStorage.removeItem('acc_tracking_token');sessionStorage.removeItem('acc_tracking_token_reference');
   }
   setMessage('lookupMessage',error.message);
  }finally{button.disabled=false;button.textContent='Open case';}
@@ -382,7 +382,7 @@ $('otpForm').addEventListener('submit',async event=>{
  button.disabled=true;button.textContent='Verifying…';setMessage('lookupMessage','');
  try{
   const data=await request('/api/public/track/'+encodeURIComponent(ref)+'/otp/verify',{method:'POST',body:JSON.stringify({code})});
-  trackingToken=data.token;sessionStorage.setItem('acc_tracking_token',trackingToken);currentReference=ref;
+  trackingToken=data.token;sessionStorage.setItem('acc_tracking_token',trackingToken);sessionStorage.setItem('acc_tracking_token_reference',ref);currentReference=ref;
   $('otpForm').classList.add('hidden');$('otpHelp').classList.add('hidden');
   await openCase(ref);
  }catch(error){setMessage('lookupMessage',error.message);$('trackingOtp').select();}
@@ -392,7 +392,7 @@ $('reference').addEventListener('input',()=>{$('reference').value=$('reference')
 $('lookupForm').addEventListener('submit',event=>{event.preventDefault();openCase($('reference').value);});
 $('refreshCase').addEventListener('click',()=>{if(currentReference)openCase(currentReference);});
 $('changeReference').addEventListener('click',()=>{
- currentReference='';currentCase=null;trackingToken='';sessionStorage.removeItem('acc_tracking_token');$('otpForm').classList.add('hidden');$('otpHelp').classList.add('hidden');$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
+ currentReference='';currentCase=null;trackingToken='';sessionStorage.removeItem('acc_tracking_token');sessionStorage.removeItem('acc_tracking_token_reference');$('otpForm').classList.add('hidden');$('otpHelp').classList.add('hidden');$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
 });
 $('requestType').addEventListener('change',()=>{
  const withdrawal=$('requestType').value==='withdrawal';
