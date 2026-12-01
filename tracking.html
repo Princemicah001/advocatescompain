@@ -353,7 +353,7 @@ async function openCase(reference){
  const button=$('lookupButton');button.disabled=true;button.textContent='Checking…';
  setMessage('lookupMessage','');
  try{
-  if(changingCase){trackingToken='';sessionStorage.removeItem('acc_tracking_token');}
+  if(changingCase){trackingToken='';sessionStorage.removeItem('acc_tracking_token');sessionStorage.removeItem('acc_tracking_token_reference');}
   if(!trackingToken){
    await request('/api/public/track/'+encodeURIComponent(ref)+'/otp/request',{method:'POST',body:'{}'});
    $('otpForm').classList.remove('hidden');$('otpHelp').classList.remove('hidden');
