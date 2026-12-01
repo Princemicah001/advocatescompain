@@ -135,6 +135,20 @@ let token=localStorage.getItem(TOKEN_KEY),currentUser=null,overviewData=null,cur
 const $=id=>document.getElementById(id);
 const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary referral'}[s]||s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(message,type='info'){
+ let host=document.getElementById('accToastHost');if(!host){host=document.createElement('div');host.id='accToastHost';host.setAttribute('aria-live','polite');host.style.cssText='position:fixed;right:18px;bottom:18px;z-index:10050;display:grid;gap:8px;width:min(380px,calc(100vw - 28px));';document.body.appendChild(host);}
+ const item=document.createElement('div');item.textContent=String(message||'');item.setAttribute('role','status');item.style.cssText='padding:13px 15px;border:1px solid #d9d6ce;border-left:4px solid '+(type==='error'?'#922b36':type==='success'?'#27634a':'#a98342')+';background:#fff;color:#202a32;box-shadow:0 8px 28px #142b3b20;font:13px/1.5 Arial,sans-serif;';host.appendChild(item);setTimeout(()=>item.remove(),5200);
+}
+function confirmDialog(message,title='Please confirm'){
+ return new Promise(resolve=>{
+  const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:10060;background:#142b3b88;display:grid;place-items:center;padding:18px;';
+  overlay.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="accConfirmTitle" style="width:min(440px,100%);background:#fff;border:1px solid #d9d6ce;padding:22px;box-shadow:0 20px 60px #0003"><h2 id="accConfirmTitle" style="margin:0 0 9px;color:#142b3b;font-size:18px">'+esc(title)+'</h2><p style="margin:0;color:#58636c;font-size:13px;line-height:1.6">'+esc(message)+'</p><div style="display:flex;justify-content:flex-end;gap:9px;margin-top:20px"><button type="button" data-choice="no" class="btn secondary">Cancel</button><button type="button" data-choice="yes" class="btn">Continue</button></div></section>';
+  const finish=value=>{overlay.remove();resolve(value);};overlay.addEventListener('click',event=>{if(event.target===overlay)finish(false);});
+  overlay.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>finish(button.dataset.choice==='yes')));
+  document.body.appendChild(overlay);overlay.querySelector('[data-choice="no"]').focus();
+ });
+}
+
 async function api(path,options={}){
  const response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});
  const data=await response.json().catch(()=>({}));
@@ -185,7 +199,7 @@ async function loadOverview(){
 }
 async function updateTask(id,status){
  try{await api('/staff/tasks/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status})});await loadOverview();}
- catch(error){alert(error.message);await loadOverview();}
+ catch(error){toast(error.message);await loadOverview();}
 }
 function showDocs(docs){
  if(!docs.length)return'<p class="muted">No evidence files are recorded for this case.</p>';
@@ -212,7 +226,7 @@ async function openCase(id){
 function closeCase(){$('caseDrawer').classList.add('hidden');currentCase=null;}
 async function downloadEvidence(id,name){
  try{const response=await fetch(API+'/staff/documents/'+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error('This evidence file could not be downloaded.');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
- catch(error){alert(error.message);}
+ catch(error){toast(error.message);}
 }
 async function viewExtracted(id){
  const target=$('text-'+id);if(!target)return;target.classList.remove('hidden');target.textContent='Loading extracted text…';
@@ -221,9 +235,9 @@ async function viewExtracted(id){
 }
 async function runCaseAI(mode){
  const id=currentCase?.id;if(!id)return;
- if(!$('caseConsent')?.checked)return alert('Please confirm provider consent before AI analysis.');
+ if(!$('caseConsent')?.checked)return toast('Please confirm provider consent before AI analysis.');
  const question=mode==='ask'?($('caseQuestion').value||'').trim():mode==='correspondence'?'Prepare a neutral draft for officer review based on the case record.':'';
- if(['ask','correspondence','legal_analysis'].includes(mode)&&!question)return alert('Enter the question or drafting instruction first.');
+ if(['ask','correspondence','legal_analysis'].includes(mode)&&!question)return toast('Enter the question or drafting instruction first.');
  const result=$('caseAiResult');result.classList.remove('hidden');result.textContent='Preparing '+mode.replaceAll('_',' ')+'…';
  try{
   const data=await api('/staff/cases/'+encodeURIComponent(id)+'/ai-assistant',{method:'POST',body:JSON.stringify({mode,question,provider_consent:true})});
@@ -231,7 +245,7 @@ async function runCaseAI(mode){
  }catch(error){result.textContent=error.message;}
 }
 async function saveCaseNote(){
- const id=currentCase?.id,note=$('caseNote')?.value.trim()||'';if(!id||note.length<5)return alert('Enter an internal note of at least five characters.');
+ const id=currentCase?.id,note=$('caseNote')?.value.trim()||'';if(!id||note.length<5)return toast('Enter an internal note of at least five characters.');
  try{await api('/staff/cases/'+encodeURIComponent(id)+'/events',{method:'POST',body:JSON.stringify({event_type:'Officer note',description:note})});$('caseNote').value='';$('noteMessage').textContent='Internal note saved.';}
  catch(error){$('noteMessage').textContent=error.message;}
 }
@@ -240,7 +254,7 @@ function renderPlan(plan){
  return groups.map(([title,items])=>'<section class="plan-block"><h3>'+title+'</h3>'+(items?.length?items.map(x=>'<div class="plan-item"><strong>'+esc(x.title||x.case_reference||x.task_id)+'</strong><p>'+(x.case_reference?'Case: '+esc(x.case_reference)+' · ':'')+(x.task_id?'Task: '+esc(x.task_id)+' · ':'')+esc(x.reason||'')+'</p><p>'+esc(x.suggested_action||'')+'</p></div>').join(''):'<p class="muted">Nothing specifically flagged in this group.</p>')+'</section>').join('')+'<p class="muted">'+esc(plan.workload_notes||'')+'</p><p class="muted">'+esc(plan.limitations||'')+'</p>';
 }
 async function organiseWork(){
- if(!$('organiseConsent').checked)return alert('Confirm provider consent before using workload organisation.');
+ if(!$('organiseConsent').checked)return toast('Confirm provider consent before using workload organisation.');
  const button=$('organiseBtn'),host=$('workPlan');button.disabled=true;button.textContent='Organising…';host.classList.remove('hidden');host.textContent='Reviewing assigned cases and tasks…';
  try{const data=await api('/agent/organise',{method:'POST',body:JSON.stringify({provider_consent:true})});host.innerHTML=renderPlan(data.plan||{});}
  catch(error){host.textContent=error.message;}
@@ -249,7 +263,7 @@ async function organiseWork(){
 
 async function prepareReconciliation(){
  const id=currentCase?.id;if(!id)return;
- if(!$('reconcileConsent')?.checked)return alert('Confirm provider consent before the AI receives this case.');
+ if(!$('reconcileConsent')?.checked)return toast('Confirm provider consent before the AI receives this case.');
  const host=$('reconcileResult'),editor=$('reconcileEditor');
  editor.classList.add('hidden');host.classList.remove('hidden');host.textContent='Assessing the case against the AI capacity limits…';
  try{
@@ -268,8 +282,8 @@ async function prepareReconciliation(){
 }
 async function sendReconciliation(){
  const id=currentCase?.id;if(!id||!reconciliationDraft)return;
- if(!$('reconcileHumanApproval')?.checked)return alert('You must personally review and approve the final message.');
- const confirmed=confirm('Send this message to '+$('reconcileRecipient').value+'? The communication will be recorded against this case.');
+ if(!$('reconcileHumanApproval')?.checked)return toast('You must personally review and approve the final message.');
+ const confirmed=await confirmDialog('Send this message to '+$('reconcileRecipient').value+'? The communication will be recorded against this case.');
  if(!confirmed)return;
  const button=$('reconcileEditor').querySelector('button[onclick="sendReconciliation()"]');
  button.disabled=true;button.textContent='Sending…';
