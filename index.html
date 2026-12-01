@@ -678,6 +678,39 @@ html.acc-reading-guide #accReadingGuide{display:block}
 }
 @media(prefers-reduced-motion:reduce){.acc-a11y-panel,.acc-a11y-fab{scroll-behavior:auto;transition:none!important}}
 
+
+/* Expanded, plain-language public information sections. */
+.acc-info-section{scroll-margin-top:18px}
+.acc-info-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.acc-info-grid-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.acc-info-card{min-width:0;padding:18px;border:1px solid var(--acc-line);background:#fff}
+.acc-info-card h4{margin:10px 0 6px;color:var(--acc-navy);font:700 16px/1.3 Arial,sans-serif}
+.acc-info-card p{margin:0;color:#4b5862;font-size:13px;line-height:1.7}
+.acc-info-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid #cdd5d9;background:#f5f6f5;color:#142b3b}
+.acc-info-icon svg{width:18px;height:18px}
+.acc-info-number{font:700 12px ui-monospace,monospace;color:#9b2432}
+.acc-info-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.acc-info-panel{min-width:0;padding:22px;border:1px solid var(--acc-line);background:#f8f7f3}
+.acc-info-panel h4{margin:0 0 14px;color:var(--acc-navy);font:700 18px/1.3 Georgia,serif}
+.acc-process-list{list-style:none;counter-reset:acc-process;margin:0;padding:0}
+.acc-process-list li{position:relative;display:grid;gap:4px;padding:0 0 15px 35px;border-left:1px solid #c9d0d2;margin-left:9px;counter-increment:acc-process}
+.acc-process-list li:last-child{padding-bottom:0;border-left-color:transparent}
+.acc-process-list li:before{content:counter(acc-process,decimal-leading-zero);position:absolute;left:-10px;top:0;width:20px;height:20px;display:grid;place-items:center;background:#142b3b;color:#fff;font:700 9px ui-monospace,monospace}
+.acc-process-list li b{font-size:13px;color:#203747}
+.acc-process-list li span{font-size:12px;line-height:1.65;color:#53616a}
+.acc-check-list{display:grid;gap:11px;margin:0;padding:0;list-style:none}
+.acc-check-list li{position:relative;padding-left:23px;color:#46535d;font-size:13px;line-height:1.7}
+.acc-check-list li:before{content:"";position:absolute;left:1px;top:7px;width:9px;height:5px;border-left:2px solid #24583f;border-bottom:2px solid #24583f;transform:rotate(-45deg)}
+.acc-info-footnote{margin:13px 0 0;padding-top:11px;border-top:1px solid #d8d9d4;color:#65717a;font-size:11px;line-height:1.6}
+.acc-law-reference{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 18px;border-left:3px solid var(--acc-red);background:#f2f1ec}
+.acc-law-reference>div{display:grid;gap:4px}
+.acc-law-reference span{font-size:9px;font-weight:800;letter-spacing:.13em;color:#8e2632}
+.acc-law-reference b{font-size:14px;color:#142b3b}
+.acc-law-reference small{font-size:11px;line-height:1.5;color:#59666f}
+.acc-law-reference>a{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;font-weight:700;color:#1d4259;text-decoration:underline;text-underline-offset:3px}
+.acc-law-reference>a svg{width:14px;height:14px}
+@media(max-width:900px){.acc-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.acc-info-grid,.acc-info-grid-three,.acc-info-columns{grid-template-columns:minmax(0,1fr)}.acc-info-card,.acc-info-panel{padding:16px}.acc-law-reference{align-items:flex-start;flex-direction:column}.acc-law-reference>a{white-space:normal}}
 </style>
 
 </head>
@@ -811,6 +844,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                 <div class="acc-nav-links">
                     <a href="#home">Home</a>
                     <a href="#filing-guidelines">About ACC</a>
+                    <a href="#complaint-scope">What ACC handles</a>
                     <a href="#how-to-complain">Filing Guide</a>
                     <a href="#complaint-tracking">Track Complaint</a>
                     <a href="#acc-contact">Contact</a>
@@ -972,15 +1006,18 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     <div>
                         <span class="text-xs font-mono uppercase tracking-wider text-ink-500">About the Commission</span>
                         <h3 class="text-2xl sm:text-3xl font-semibold text-ink-950 tracking-tight mt-1">
-                            How Your Complaint is Evaluated
+                            What the Commission does
                         </h3>
                     </div>
                     <div class="space-y-4 text-sm text-ink-700 leading-relaxed">
                         <p>
-                            The Commission is established under section 53 of the Advocates Act (Cap. 16), within the Office of the Attorney General and Department of Justice.
+                            Section 53 of the Advocates Act (Cap. 16) establishes the Complaints Commission to receive and consider complaints about the conduct of an advocate, a firm of advocates, or a member or employee of a firm.
                         </p>
                         <p>
-                            The Commission reviews each complaint and may investigate, consider mediation or refer a matter to the Advocates Disciplinary Tribunal. You will be notified of the outcome.
+                            The Commission reviews the information supplied, considers the appropriate route under the Act, and may request a response, investigate, encourage reconciliation or refer an apparent disciplinary matter to the Disciplinary Committee established under Part XI.
+                        </p>
+                        <p>
+                            A complaint is an allegation to be examined; it is not, by itself, a finding that an advocate has acted improperly.
                         </p>
                     </div>
                     <div class="grid grid-cols-2 gap-4 pt-2 border-t border-ink-200">
@@ -1088,14 +1125,17 @@ html.acc-reading-guide #accReadingGuide{display:block}
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-ink-200 pt-12">
                 <div class="p-6 rounded-md border border-ink-200 space-y-3">
                     <h4 class="font-semibold text-sm text-ink-950 flex items-center gap-2">
-                        <i data-lucide="file-warning" class="w-4 h-4 text-ink-950"></i>
-                        <span>Mandatory Document Rules</span>
+                        <i data-lucide="folder-check" class="w-4 h-4 text-ink-950"></i>
+                        <span>Documents that may help</span>
                     </h4>
+                    <p class="text-xs text-ink-700 leading-relaxed">There is no single document list that fits every complaint. Relevant material may include:</p>
                     <ul class="text-xs text-ink-700 space-y-2 leading-relaxed list-disc pl-4">
-                        <li><strong>Send Photocopies Only:</strong> Never submit original title deeds, receipts, or agreements. All received documents become Commission property and are subject to future destruction.</li>
-                        <li><strong>Block Letters:</strong> Forms must be completed in capital letters (handled automatically by this portal).</li>
-                        <li><strong>Pending Fee Suits:</strong> The ACC generally cannot handle complaints where the advocate has already sued you for unpaid legal fees.</li>
+                        <li>Letters of engagement, instructions, fee notes and payment receipts.</li>
+                        <li>Emails, messages, letters and a record of attempts to contact the advocate.</li>
+                        <li>Relevant court or tribunal case numbers, orders, dates and filed documents.</li>
+                        <li>A short chronology showing what happened, when it happened and who was involved.</li>
                     </ul>
+                    <p class="text-xs text-ink-700 leading-relaxed"><strong>Keep your originals safe.</strong> Upload clear copies and retain the original documents unless the Commission formally asks you to produce an original. Do not upload unrelated or unnecessary personal information.</p>
                 </div>
 
                 <div class="relative rounded-md overflow-hidden bg-ink-950 text-white flex flex-col justify-between p-6 space-y-6 border border-ink-800">
@@ -1120,13 +1160,118 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     </div>
                 </div>
             </div>
+
+            <div id="complaint-scope" class="acc-info-section border-t border-ink-200 pt-12 space-y-8">
+                <div class="acc-section-heading">
+                    <span>THE COMMISSION'S ROLE</span>
+                    <h3>What ACC can consider</h3>
+                    <p>Section 53 describes how the Commission receives and considers complaints about professional conduct. The route taken depends on the facts, the material available and the Act.</p>
+                </div>
+                <div class="acc-info-grid">
+                    <article class="acc-info-card">
+                        <span class="acc-info-icon"><i data-lucide="inbox" aria-hidden="true"></i></span>
+                        <h4>Receive and assess complaints</h4>
+                        <p>The Commission may receive a complaint from any person about an advocate, an advocates' firm, or a member or employee of a firm.</p>
+                    </article>
+                    <article class="acc-info-card">
+                        <span class="acc-info-icon"><i data-lucide="messages-square" aria-hidden="true"></i></span>
+                        <h4>Seek a response and investigate</h4>
+                        <p>Where appropriate, the person or firm complained about may be notified and asked to answer. The Commission may investigate and obtain relevant documents or evidence.</p>
+                    </article>
+                    <article class="acc-info-card">
+                        <span class="acc-info-icon"><i data-lucide="handshake" aria-hidden="true"></i></span>
+                        <h4>Promote reconciliation</h4>
+                        <p>For matters that do not appear serious or aggravated, section 53 directs the Commission to endeavour to promote reconciliation and facilitate an amicable settlement.</p>
+                    </article>
+                    <article class="acc-info-card">
+                        <span class="acc-info-icon"><i data-lucide="scale" aria-hidden="true"></i></span>
+                        <h4>Refer or advise on the proper route</h4>
+                        <p>An apparent disciplinary offence may be referred to the Disciplinary Committee. Where court redress is the proper remedy, the Act provides for the complainant to be advised accordingly.</p>
+                    </article>
+                </div>
+
+                <div class="acc-info-columns">
+                    <div class="acc-info-panel">
+                        <h4>How a complaint may proceed</h4>
+                        <ol class="acc-process-list">
+                            <li><b>Submission and initial review</b><span>The complaint is received and considered. A complaint without substance may be rejected.</span></li>
+                            <li><b>Appropriate route identified</b><span>Depending on the complaint, the Commission may request an answer, refer an apparent disciplinary offence, or advise that another remedy is appropriate.</span></li>
+                            <li><b>Response and inquiry</b><span>Where the Commission investigates, it may require documents, summon witnesses and examine witnesses on oath. Both sides may make submissions.</span></li>
+                            <li><b>Outcome or referral</b><span>The Commission may make an order or award it considers just and proper under section 53, encourage settlement where appropriate, or refer the matter for disciplinary action.</span></li>
+                        </ol>
+                        <p class="acc-info-footnote">This is a plain-language outline of possible statutory routes, not a promise that every complaint will follow each step or within a fixed period.</p>
+                    </div>
+                    <div class="acc-info-panel">
+                        <h4>What this process does not do</h4>
+                        <ul class="acc-check-list">
+                            <li>Filing does not automatically prove misconduct or guarantee a disciplinary sanction.</li>
+                            <li>This complaint process does not set aside a court judgment, replace an appeal, or pause court deadlines.</li>
+                            <li>Where a court process or fee-recovery case already exists, disclose it and provide its reference. The Commission may advise if a court remedy is the proper route.</li>
+                            <li>The portal does not provide legal representation or personal legal advice.</li>
+                        </ul>
+                        <p class="acc-info-footnote">If a court date, limitation period or urgent court order is involved, seek independent legal advice promptly. Do not wait for a portal update before protecting a court deadline.</p>
+                    </div>
+                </div>
+
+                <div id="what-to-prepare" class="acc-info-panel">
+                    <div class="acc-section-heading">
+                        <span>BEFORE YOU SUBMIT</span>
+                        <h3>Make your complaint clear and useful</h3>
+                        <p>Clear facts and organised supporting material help the Commission understand what is being alleged and what response is being requested.</p>
+                    </div>
+                    <div class="acc-info-grid acc-info-grid-three">
+                        <article class="acc-info-card">
+                            <span class="acc-info-number">01</span>
+                            <h4>Identify the people and matter</h4>
+                            <p>Give your correct contact details, the advocate's name and firm (if known), the work you instructed them to do, and any relevant court or file reference.</p>
+                        </article>
+                        <article class="acc-info-card">
+                            <span class="acc-info-number">02</span>
+                            <h4>Set out the timeline</h4>
+                            <p>Use dates where possible. Explain what you instructed, what the advocate did or did not do, what followed, and how you tried to resolve the issue.</p>
+                        </article>
+                        <article class="acc-info-card">
+                            <span class="acc-info-number">03</span>
+                            <h4>Attach relevant copies</h4>
+                            <p>Choose readable, relevant correspondence, receipts, fee notes, court documents or other records. Keep originals and copies of everything you submit.</p>
+                        </article>
+                    </div>
+                </div>
+
+                <div class="acc-info-columns">
+                    <div class="acc-info-panel">
+                        <h4>After you submit online</h4>
+                        <ul class="acc-check-list">
+                            <li>When the submission succeeds, keep the reference displayed by the portal.</li>
+                            <li>Use the Track Complaint service to view published case updates and send a follow-up or concern.</li>
+                            <li>Check your email for the submission acknowledgement and keep it with your records.</li>
+                            <li>Respond to requests for clarification or further documents through the contact route specified by the Commission.</li>
+                            <li>There is no fixed completion time stated by this prototype. The time required depends on the nature of the complaint and the steps needed.</li>
+                        </ul>
+                    </div>
+                    <div class="acc-info-panel">
+                        <h4>Protect your information</h4>
+                        <ul class="acc-check-list">
+                            <li>Share only information relevant to the complaint.</li>
+                            <li>Do not send passwords, PINs or one-time verification codes.</li>
+                            <li>Do not publish your private tracking reference. Treat it like a private access key.</li>
+                            <li>This site is a prototype and not an official Government of Kenya website. Do not submit live sensitive information or original documents to a demonstration deployment.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="acc-law-reference">
+                    <div><span>PRIMARY LEGISLATION</span><b>Advocates Act (Cap. 16), section 53</b><small>Complaints Commission: establishment, consideration of complaints, inquiry, reconciliation, orders and appeals.</small></div>
+                    <a href="https://new.kenyalaw.org/akn/ke/act/1989/18/eng%402022-12-31/publication" target="_blank" rel="noopener noreferrer">Read the Act on Kenya Law <i data-lucide="external-link" aria-hidden="true"></i></a>
+                </div>
+            </div>
         </section>
         <section id="public-intelligence" class="border-y border-ink-200 bg-white">
             <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
                 <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
                     <div><span class="font-mono text-[11px] uppercase tracking-wider text-ink-500">Public accountability</span>
                     <h3 class="text-2xl sm:text-3xl font-semibold text-ink-950 mt-2">Transparency through responsible data.</h3>
-                    <p class="text-sm text-ink-600 mt-2 max-w-2xl">See complaint totals and track a case. Personal and confidential details are not shown.</p></div>
+                    <p class="text-sm text-ink-600 mt-2 max-w-2xl">See aggregated complaint totals and use your private reference to track published case updates. The public figures are summary information; personal identities and confidential case material are not displayed here.</p></div>
                     <a href="/staff" class="text-sm font-semibold text-ink-950 underline underline-offset-4">Staff case management →</a>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1136,7 +1281,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                 </div>
                 <div id="complaint-tracking" class="max-w-xl border border-ink-200 p-4 sm:p-5">
                     <h4 class="font-semibold text-ink-950">Track a complaint</h4>
-                    <p class="text-xs text-ink-500 mt-1">Enter the reference issued after successful submission.</p>
+                    <p class="text-xs text-ink-500 mt-1">Enter the private reference issued after successful submission. Do not share this code publicly.</p>
                     <form id="publicTrackForm" class="flex flex-col sm:flex-row gap-2 mt-3">
                         <input id="publicTrackRef" required placeholder="ACC-2026-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" class="min-w-0 flex-1 border border-ink-300 px-3 py-2.5 text-sm">
                         <button class="px-4 py-2.5 bg-ink-950 text-white text-sm font-medium">Track case</button>
@@ -1787,8 +1932,10 @@ html.acc-reading-guide #accReadingGuide{display:block}
                 </div>
             </div>
             <div class="text-center sm:text-right font-mono text-[11px] space-y-0.5">
-                <span class="block text-ink-700">Cooperative Bank House, 20th Floor, Nairobi</span>
-                <span class="block">P.O. Box 48048 – 00100 • acc@ag.go.ke</span>
+                <span class="block text-ink-700">Advocates Complaints Commission</span>
+                <span class="block">Cooperative Bank House, 20th Floor, Haile Selassie Avenue, Nairobi</span>
+                <span class="block">P.O. Box 48048 – 00100, Nairobi</span>
+                <span class="block"><a href="tel:+254202224029">+254 20 222 4029</a> · <a href="mailto:acc@ag.go.ke">acc@ag.go.ke</a></span>
             </div>
         </div>
     </footer>
