@@ -785,6 +785,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
 .acc-service-nav .acc-nav-links a:last-child{border-right:0!important;border-bottom:0!important;grid-column:auto!important}
 
 </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
@@ -1338,10 +1339,24 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     <p class="text-sm text-ink-600 mt-2 max-w-2xl">See aggregated complaint totals and use your private reference to track published case updates. The public figures are summary information; personal identities and confidential case material are not displayed here.</p></div>
                     <a href="/staff" class="text-sm font-semibold text-ink-950 underline underline-offset-4">Staff case management →</a>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Complaints received</span><strong id="publicTotal" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
-                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Active matters</span><strong id="publicActive" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
-                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Recorded resolutions</span><strong id="publicResolved" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Total complaints</span><strong id="publicTotal" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">New intake</span><strong id="publicIntake" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Processed / concluded</span><strong id="publicResolved" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Current matters</span><strong id="publicActive" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Withdrawn</span><strong id="publicWithdrawn" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                </div>
+                <p id="publicStatsNote" class="text-xs text-ink-500" role="status">Aggregated prototype statistics. No personal case details are displayed.</p>
+                <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+                    <div class="lg:col-span-3 border border-ink-200 bg-[#f8f8f5] p-2">
+                        <div class="flex items-center justify-between gap-3 px-2 py-2"><strong class="text-sm text-ink-950">Complaints by county</strong><span class="text-xs text-ink-500">Kenya · 47 counties</span></div>
+                        <div id="publicCountyMap" role="img" aria-label="Map of Kenya's 47 counties showing aggregated complaint counts" style="height:440px;min-height:320px"></div>
+                    </div>
+                    <div class="lg:col-span-2 border border-ink-200 bg-white p-4">
+                        <h4 class="font-semibold text-ink-950">County statistics</h4>
+                        <p class="text-xs text-ink-500 mt-1">Recorded complaints by county.</p>
+                        <div id="publicCountyStats" class="mt-3 space-y-2"><p class="text-xs text-ink-500">Loading county statistics…</p></div>
+                    </div>
                 </div>
                 <div id="complaint-tracking" class="max-w-xl border border-ink-200 p-4 sm:p-5">
                     <h4 class="font-semibold text-ink-950">Track a complaint</h4>
@@ -2830,13 +2845,44 @@ html.acc-reading-guide #accReadingGuide{display:block}
                 .replace(/"/g, '&quot;');
         }
     </script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script>
 (async function loadPublicStats(){
-  try { const r=await fetchWithBackoff('/api/public/statistics',{},3,800); const d=await r.json();
-    document.getElementById('publicTotal').textContent=Number(d.totals.total||0).toLocaleString();
-    document.getElementById('publicActive').textContent=Number(d.totals.active||0).toLocaleString();
-    document.getElementById('publicResolved').textContent=Number(d.totals.resolved||0).toLocaleString();
-  } catch {}
+  const $=id=>document.getElementById(id),normalise=value=>String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+  try {
+    const response=await fetch('/api/public/statistics',{cache:'no-store'});if(!response.ok)throw new Error('Statistics are temporarily unavailable.');
+    const d=await response.json(),s=d.counts||{};
+    $('publicTotal').textContent=Number(s.total||0).toLocaleString();
+    $('publicIntake').textContent=Number(s.intake||0).toLocaleString();
+    $('publicActive').textContent=Number(s.current||0).toLocaleString();
+    $('publicResolved').textContent=Number(s.processed||0).toLocaleString();
+    $('publicWithdrawn').textContent=Number(s.withdrawn||0).toLocaleString();
+    $('publicStatsNote').textContent=(d.includes_synthetic_data?'Includes '+Number(s.synthetic||0).toLocaleString()+' synthetic demonstration records. ':'')+(d.disclaimer||'Aggregated prototype statistics only.');
+    const countyRows=d.byCounty||[],max=Math.max(1,...countyRows.map(x=>Number(x.total||0)));
+    $('publicCountyStats').innerHTML=countyRows.length?countyRows.slice(0,15).map(x=>'<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center text-xs"><span class="truncate text-ink-700">'+String(x.label).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</span><strong class="text-ink-950">'+Number(x.total||0).toLocaleString()+'</strong><div class="col-span-2 h-1.5 bg-ink-100"><i class="block h-full bg-[#34566b]" style="width:'+Math.round(Number(x.total||0)/max*100)+'%"></i></div></div>').join(''):'<p class="text-xs text-ink-500">No county records available.</p>';
+    if(window.L&&window.topojson){
+      const map=L.map('publicCountyMap',{scrollWheelZoom:false,attributionControl:false}).setView([0.1,37.8],6);
+      const topoResponse=await fetch('/kenya-counties.topojson');if(!topoResponse.ok)throw new Error('County boundary data is unavailable.');
+      const topology=await topoResponse.json(),features=topojson.feature(topology,topology.objects['counties.final']).features;
+      const values=new Map(countyRows.map(x=>[normalise(x.label),x]));
+      const layer=L.geoJSON(features,{style:{color:'#526b7b',weight:1,fillColor:'#dfe7e8',fillOpacity:.72},onEachFeature:(feature,shape)=>{
+        const name=feature.properties.name||'County',row=values.get(normalise(name))||{},total=Number(row.total||0),active=Number(row.current||0),processed=Number(row.processed||0);
+        shape.bindTooltip(name+': '+total+' complaints',{sticky:true});
+        shape.bindPopup('<strong>'+name+'</strong><br>Total: '+total+'<br>Current: '+active+'<br>Processed: '+processed);
+      }}).addTo(map);
+      features.forEach(feature=>{
+        const row=values.get(normalise(feature.properties.name))||{},total=Number(row.total||0);
+        const bounds=L.geoJSON(feature).getBounds(),center=bounds.getCenter();
+        L.circleMarker(center,{radius:Math.min(11,4+Math.sqrt(total)),color:'#fff',weight:1,fillColor:'#8f2430',fillOpacity:.9}).bindTooltip((feature.properties.name||'County')+' · '+total).addTo(map);
+      });
+      map.fitBounds(layer.getBounds(),{padding:[12,12]});
+      setTimeout(()=>map.invalidateSize(),150);
+    }else $('publicCountyMap').textContent='The interactive map could not be loaded. County totals remain available beside it.';
+  } catch(error) {
+    $('publicStatsNote').textContent=error.message;
+    $('publicCountyStats').innerHTML='<p class="text-xs text-ink-500">County statistics could not be loaded.</p>';
+  }
 })();
 document.getElementById('publicTrackForm')?.addEventListener('submit',function(e){
   e.preventDefault(); const ref=document.getElementById('publicTrackRef').value.trim().toUpperCase();
