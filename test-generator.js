@@ -36,7 +36,7 @@ module.exports=function registerTestGenerator({app,pool,auth,roles,audit}){
   if(state.running)return res.status(409).json({error:'Stop generation and wait for it to finish before resetting the batch.'});
   if(req.body?.confirm!==TEST_BATCH_ID)return res.status(400).json({error:'Confirmation does not match the test batch identifier.'});
   const client=await pool.connect();
-  try{await client.query('BEGIN');const removed=await client.query('DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=$1 RETURNING id',[TEST_BATCH_ID]);await client.query('COMMIT');state.completed=0;state.target=0;state.lastCase=null;state.lastError=null;state.currentSequence=null;state.lastMode=null;await audit(req,'test.generator.reset','demo_batch',TEST_BATCH_ID,{deleted:removed.rowCount});res.json(snapshot({deleted:removed.rowCount,message:'Only this test-generator batch was deleted.'}));}
+  try{await client.query('BEGIN');const removed=await client.query('DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=$1 RETURNING id',[TEST_BATCH_ID]);await client.query('COMMIT');state.completed=0;state.target=0;state.lastCase=null;state.lastError=null;state.currentSequence=null;state.lastMode=null;try{await audit(req,'test.generator.reset','demo_batch',TEST_BATCH_ID,{deleted:removed.rowCount});}catch(auditError){console.error('[test generator audit]',auditError.message);}res.json(snapshot({deleted:removed.rowCount,message:'Only this test-generator batch was deleted.'}));}
   catch(error){try{await client.query('ROLLBACK');}catch{}res.status(503).json({error:'The test batch could not be reset.'});}
   finally{client.release();}
  });
