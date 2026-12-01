@@ -1796,46 +1796,102 @@ html.acc-reading-guide #accReadingGuide{display:block}
 
 <script>
 (function(){
- let fontScale=1;
+ let fontScale=1,voices=[],readingQueue=[],readingIndex=0,readingActive=false,hoverReadEnabled=false,hoverTimer=null,lastHoverTarget=null,lastHoverText='';
+ const speech=()=>('speechSynthesis' in window)?window.speechSynthesis:null;
+ const byId=id=>document.getElementById(id);
+ const status=message=>{const el=byId('accSpeechStatus');if(el)el.textContent=message;};
+ const femaleNames=/female|woman|samantha|zira|susan|sarah|karen|moira|victoria|ava|emma|salli|joanna|kendra|kimberly|ivy|natasha|tessa|serena|aria|jenny|michelle|linda|hazel|heera|veena/i;
+ const maleNames=/\bmale\b|\bman\b|david|mark|guy|daniel|james|george|thomas|matthew|aaron|brian|christopher|oliver|rishi|fred|rocko|lee|ryan|alexander|andrew|jason|arthur|eddy|jorge|microsoft.*male/i;
+ function voiceGender(voice){const name=String(voice.name||'');if(femaleNames.test(name))return'female';if(maleNames.test(name))return'male';return'unknown';}
+ function voiceQuality(voice){const name=String(voice.name||'');return(/neural|natural|premium|enhanced|online|google.*english|microsoft.*online/i.test(name)?4:0)+(!voice.localService?2:0);}
+ function voiceLanguage(voice){const lang=String(voice.lang||'').toLowerCase();return lang==='en-ke'?7:lang==='en-gb'?6:lang==='en-us'?5:lang.startsWith('en-')?4:lang==='en'?3:0;}
+ window.accRefreshVoices=function(){
+  const synth=speech(),select=byId('accSpeechVoice'),gender=byId('accSpeechGender');if(!synth||!select)return;
+  const selectedName=select.selectedOptions?.[0]?.dataset?.voiceName||'',preference=gender?.value||'female';
+  voices=synth.getVoices()||[];
+  const matches=preference==='auto'?voices:voices.filter(voice=>voiceGender(voice)===preference);
+  const list=(matches.length?matches:voices).slice().sort((a,b)=>(voiceQuality(b)+voiceLanguage(b))-(voiceQuality(a)+voiceLanguage(a)));
+  select.replaceChildren();
+  if(!voices.length){const option=document.createElement('option');option.value='';option.textContent='Waiting for device voices…';select.appendChild(option);status('Your browser has not supplied its voice list yet. It will be checked again automatically.');return;}
+  list.forEach(voice=>{const option=document.createElement('option');option.value=String(voices.indexOf(voice));option.dataset.voiceName=voice.name;option.textContent=voice.name+' · '+(voice.lang||'language unknown')+(voice.default?' · Default':'')+(!voice.localService?' · Online':'');select.appendChild(option);});
+  const previous=voices.findIndex(voice=>voice.name===selectedName);
+  if(previous>=0&&list.includes(voices[previous]))select.value=String(previous);else if(list.length)select.value=String(voices.indexOf(list[0]));
+  const note=byId('accVoiceNote');
+  if(note)note.textContent=preference==='auto'||matches.length
+   ?'Choose a voice installed on this device. Neural, natural or online voices may sound more conversational when your browser provides them.'
+   :'No clearly labelled '+preference+' voice is available on this device. Available alternatives are listed; install another system voice to get that voice style.';
+ };
+ function selectedVoice(){const index=Number(byId('accSpeechVoice')?.value);return Number.isInteger(index)&&voices[index]?voices[index]:null;}
+ function stopSpeech(){const synth=speech();if(synth)synth.cancel();readingQueue=[];readingIndex=0;readingActive=false;}
+ function splitSpeechText(value,maxLength=230){
+  const text=String(value||'').replace(/\s+/g,' ').trim();if(!text)return[];
+  const sentences=text.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[text],chunks=[];let current='';
+  for(let sentence of sentences){sentence=sentence.trim();if(!sentence)continue;
+   while(sentence.length>maxLength){let cut=sentence.lastIndexOf(' ',maxLength);if(cut<maxLength*.55)cut=maxLength;const part=sentence.slice(0,cut).trim();if(part)chunks.push(part);sentence=sentence.slice(cut).trim();}
+   if((current+' '+sentence).trim().length>maxLength&&current){chunks.push(current);current=sentence;}else current=(current+' '+sentence).trim();
+  }
+  if(current)chunks.push(current);return chunks;
+ }
+ function speakChunks(chunks,label,completed){
+  const synth=speech();if(!synth||!('SpeechSynthesisUtterance'in window)){status('Read aloud is not supported by this browser. Try a browser with speech synthesis enabled.');return;}
+  stopSpeech();readingQueue=chunks.filter(Boolean);readingIndex=0;readingActive=true;
+  if(!readingQueue.length){status('There is no readable text in this section.');return;}
+  const next=()=>{
+   if(!readingActive)return;if(readingIndex>=readingQueue.length){readingActive=false;status(completed||'Finished reading.');return;}
+   const utterance=new SpeechSynthesisUtterance(readingQueue[readingIndex++]),voice=selectedVoice();
+   if(voice){utterance.voice=voice;utterance.lang=voice.lang||'en-GB';}else utterance.lang='en-GB';
+   utterance.rate=Number(byId('accSpeechRate')?.value)||.95;utterance.pitch=1;utterance.onstart=()=>status(label);utterance.onend=next;
+   utterance.onerror=event=>{if(event.error==='canceled'||event.error==='interrupted')return;readingActive=false;status('The selected voice could not finish speaking. Try another available voice.');};
+   synth.speak(utterance);
+  };next();
+ }
  window.toggleAccA11y=function(force){
-  const panel=document.getElementById('accA11yPanel'),button=document.getElementById('accA11yToggle');
+  const panel=byId('accA11yPanel'),button=byId('accA11yToggle');if(!panel||!button)return;
   const open=typeof force==='boolean'?force:panel.classList.contains('hidden');
-  panel.classList.toggle('hidden',!open);button.setAttribute('aria-expanded',String(open));
-  button.setAttribute('aria-label',open?'Close accessibility tools':'Open accessibility tools');
+  panel.classList.toggle('hidden',!open);button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close accessibility tools':'Open accessibility tools');
+  if(open)byId('accSpeechGender')?.focus();else if(force===false)button.focus({preventScroll:true});
  };
- window.accChangeFont=function(direction){
-  fontScale=Math.max(.85,Math.min(1.3,Math.round((fontScale+direction*.05)*100)/100));
-  document.documentElement.style.fontSize=(16*fontScale)+'px';
-  document.getElementById('accFontValue').textContent=Math.round(fontScale*100)+'%';
- };
- window.accResetFont=function(){fontScale=1;document.documentElement.style.fontSize='16px';document.getElementById('accFontValue').textContent='100%';};
+ window.accChangeFont=function(direction){fontScale=Math.max(.85,Math.min(1.5,Math.round((fontScale+direction*.05)*100)/100));document.documentElement.style.fontSize=(16*fontScale)+'px';const out=byId('accFontValue');if(out)out.textContent=Math.round(fontScale*100)+'%';};
+ window.accResetFont=function(){fontScale=1;document.documentElement.style.fontSize='16px';const out=byId('accFontValue');if(out)out.textContent='100%';};
  window.accReadAloud=function(){
-  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){document.getElementById('accSpeechStatus').textContent='Read aloud is not supported by this browser.';return;}
-  window.speechSynthesis.cancel();
-  const active=document.querySelector('#formView:not(.hidden)')||document.querySelector('#landingView:not(.hidden)');
-  const source=active||document.body;
-  const clone=source.cloneNode(true);
-  clone.querySelectorAll('script,style,button,input,select,textarea,nav,footer,.no-print,[aria-hidden="true"]').forEach(el=>el.remove());
-  const content=(clone.innerText||clone.textContent||'').replace(/\s+/g,' ').trim();
-  if(!content){document.getElementById('accSpeechStatus').textContent='There is no page text available to read.';return;}
-  const utterance=new SpeechSynthesisUtterance(content);
-  utterance.rate=Number(document.getElementById('accSpeechRate').value)||1;
-  utterance.onstart=()=>document.getElementById('accSpeechStatus').textContent='Reading page aloud…';
-  utterance.onend=()=>document.getElementById('accSpeechStatus').textContent='Finished reading.';
-  utterance.onerror=()=>document.getElementById('accSpeechStatus').textContent='The browser could not complete read aloud.';
-  window.speechSynthesis.speak(utterance);
+  const active=document.querySelector('#formView:not(.hidden)')||document.querySelector('#landingView:not(.hidden)'),source=active||document.body,clone=source.cloneNode(true);
+  clone.querySelectorAll('script,style,button,input,select,textarea,nav,footer,.no-print,[aria-hidden="true"],.acc-a11y').forEach(el=>el.remove());
+  speakChunks(splitSpeechText((clone.innerText||clone.textContent||'').replace(/\s+/g,' ').trim()),'Reading page aloud…','Finished reading the page.');
  };
- window.accPauseReading=function(){
-  if(!('speechSynthesis' in window))return;
-  if(window.speechSynthesis.paused)window.speechSynthesis.resume();
-  else if(window.speechSynthesis.speaking)window.speechSynthesis.pause();
+ window.accPauseReading=function(){const synth=speech();if(!synth)return;if(synth.paused){synth.resume();status('Reading resumed.');}else if(synth.speaking){synth.pause();status('Reading paused.');}};
+ window.accStopReading=function(){stopSpeech();status('Read aloud stopped.');};
+ window.accTestVoice=function(){speakChunks(['Hello. This is a sample of the selected reading voice. You can change the voice and reading speed at any time.'],'Playing voice sample…','Voice sample finished.');};
+ window.accSetHoverRead=function(enabled){hoverReadEnabled=!!enabled;lastHoverTarget=null;lastHoverText='';if(!hoverReadEnabled&&hoverTimer){clearTimeout(hoverTimer);hoverTimer=null;}status(hoverReadEnabled?'Hover and keyboard reading is on. Point to or focus a paragraph, heading, link or control.':'Hover and keyboard reading is off.');};
+ function readableTarget(target){
+  if(!(target instanceof Element))return null;
+  const match=target.closest('h1,h2,h3,h4,h5,h6,p,li,a,button,label,summary,blockquote,td,th,dt,dd,figcaption');
+  if(!match||match.closest('#accA11y,.no-print,[aria-hidden="true"],script,style,#accA11yPanel'))return null;
+  const text=String(match.innerText||match.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim();
+  return text.length>=3?{text,element:match}:null;
+ }
+ function readPointedElement(target){
+  if(!hoverReadEnabled)return;const found=readableTarget(target);if(!found)return;
+  if(found.element===lastHoverTarget||found.text===lastHoverText)return;
+  lastHoverTarget=found.element;lastHoverText=found.text;speakChunks(splitSpeechText(found.text,260),'Reading selected content…','Finished reading selected content.');
+ }
+ window.accSetReadingGuide=function(enabled){document.documentElement.classList.toggle('acc-reading-guide',!!enabled);status(enabled?'Reading guide is on. Move your pointer over the line of text you are reading.':'Reading guide is off.');};
+ window.accResetAll=function(){
+  stopSpeech();window.accResetFont();hoverReadEnabled=false;lastHoverTarget=null;lastHoverText='';if(hoverTimer){clearTimeout(hoverTimer);hoverTimer=null;}
+  const defaults={accHoverRead:false,accTextSpacing:false,accLinkUnderline:false,accReadingGuideToggle:false,accEyeCare:false,accHighContrast:false,accHideImages:false,accReduceMotion:false};
+  Object.entries(defaults).forEach(([id,value])=>{const el=byId(id);if(el)el.checked=value;});
+  ['acc-eye-care','acc-high-contrast','acc-text-spacing','acc-link-underline','acc-hide-images','acc-reduce-motion','acc-reading-guide'].forEach(name=>document.documentElement.classList.remove(name));
+  if(byId('accSpeechGender'))byId('accSpeechGender').value='female';if(byId('accSpeechRate'))byId('accSpeechRate').value='.95';if(byId('accSpeechRateValue'))byId('accSpeechRateValue').textContent='0.95×';
+  window.accRefreshVoices();status('Accessibility settings have been reset.');
  };
- window.accStopReading=function(){
-  if('speechSynthesis' in window)window.speechSynthesis.cancel();
-  document.getElementById('accSpeechStatus').textContent='Read aloud stopped.';
- };
- document.addEventListener('keydown',e=>{if(e.key==='Escape')window.toggleAccA11y(false);});
- document.addEventListener('click',e=>{const root=document.getElementById('accA11y');if(root&&!root.contains(e.target))window.toggleAccA11y(false);});
+ document.addEventListener('pointerover',event=>{if(!hoverReadEnabled||event.pointerType==='touch')return;if(hoverTimer)clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>readPointedElement(event.target),240);});
+ document.addEventListener('focusin',event=>{
+  const found=readableTarget(event.target);if(found&&hoverReadEnabled)readPointedElement(found.element);
+  if(found&&document.documentElement.classList.contains('acc-reading-guide')){const rect=found.element.getBoundingClientRect(),guide=byId('accReadingGuide');if(guide)guide.style.top=Math.round(rect.top+Math.min(rect.height,28))+'px';}
+ });
+ document.addEventListener('pointermove',event=>{if(!document.documentElement.classList.contains('acc-reading-guide'))return;const guide=byId('accReadingGuide');if(guide)guide.style.top=Math.round(event.clientY)+'px';});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')window.toggleAccA11y(false);});
+ document.addEventListener('click',event=>{const root=byId('accA11y');if(root&&!root.contains(event.target))window.toggleAccA11y(false);});
+ if(speech()){window.accRefreshVoices();speech().addEventListener?.('voiceschanged',window.accRefreshVoices);speech().onvoiceschanged=window.accRefreshVoices;}
 })();
 </script>
 
