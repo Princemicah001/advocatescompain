@@ -32,7 +32,7 @@ main{width:min(960px,calc(100% - 32px));margin:34px auto 70px}.eyebrow{font-size
  </section>
  <section class="card hidden" id="generatorCard">
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Generation controls</h2><button class="btn secondary" id="logoutButton" type="button">Sign out</button></div>
-  <p class="note">All names, firms, allegations, transactions, dates, case references and evidence are synthetic. No complainant, advocate or administrator email is sent.</p>
+  <p class="note">All names, firms, allegations, transactions, dates, case references and evidence are synthetic. Every five reports share one fictional advocate; two advocates share a fictional firm for pattern testing. No emails are sent.</p>
   <form id="startForm">
    <div class="grid">
     <div class="field"><label for="count">Total complaints in this batch (1–300)</label><input id="count" type="number" min="1" max="300" value="100" required></div>
@@ -64,7 +64,7 @@ function log(text){if(!text||text===lastLog)return;lastLog=text;$('log').textCon
 function render(data){
  $('completed').textContent=data.completed??0;$('target').textContent=data.target??0;$('remaining').textContent=data.remaining??0;$('percent').textContent=(data.progress??0)+'%';
  $('progressFill').style.width=(data.progress??0)+'%';$('progressBar').setAttribute('aria-valuenow',String(data.progress??0));
- $('runState').textContent=data.running?'Generating case '+(data.current_sequence||((data.completed||0)+1))+'…':(data.last_error?'Stopped after an error':data.target&&data.completed>=data.target?'Completed':'Stopped / ready');
+ $('runState').textContent=data.running?(data.stop_requested?'Finishing the current case before stopping…':'Generating case '+(data.current_sequence||((data.completed||0)+1))+'…'):(data.last_error?'Stopped after an error':data.target&&data.completed>=data.target?'Completed':'Stopped / ready');
  $('mode').textContent=data.ai_enabled?'AI-assisted generation':'Fixture-based generation';
  $('startButton').disabled=!!data.running;$('stopButton').disabled=!data.running;
  if(data.last_case){const c=data.last_case;$('lastCase').innerHTML='<b>Last committed case · #'+Number(c.sequence)+'</b><p>'+escapeHtml(c.category||'')+' · '+escapeHtml(c.status||'')+' · '+escapeHtml(c.advocate||'')+'</p><code>'+escapeHtml(c.reference||'')+'</code><p class="note">'+escapeHtml(c.firm||'')+' · '+(c.ai_generated?'AI-generated narrative':'Fixture narrative fallback')+' · '+Number(c.documents||0)+' synthetic evidence file(s)</p>';}
