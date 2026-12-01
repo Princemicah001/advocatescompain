@@ -123,9 +123,7 @@ function buildDemoCase(index){
   const middle=MIDDLE_NAMES[Math.floor(index/FIRST_NAMES.length)%MIDDLE_NAMES.length];
   const surname=SURNAMES[(index*7+Math.floor(index/3))%SURNAMES.length];
   const complainant='DEMO PERSON '+pad(n,3)+' — '+first+' '+middle+' '+surname;
-  // Five complaints share one fictional advocate; two advocates share a fictional firm.
-  // This intentionally creates repeat-respondent patterns for conflict, workload and trend testing.
-  const advocateGroup=Math.floor(index/5);
+  const advocateGroup=ADVOCATE_ASSIGNMENTS[index] ?? index;
   const firmGroup=Math.floor(advocateGroup/2);
   const advocateFirst=ADVOCATE_FIRST[(advocateGroup*5)%ADVOCATE_FIRST.length];
   const advocateLast=ADVOCATE_LAST[(advocateGroup*9)%ADVOCATE_LAST.length];
@@ -201,9 +199,35 @@ function buildDemoCase(index){
     evidenceTitle:scenario.id%3===0?'Synthetic payment and correspondence bundle':'Synthetic court and client correspondence bundle'
   };
 }
-function generateDemoCases(count=300){
+// Build a realistic respondent distribution for the entire batch:
+// about 75% of complaints are one-off respondents, 18% belong to repeat
+// respondents with two complaints, 5% to respondents with three, and 2%
+// to a very small number with four. Rounding leftovers become one-off cases.
+// A deterministic shuffle prevents repeated complaints from appearing in blocks.
+function buildAdvocateAssignments(count){
+  const slots=[];
+  let group=0;
+  const add=(size,groups)=>{for(let i=0;i<groups;i++){for(let j=0;j<size;j++)slots.push(group);group++;}};
+  const doubles=Math.floor(count*0.18/2);
+  const triples=Math.floor(count*0.05/3);
+  const quadruples=Math.floor(count*0.02/4);
+  add(2,doubles);
+  add(3,triples);
+  add(4,quadruples);
+  const remaining=count-slots.length;
+  add(1,remaining);
+  // Seeded Fisher-Yates: stable fixtures across runs, but no visible grouping.
+  let seed=(count*2654435761)>>>0;
+  for(let i=slots.length-1;i>0;i--){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const j=seed%(i+1);
+    [slots[i],slots[j]]=[slots[j],slots[i]];
+  }
+  return slots;
+}
+let ADVOCATE_ASSIGNMENTS=buildAdvocateAssignments(300);\nfunction generateDemoCases(count=300){
   if(!Number.isInteger(count)||count<1||count>1000)throw new Error('Demo count must be between 1 and 1000.');
-  return Array.from({length:count},(_,index)=>buildDemoCase(index));
+  ADVOCATE_ASSIGNMENTS=buildAdvocateAssignments(count);\n  return Array.from({length:count},(_,index)=>buildDemoCase(index));
 }
 
-module.exports={COUNTIES,COURTS,SCENARIOS,buildDemoCase,generateDemoCases};
+module.exports={COUNTIES,COURTS,SCENARIOS,buildAdvocateAssignments,buildDemoCase,generateDemoCases};
