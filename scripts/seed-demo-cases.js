@@ -16,6 +16,11 @@ const CATEGORIES = [
 ];
 const DAY = 86400000;
 
+function pad(value,size){return String(value).padStart(size,'0');}
+function dateString(date){return date.toISOString().slice(0,10);}
+function money(value){return 'KES '+Number(value||0).toLocaleString('en-KE');}
+function shortDate(value){return value.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});}
+
 function arg(name){const i=process.argv.indexOf(name);return i>=0?process.argv[i+1]:null;}
 function has(name){return process.argv.includes(name);}
 function key(){
