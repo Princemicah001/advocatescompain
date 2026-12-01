@@ -2847,6 +2847,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
     </script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
 <script>
 (async function loadPublicStats(){
   const $=id=>document.getElementById(id),normalise=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -2862,7 +2863,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
     $('publicStatsNote').textContent=(d.includes_synthetic_data?'Includes '+Number(s.synthetic||0).toLocaleString()+' synthetic demonstration records. ':'')+(d.disclaimer||'Aggregated prototype statistics only.');
     const countyRows=d.byCounty||[],max=Math.max(1,...countyRows.map(x=>Number(x.total||0)));
     $('publicCountyStats').innerHTML=countyRows.length?countyRows.slice(0,15).map(x=>'<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center text-xs"><span class="truncate text-ink-700">'+String(x.label).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</span><strong class="text-ink-950">'+Number(x.total||0).toLocaleString()+'</strong><div class="col-span-2 h-1.5 bg-ink-100"><i class="block h-full bg-[#34566b]" style="width:'+Math.round(Number(x.total||0)/max*100)+'%"></i></div></div>').join(''):'<p class="text-xs text-ink-500">No county records available.</p>';
-    if(window.L&&window.topojson){
+    if(window.L&&window.topojson&&window.d3){
       const map=L.map('publicCountyMap',{scrollWheelZoom:false,attributionControl:false}).setView([0.1,37.8],6);
       const topoResponse=await fetch('/kenya-counties.topojson');if(!topoResponse.ok)throw new Error('County boundary data is unavailable.');
       const topology=await topoResponse.json(),features=topojson.feature(topology,topology.objects['counties.final']).features;
@@ -2874,8 +2875,8 @@ html.acc-reading-guide #accReadingGuide{display:block}
       }}).addTo(map);
       features.forEach(feature=>{
         const row=values.get(normalise(feature.properties.name))||{},total=Number(row.total||0);
-        const bounds=L.geoJSON(feature).getBounds(),center=bounds.getCenter();
-        L.circleMarker(center,{radius:Math.min(11,4+Math.sqrt(total)),color:'#fff',weight:1,fillColor:'#8f2430',fillOpacity:.9}).bindTooltip((feature.properties.name||'County')+' · '+total).addTo(map);
+        const [longitude,latitude]=d3.geoCentroid(feature);
+        L.circleMarker([latitude,longitude],{radius:Math.min(11,4+Math.sqrt(total)),color:'#fff',weight:1,fillColor:'#8f2430',fillOpacity:.9}).bindTooltip((feature.properties.name||'County')+' · '+total).addTo(map);
       });
       map.fitBounds(layer.getBounds(),{padding:[12,12]});
       setTimeout(()=>map.invalidateSize(),150);
