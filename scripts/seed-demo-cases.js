@@ -470,7 +470,7 @@ function pathForStatus(status){
     'Resolved':[['Received','Under review'],['Under review','Resolved']],
     'Closed':[['Received','Under review'],['Under review','Resolved'],['Resolved','Closed']]
   };
-  if(status==='Withdrawn')return [];
+  if(status==='Withdrawn')return [['Received','Under review'],['Under review','Withdrawn']];
   return paths[status]||[];
 }
 function scores(report,analysis,documentCount){
@@ -505,12 +505,51 @@ function statusForTask(report,index){
   return 'Open';
 }
 async function insertCase(client,report,analysis,officers,index,batchId=DEMO_BATCH_ID){
-  // Use the same reference format as live submissions so the public tracking endpoint accepts demo cases.
+  // Insert the parent case first so every dependent row has a real, transaction-local UUID.
   const reference='ACC-'+new Date().getUTCFullYear()+'-'+crypto.randomBytes(16).toString('hex').toUpperCase();
   const assignedTo=officers.length?officers[index%officers.length].id:null;
   const updatedAt=new Date(Math.min(Date.now(),report.receivedAt.getTime()+Math.min(30,report.sequence%47)*DAY));
   const dueAt=report.dueAt;
-  const resolvedAt=report.status==='Resolved'||report.status==='Closed'||report.status==='Withdrawn'?updatedAt:null;
+  const resolvedAt=['Resolved','Closed','Withdrawn'].includes(report.status)?updatedAt:null;
+  const caseResult=await client.query(
+    'INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,assigned_to,received_at,updated_at,due_at,resolved_at,is_demo_data,demo_batch_id,demo_sequence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE,$16,$17) RETURNING id,reference',
+    [reference,analysis.category||report.scenario.category,report.county,report.advocate,report.firm,report.status,analysis.priority||'Normal',clean(analysis.summary||'Synthetic complaint; human review required.',600),enc(report.data),JSON.stringify(analysis),assignedTo,report.receivedAt,updatedAt,dueAt,resolvedAt,batchId,report.sequence]
+  );
+  const caseId=caseResult.rows[0].id;
+  await client.query(
+    "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Complaint received','Synthetic complaint created by the administrator test generator. No email was sent.',$2,$3)",
+    [caseId,JSON.stringify({source:'admin_test_generator',synthetic:true,sequence:report.sequence,batch_id:batchId}),report.receivedAt]
+  );
+
+  const taskDefinitions=[
+    {title:'Completeness and jurisdiction review',description:'Check the synthetic intake particulars and identify jurisdictional questions.',type:'intake',stage:'Intake'},
+    {title:'Evidence register review',description:'Review the synthetic exhibits and identify missing or unreadable material.',type:'evidence',stage:'Evidence'},
+    {title:'Respondent particulars verification',description:'Verify the fictional respondent and firm particulars within this test record.',type:'verification',stage:'Verification'}
+  ];
+  for(let taskIndex=0;taskIndex<taskDefinitions.length;taskIndex++){
+    const task=taskDefinitions[taskIndex],taskStatus=statusForTask(report,taskIndex);
+    const taskDue=dueAt?new Date(dueAt.getTime()+taskIndex*2*DAY):null;
+    await client.query(
+      'INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,due_at,completed_at,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+      [caseId,task.title,task.description,task.type,task.stage,taskStatus,analysis.priority||'Normal',assignedTo,taskDue,taskStatus==='Completed'?updatedAt:null,report.receivedAt,updatedAt]
+    );
+  }
+
+  const transitions=pathForStatus(report.status);
+  for(let transitionIndex=0;transitionIndex<transitions.length;transitionIndex++){
+    const [fromStatus,toStatus]=transitions[transitionIndex];
+    const fraction=(transitionIndex+1)/(transitions.length+1);
+    const occurredAt=new Date(report.receivedAt.getTime()+(updatedAt.getTime()-report.receivedAt.getTime())*fraction);
+    await client.query(
+      'INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason,created_at) VALUES($1,NULL,$2,$3,$4,$5)',
+      [caseId,fromStatus,toStatus,'Synthetic workflow history for administrator testing; not a real Commission decision.',occurredAt]
+    );
+    await client.query(
+      "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Case status changed',$2,$3,$4)",
+      [caseId,'Synthetic status progression: '+fromStatus+' → '+toStatus,JSON.stringify({from_status:fromStatus,to_status:toStatus,synthetic:true}),occurredAt]
+    );
+  }
+
   const evidenceArtifacts=buildEvidenceArtifacts(report,reference);
   const docCount=evidenceArtifacts.length;
   for(const artifact of evidenceArtifacts){
@@ -526,14 +565,14 @@ async function insertCase(client,report,analysis,officers,index,batchId=DEMO_BAT
     'INSERT INTO case_scores(case_id,urgency_score,complexity_score,completeness_score,evidence_readiness_score,processing_risk_score,overall_score,rationale) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
     [caseId,score.urgency_score,score.complexity_score,score.completeness_score,score.evidence_readiness_score,score.processing_risk_score,score.overall_score,JSON.stringify(score.rationale)]
   );
-  return {reference:reference,caseId:caseId,assigned:!!assignedTo,documents:docCount,score:score.overall_score};
+  return {reference:caseResult.rows[0].reference,caseId:caseId,assigned:!!assignedTo,documents:docCount,score:score.overall_score};
 }
 function usage(){
   console.log('Usage: node scripts/seed-demo-cases.js --confirm-demo-seed [--count 300] [--ai] [--export-only] [--reset]');
   console.log('--ai          Classify synthetic reports one at a time using GROQ_API_KEY; invalid JSON falls back safely.');
   console.log('--export-only Write a JSON fixture without connecting to PostgreSQL.');
   console.log('--reset       Delete only this script batch (requires --confirm-demo-seed).');
-  console.log('The seeder creates synthetic cases, tasks, events, workflow history and encrypted sample PDFs. It sends no email.');
+  console.log('The seeder creates synthetic cases, assigned review tasks, case events, workflow transitions, scores and encrypted sample evidence. It sends no email.');
 }
 async function main(){
   if(has('--help')||has('-h')){usage();return;}
