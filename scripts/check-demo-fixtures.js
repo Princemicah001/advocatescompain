@@ -11,7 +11,10 @@ const requiredCategories=['Professional misconduct','Negligence / incompetence',
 for(const category of requiredCategories)assert.ok(SCENARIOS.some(item=>item.category===category),'Missing category: '+category);
 assert.ok(reports.every(x=>x.narrative.includes(x.advocateLevel)),'Each narrative must identify its fictional advocate seniority profile.');
 assert.equal(unique(reports.map(x=>x.complainant)),300,'Every report needs a distinct fictional complainant.');
-assert.equal(unique(reports.map(x=>x.advocate)),300,'Every report needs a distinct fictional advocate.');
+assert.equal(unique(reports.map(x=>x.advocate)),60,'Every five reports should share one fictional advocate for pattern analysis.');
+assert.ok(reports.slice(0,5).every(x=>x.advocate===reports[0].advocate),'The first five complaints should share one fictional respondent.');
+assert.ok(reports.slice(5,10).every(x=>x.advocate===reports[5].advocate),'The next five complaints should share a second fictional respondent.');
+assert.ok(reports[0].advocate!==reports[5].advocate,'Advocate groups must remain distinct.');
 assert.equal(unique(reports.map(x=>x.narrative)),300,'Every report needs a distinct fact narrative.');
 assert.equal(unique(reports.map(x=>x.caseNumber)),300,'Every report needs a unique synthetic court file reference.');
 assert.ok(unique(reports.map(x=>x.county))>=35,'The dataset must cover a broad spread of counties.');
@@ -20,7 +23,7 @@ assert.equal(unique(reports.map(x=>x.status)),9,'The dataset must exercise all n
 assert.ok(reports.every(x=>x.data.demo_data===true),'Every record must be marked synthetic.');
 assert.ok(reports.every(x=>x.data.s1_email.endsWith('@example.invalid')),'All test email addresses must use the reserved invalid domain.');
 assert.ok(reports.every(x=>!x.data.s2_adv_email),'No advocate test email may be eligible for outbound email.');
-assert.ok(reports.every(x=>x.referencePrefix.startsWith('DEMO-ACC-')),'Every tracking reference must be visibly marked as demo data.');
+assert.ok(reports.every(x=>x.referencePrefix.startsWith('DEMO-ACC-')),'Every fixture must retain a visibly synthetic legacy prefix.');
 assert.ok(reports.every(x=>x.narrative.length>=300),'Each report must contain substantive facts, not a one-line placeholder.');
 assert.ok(COUNTIES.length===47,'The county list must contain 47 entries.');
 assert.ok(COURTS.length>=30,'The court/forum list must contain a broad set of venues.');
@@ -48,10 +51,15 @@ assert.ok(!seeder.includes("response_format:{type:'json_object'}"),'The deprecat
 assert.ok(seeder.indexOf("await probePool.query('SELECT is_demo_data,demo_batch_id FROM cases LIMIT 0')")<seeder.indexOf('const analyses=await buildAnalyses(reports,useAi);'),'Database connectivity and schema must be validated before Groq requests.');
 assert.match(schema,/ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE/);
 assert.match(schema,/ADD COLUMN IF NOT EXISTS demo_batch_id TEXT/);
+assert.match(schema,/ADD COLUMN IF NOT EXISTS demo_sequence INTEGER/);
 assert.doesNotMatch(seeder,/api\.resend\.com|BREVO_API_KEY|RESEND_API_KEY/,'The seeder must not contact an email provider.');
 assert.match(server, /c\.is_demo_data/,'The staff case API must return the synthetic-data flag.');
 assert.match(server, /req\.query\.demo==='demo'/,'The API must support a demo-only register filter.');
 assert.match(server, /req\.query\.demo==='real'/,'The API must support excluding demo records.');
+assert.match(server,/registerTestGenerator/,'The temporary administrator demo generator must be registered.');
+assert.match(server,/DEMO-ACC-\\d\{4\}-\\d\{4\}/,'Public tracking must accept legacy demo references.');
+assert.match(seeder,/const reference='ACC-'/,'New demo cases must receive a tracking-compatible reference.');
+assert.match(seeder,/demo_sequence/,'New demo cases must persist their sequence for resumable generation.');
 assert.match(staff, /id="demoFilter"/,'The staff UI must expose the sample-data filter.');
 assert.match(staff, /DEMO DATA/,'Demo case cards must be visibly labelled.');
 assert.match(staff, /SYNTHETIC TEST DATA/,'The case drawer must identify synthetic records.');
