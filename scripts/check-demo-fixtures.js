@@ -11,10 +11,14 @@ const requiredCategories=['Professional misconduct','Negligence / incompetence',
 for(const category of requiredCategories)assert.ok(SCENARIOS.some(item=>item.category===category),'Missing category: '+category);
 assert.ok(reports.every(x=>x.narrative.includes(x.advocateLevel)),'Each narrative must identify its fictional advocate seniority profile.');
 assert.equal(unique(reports.map(x=>x.complainant)),300,'Every report needs a distinct fictional complainant.');
-assert.equal(unique(reports.map(x=>x.advocate)),60,'Every five reports should share one fictional advocate for pattern analysis.');
-assert.ok(reports.slice(0,5).every(x=>x.advocate===reports[0].advocate),'The first five complaints should share one fictional respondent.');
-assert.ok(reports.slice(5,10).every(x=>x.advocate===reports[5].advocate),'The next five complaints should share a second fictional respondent.');
-assert.ok(reports[0].advocate!==reports[5].advocate,'Advocate groups must remain distinct.');
+const advocateCounts=new Map();
+for(const report of reports)advocateCounts.set(report.advocate,(advocateCounts.get(report.advocate)||0)+1);
+const respondentLoads=[...advocateCounts.values()];
+assert.ok(respondentLoads.length>200,'The batch should use a broad pool of distinct fictional advocates.');
+assert.ok(respondentLoads.filter(n=>n===1).length>respondentLoads.length*0.7,'Most fictional advocates should have only one complaint.');
+assert.ok(respondentLoads.some(n=>n===2),'Some fictional advocates should have two complaints.');
+assert.ok(respondentLoads.some(n=>n===3),'A smaller number of fictional advocates should have three complaints.');
+assert.ok(respondentLoads.every(n=>n<=4),'No synthetic advocate should receive an unrealistic block of dozens of complaints.');
 assert.equal(unique(reports.map(x=>x.narrative)),300,'Every report needs a distinct fact narrative.');
 assert.equal(unique(reports.map(x=>x.caseNumber)),300,'Every report needs a unique synthetic court file reference.');
 assert.ok(unique(reports.map(x=>x.county))>=35,'The dataset must cover a broad spread of counties.');
