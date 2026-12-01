@@ -468,6 +468,7 @@ body.embedded-operations .footer{padding-bottom:28px}
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
 <script>
 let operationsRole=null,operationsUserId=null;
 const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
@@ -491,7 +492,7 @@ function barRows(items,label='label',value='count'){const max=Math.max(1,...item
 let countyMapInstance=null,countyMapLayer=null;
 const normaliseCounty=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 async function renderMap(rows){
- if(!window.L||!window.topojson){$('countyMap').textContent='County map libraries could not be loaded.';return;}
+ if(!window.L||!window.topojson||!window.d3){$('countyMap').textContent='County map libraries could not be loaded.';return;}
  try{
   const response=await fetch('/kenya-counties.topojson');if(!response.ok)throw Error('County boundary data could not be loaded.');
   const topology=await response.json(),features=topojson.feature(topology,topology.objects['counties.final']).features;
@@ -504,8 +505,8 @@ async function renderMap(rows){
    shape.bindPopup('<strong>'+esc(name)+'</strong><br>Total complaints: '+total+'<br>Active matters: '+active);
   }}).addTo(countyMapInstance);
   features.forEach(feature=>{
-   const row=values.get(normaliseCounty(feature.properties.name))||{},total=Number(row.count||0),center=L.geoJSON(feature).getBounds().getCenter();
-   L.circleMarker(center,{radius:Math.min(12,4+Math.sqrt(total)),color:'#fff',weight:1.2,fillColor:'#922b36',fillOpacity:.92}).bindTooltip((feature.properties.name||'County')+' · '+total).addTo(countyMapInstance);
+   const row=values.get(normaliseCounty(feature.properties.name))||{},total=Number(row.count||0),[longitude,latitude]=d3.geoCentroid(feature);
+   L.circleMarker([latitude,longitude],{radius:Math.min(12,4+Math.sqrt(total)),color:'#fff',weight:1.2,fillColor:'#922b36',fillOpacity:.92}).bindTooltip((feature.properties.name||'County')+' · '+total).addTo(countyMapInstance);
   });
   countyMapInstance.fitBounds(countyMapLayer.getBounds(),{padding:[10,10]});
   setTimeout(()=>countyMapInstance.invalidateSize(),100);
