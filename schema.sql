@@ -34,7 +34,9 @@ CREATE INDEX IF NOT EXISTS cases_category_idx ON cases(category);
 -- Explicitly tag synthetic fixtures so a test batch can be audited and removed safely.
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS demo_batch_id TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS demo_sequence INTEGER;
 CREATE INDEX IF NOT EXISTS cases_demo_batch_idx ON cases(demo_batch_id) WHERE is_demo_data=TRUE;
+CREATE UNIQUE INDEX IF NOT EXISTS cases_demo_sequence_unique_idx ON cases(demo_batch_id,demo_sequence) WHERE is_demo_data=TRUE AND demo_sequence IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS case_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
