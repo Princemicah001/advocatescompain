@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Test Generator | ACC</title>
+<style>
+:root{color-scheme:light;--navy:#142b3b;--blue:#29465c;--red:#9b2432;--ink:#202a32;--muted:#66727a;--line:#d9dfe2;--paper:#f4f5f5;--green:#276346;--amber:#805c19}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 Inter,system-ui,-apple-system,Segoe UI,sans-serif}button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
+header{background:var(--navy);color:#fff;border-bottom:4px solid var(--red)}.head{max-width:1080px;margin:auto;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px}.head strong{display:block;font:600 18px Georgia,serif}.head small{display:block;color:#cbd6de;font-size:10px;letter-spacing:.13em;text-transform:uppercase;margin-top:3px}.head a{color:#fff;font-size:12px}
+main{width:min(960px,calc(100% - 32px));margin:34px auto 70px}.eyebrow{font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);font-weight:800}.title{font:600 clamp(27px,4vw,36px)/1.15 Georgia,serif;color:var(--navy);margin:6px 0}.intro{max-width:680px;color:var(--muted);font-size:13px;margin:9px 0 24px}
+.card{background:#fff;border:1px solid var(--line);padding:22px;margin-top:15px}.card h2{font:600 19px Georgia,serif;color:var(--navy);margin:0 0 14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{display:grid;gap:6px}.field label{font-size:11px;font-weight:750;color:#43515a}.field input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #c6ced3;border-radius:3px;background:#fff}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.btn{border:1px solid var(--navy);background:var(--navy);color:#fff;padding:10px 15px;border-radius:3px;font-size:12px;font-weight:750;min-height:42px}.btn:hover{background:var(--blue)}.btn.secondary{background:#fff;color:var(--navy);border-color:#c7d0d5}.btn.stop{background:var(--red);border-color:var(--red)}.btn:disabled{opacity:.45;cursor:not-allowed}.error{color:var(--red);font-size:12px;margin-top:10px}.success{color:var(--green);font-size:12px;margin-top:10px}.note{font-size:11px;color:var(--muted);line-height:1.55}.check{display:flex;align-items:flex-start;gap:9px;margin:14px 0;color:#42515a;font-size:12px}.check input{margin-top:3px;accent-color:var(--navy)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}.stat{background:#f7f8f8;border:1px solid #e2e6e8;padding:12px}.stat span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.07em}.stat strong{display:block;color:var(--navy);font-size:23px;margin-top:4px;font-variant-numeric:tabular-nums}
+.progress{height:9px;background:#e8ecee;overflow:hidden;border-radius:20px;margin:13px 0}.progress>span{display:block;height:100%;width:0;background:var(--navy);transition:width .2s}.statusline{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:#42515a}.case{border-top:1px solid var(--line);margin-top:17px;padding-top:14px}.case b{display:block;color:var(--navy);font-size:13px}.case code{font-size:12px;overflow-wrap:anywhere}.log{margin-top:12px;max-height:230px;overflow:auto;background:#f7f8f8;border:1px solid #e1e6e8;padding:10px;font:11px/1.6 ui-monospace,monospace;color:#43515a;white-space:pre-wrap}
+@media(max-width:620px){main{margin-top:22px}.card{padding:16px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.head{padding:14px 16px}}
+</style>
+</head>
+<body>
+<header><div class="head"><div><strong>Advocates Complaints Commission</strong><small>Restricted test environment · Synthetic data generator</small></div><a href="/staff">Staff portal</a></div></header>
+<main>
+ <div class="eyebrow">Administrative tools</div><h1 class="title">Demo complaint generator</h1>
+ <p class="intro">Generate fictional complaints one at a time. Each record is fully committed to the database before the next report is requested. Stop safely between records and resume the same batch later.</p>
+ <section class="card" id="loginCard">
+  <h2>Administrator sign in</h2>
+  <form id="loginForm" class="grid">
+   <div class="field"><label for="email">Administrator email</label><input id="email" type="email" autocomplete="username" required></div>
+   <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+   <div class="row" style="grid-column:1/-1"><button class="btn" id="loginButton">Sign in</button><span class="note">Use your existing staff administrator credentials. No credentials are stored by this page.</span></div>
+  </form><div id="loginMessage" role="status"></div>
+ </section>
+ <section class="card hidden" id="generatorCard">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Generation controls</h2><button class="btn secondary" id="logoutButton" type="button">Sign out</button></div>
+  <p class="note">All names, firms, allegations, transactions, dates, case references and evidence are synthetic. No complainant, advocate or administrator email is sent.</p>
+  <form id="startForm">
+   <div class="grid">
+    <div class="field"><label for="count">Total complaints in this batch (1–300)</label><input id="count" type="number" min="1" max="300" value="100" required></div>
+    <div class="field"><label>Generation method</label><div class="check" style="margin:8px 0 0"><input id="useAi" type="checkbox" checked><label for="useAi">AI-assisted detailed narrative and classification (one Groq request per complaint)</label></div></div>
+   </div>
+   <div class="row" style="margin-top:14px"><button class="btn" id="startButton">Start generation</button><button class="btn stop" id="stopButton" type="button" disabled>Stop after current case</button><button class="btn secondary" id="resetButton" type="button">Reset this test batch</button></div>
+  </form>
+  <div id="generatorMessage" role="status"></div>
+  <div class="stats">
+   <div class="stat"><span>Committed</span><strong id="completed">0</strong></div>
+   <div class="stat"><span>Target</span><strong id="target">0</strong></div>
+   <div class="stat"><span>Remaining</span><strong id="remaining">0</strong></div>
+   <div class="stat"><span>Progress</span><strong id="percent">0%</strong></div>
+  </div>
+  <div class="progress" role="progressbar" aria-label="Generation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar"><span id="progressFill"></span></div>
+  <div class="statusline"><span id="runState">Ready</span><span id="mode">No generation yet</span></div>
+  <div class="case" id="lastCase"><span class="note">The latest committed case will appear here.</span></div>
+  <div class="log" id="log" aria-live="polite">Waiting for administrator sign in.</div>
+ </section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let token='',polling=null,lastLog='';
+function message(id,text,type='error'){$(id).className=type;$(id).textContent=text||'';}
+async function api(url,options={}){const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data;}
+function log(text){if(!text||text===lastLog)return;lastLog=text;$('log').textContent=new Date().toLocaleTimeString()+'  '+text+'\n'+$('log').textContent;}
+function render(data){
+ $('completed').textContent=data.completed??0;$('target').textContent=data.target??0;$('remaining').textContent=data.remaining??0;$('percent').textContent=(data.progress??0)+'%';
+ $('progressFill').style.width=(data.progress??0)+'%';$('progressBar').setAttribute('aria-valuenow',String(data.progress??0));
+ $('runState').textContent=data.running?'Generating case '+(data.current_sequence||((data.completed||0)+1))+'…':(data.last_error?'Stopped after an error':data.target&&data.completed>=data.target?'Completed':'Stopped / ready');
+ $('mode').textContent=data.ai_enabled?'AI-assisted generation':'Fixture-based generation';
+ $('startButton').disabled=!!data.running;$('stopButton').disabled=!data.running;
+ if(data.last_case){const c=data.last_case;$('lastCase').innerHTML='<b>Last committed case · #'+Number(c.sequence)+'</b><p>'+String(c.category||'')+' · '+String(c.status||'')+' · '+String(c.advocate||'')+'</p><code>'+String(c.reference||'')+'</code><p class="note">'+String(c.firm||'')+' · '+(c.ai_generated?'AI-generated narrative':'Fixture narrative fallback')+' · '+Number(c.documents||0)+' synthetic evidence file(s)</p>';}
+ if(data.last_error){message('generatorMessage',data.last_error,'error');log('ERROR: '+data.last_error);}
+ else if(data.message){message('generatorMessage',data.message,'success');}
+ if(data.last_case)log('Committed case '+data.last_case.sequence+': '+data.last_case.reference+' ('+(data.last_case.ai_generated?'AI':'fixture fallback')+').');
+}
+async function refresh(){if(!token)return;try{const data=await api('/api/test/status');render(data);if(!data.running&&polling){clearInterval(polling);polling=null;}}catch(error){if(error.message.includes('session')||error.message.includes('Authentication'))logout();else message('generatorMessage',error.message,'error');}}
+function startPolling(){if(polling)clearInterval(polling);polling=setInterval(refresh,2000);refresh();}
+function logout(){token='';if(polling)clearInterval(polling);polling=null;$('generatorCard').classList.add('hidden');$('loginCard').classList.remove('hidden');$('password').value='';message('loginMessage','');}
+$('loginForm').addEventListener('submit',async event=>{event.preventDefault();$('loginButton').disabled=true;message('loginMessage','Signing in…','success');try{const result=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})});if(result.user?.role!=='admin')throw new Error('This page is restricted to administrator accounts.');token=result.token;$('loginCard').classList.add('hidden');$('generatorCard').classList.remove('hidden');$('log').textContent='Administrator session established.\n';lastLog='';startPolling();}catch(error){message('loginMessage',error.message,'error');}finally{$('loginButton').disabled=false;}});
+$('startForm').addEventListener('submit',async event=>{event.preventDefault();$('startButton').disabled=true;message('generatorMessage','Starting…','success');try{const data=await api('/api/test/start',{method:'POST',body:JSON.stringify({count:Number($('count').value),ai:$('useAi').checked})});render(data);log(data.message);startPolling();}catch(error){message('generatorMessage',error.message,'error');$('startButton').disabled=false;}});
+$('stopButton').addEventListener('click',async()=>{ $('stopButton').disabled=true;try{const data=await api('/api/test/stop',{method:'POST',body:'{}'});render(data);log(data.message);startPolling();}catch(error){message('generatorMessage',error.message,'error');}});
+$('resetButton').addEventListener('click',async()=>{if(!confirm('Permanently delete only the synthetic test-generator batch ACC-TEST-GENERATOR-V1?'))return;try{const data=await api('/api/test/reset',{method:'POST',body:JSON.stringify({confirm:'ACC-TEST-GENERATOR-V1'})});render(data);log('Test batch reset. Deleted '+data.deleted+' cases.');}catch(error){message('generatorMessage',error.message,'error');}});
+$('logoutButton').addEventListener('click',logout);
+</script>
+</body>
+</html>
