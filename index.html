@@ -605,9 +605,9 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
 .acc-skip-link{position:fixed;top:8px;left:8px;z-index:120;padding:10px 14px;background:#142b3b;color:#fff;border:2px solid #fff;transform:translateY(-160%);font-weight:700}
 .acc-skip-link:focus{transform:translateY(0)}
 .acc-a11y{position:fixed;top:max(13px,env(safe-area-inset-top));right:13px;z-index:110;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.acc-a11y-fab{width:28px;height:28px;min-height:28px;padding:0;display:grid;place-items:center;border:1px solid #ffffff9c;border-radius:5px;background:#142b3b;color:#fff;box-shadow:0 2px 9px #10283a38}
+.acc-a11y-fab{width:24px;height:24px;min-height:24px;padding:0;display:grid;place-items:center;border:1px solid #ffffff9c;border-radius:5px;background:#142b3b;color:#fff;box-shadow:0 2px 9px #10283a38}
 .acc-a11y-fab:hover,.acc-a11y-fab:focus-visible{background:#8e1f2b;color:#fff}
-.acc-a11y-fab svg{width:16px;height:16px;stroke-width:2.2}
+.acc-a11y-fab svg{width:14px;height:14px;stroke-width:2.2}
 .acc-a11y-fab-label{display:none!important}
 .acc-a11y-panel{width:min(370px,calc(100vw - 24px));max-height:min(82vh,720px);overflow:auto;padding:0;background:#fff;color:#202a32;border:1px solid #c9d0d5;border-top:3px solid #142b3b;border-radius:7px;box-shadow:0 16px 46px #0d1e2b35}
 .acc-a11y-panel.hidden{display:none}
@@ -668,7 +668,7 @@ html.acc-reduce-motion *,html.acc-reduce-motion *::before,html.acc-reduce-motion
 html.acc-reading-guide #accReadingGuide{display:block}
 @media(max-width:640px){
  .acc-a11y{top:max(10px,env(safe-area-inset-top));right:10px}
- .acc-a11y-fab{width:28px;height:28px;min-height:28px}
+ .acc-a11y-fab{width:24px;height:24px;min-height:24px}
  .acc-a11y-panel{width:min(360px,calc(100vw - 20px));max-height:78vh}
  .acc-a11y-panel-head{padding:13px}
  .acc-a11y-group{padding:11px 13px}
@@ -726,7 +726,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     <strong id="accA11yTitle">Accessibility tools</strong>
                     <small>Adjust this page to suit the way you read and navigate.</small>
                 </div>
-                <button type="button" class="acc-a11y-close" onclick="toggleAccA11y(false)" aria-label="Close accessibility tools"><i data-lucide="x" aria-hidden="true"></i></button>
+                <button type="button" class="acc-a11y-close" onclick="toggleAccA11y(false,true)" aria-label="Close accessibility tools"><i data-lucide="x" aria-hidden="true"></i></button>
             </div>
 
             <div class="acc-a11y-group">
@@ -1990,11 +1990,11 @@ html.acc-reading-guide #accReadingGuide{display:block}
    synth.speak(utterance);
   };next();
  }
- window.toggleAccA11y=function(force){
+ window.toggleAccA11y=function(force,returnFocus){
   const panel=byId('accA11yPanel'),button=byId('accA11yToggle');if(!panel||!button)return;
   const open=typeof force==='boolean'?force:panel.classList.contains('hidden');
   panel.classList.toggle('hidden',!open);button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close accessibility tools':'Open accessibility tools');
-  if(open)byId('accSpeechGender')?.focus();else if(force===false)button.focus({preventScroll:true});
+  if(open)byId('accSpeechGender')?.focus();else if(returnFocus)button.focus({preventScroll:true});
  };
  window.accChangeFont=function(direction){fontScale=Math.max(.85,Math.min(1.5,Math.round((fontScale+direction*.05)*100)/100));document.documentElement.style.fontSize=(16*fontScale)+'px';const out=byId('accFontValue');if(out)out.textContent=Math.round(fontScale*100)+'%';};
  window.accResetFont=function(){fontScale=1;document.documentElement.style.fontSize='16px';const out=byId('accFontValue');if(out)out.textContent='100%';};
@@ -2034,7 +2034,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
   if(found&&document.documentElement.classList.contains('acc-reading-guide')){const rect=found.element.getBoundingClientRect(),guide=byId('accReadingGuide');if(guide)guide.style.top=Math.round(rect.top+Math.min(rect.height,28))+'px';}
  });
  document.addEventListener('pointermove',event=>{if(!document.documentElement.classList.contains('acc-reading-guide'))return;const guide=byId('accReadingGuide');if(guide)guide.style.top=Math.round(event.clientY)+'px';});
- document.addEventListener('keydown',event=>{if(event.key==='Escape')window.toggleAccA11y(false);});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')window.toggleAccA11y(false,true);});
  document.addEventListener('click',event=>{const root=byId('accA11y');if(root&&!root.contains(event.target))window.toggleAccA11y(false);});
  if(speech()){window.accRefreshVoices();speech().addEventListener?.('voiceschanged',window.accRefreshVoices);speech().onvoiceschanged=window.accRefreshVoices;}
 })();
