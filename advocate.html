@@ -94,6 +94,10 @@ let token=localStorage.getItem(TOKEN_KEY),currentUser=null,currentMatter=null;
 const $=id=>document.getElementById(id);
 const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary referral'}[s]||s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(message,type='info'){
+ let host=document.getElementById('accToastHost');if(!host){host=document.createElement('div');host.id='accToastHost';host.setAttribute('aria-live','polite');host.style.cssText='position:fixed;right:18px;bottom:18px;z-index:10050;display:grid;gap:8px;width:min(380px,calc(100vw - 28px));';document.body.appendChild(host);}
+ const item=document.createElement('div');item.textContent=String(message||'');item.setAttribute('role','status');item.style.cssText='padding:13px 15px;border:1px solid #d9d6ce;border-left:4px solid '+(type==='error'?'#922b36':type==='success'?'#27634a':'#a98342')+';background:#fff;color:#202a32;box-shadow:0 8px 28px #142b3b20;font:13px/1.5 Arial,sans-serif;';host.appendChild(item);setTimeout(()=>item.remove(),5200);
+}
 async function api(path,options={}){
  const response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});
  const data=await response.json().catch(()=>({}));
@@ -157,7 +161,7 @@ async function openMatter(id){
 function closeMatter(){currentMatter=null;$('matterView').classList.add('hidden');$('caseList').classList.remove('hidden');}
 async function downloadDisclosure(caseId,documentId,name){
  try{const response=await fetch(API+'/advocate/cases/'+encodeURIComponent(caseId)+'/disclosures/'+encodeURIComponent(documentId),{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw Error('This document is no longer available to your account.');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
- catch(error){alert(error.message);}
+ catch(error){toast(error.message);}
 }
 async function submitResponse(event){
  event.preventDefault();const form=event.currentTarget,button=$('submitButton'),message=$('submissionMessage');
