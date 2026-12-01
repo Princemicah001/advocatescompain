@@ -975,15 +975,15 @@ app.get('/api/public/statistics',async(req,res)=>{
    pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases,COUNT(*) FILTER(WHERE is_demo_data=FALSE)::int real_cases FROM cases"),
    pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
    pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
-   pool.query("SELECT COALESCE(NULLIF(BTRIM(county),''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases FROM cases GROUP BY 1 ORDER BY total DESC"),
+   pool.query("SELECT COALESCE(NULLIF(BTRIM(county),''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases FROM cases GROUP BY 1 ORDER BY total DESC"),
    pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC')
   ]);
   res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
   const totals=summary.rows[0];
   res.json({
-   counts:{total:totals.total,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn,synthetic:totals.demo_cases},
+   counts:{total:totals.total,intake:totals.intake,in_progress:totals.in_progress,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn,synthetic:totals.demo_cases},
    totals:{total:totals.total,active:totals.current,resolved:totals.processed,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn},
-   byCounty:counties.rows.map(row=>({label:row.county,total:row.total,count:row.total,current:row.current,processed:row.processed,demo_cases:row.demo_cases})),
+   byCounty:counties.rows.map(row=>({label:row.county,total:row.total,count:row.total,intake:row.intake,in_progress:row.in_progress,current:row.current,processed:row.processed,withdrawn:row.withdrawn,demo_cases:row.demo_cases})),
    byCategory:categories.rows.map(row=>({label:row.category,count:row.count})),
    monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:row.processed})),
    categories:categories.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),
