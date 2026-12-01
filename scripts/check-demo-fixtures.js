@@ -40,11 +40,11 @@ assert.match(seeder,/--confirm-demo-seed/,'Seeding must require explicit confirm
 assert.match(seeder,/DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=\$1/,'Reset must be limited to the selected synthetic batch.');
 assert.match(seeder,/emails_sent:0/,'Seeding must explicitly report that it sends no emails.');
 assert.match(seeder,/case_documents/,'The seeder should create encrypted synthetic evidence documents.');
-assert.match(seeder,/INSERT INTO cases\\(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,assigned_to,received_at,updated_at,due_at,resolved_at,is_demo_data,demo_batch_id,demo_sequence\\)/,'The generator must insert and tag the parent case before dependent records.');
-assert.match(seeder,/const caseId=caseResult\\.rows\\[0\\]\\.id/,'The generator must use the UUID returned by the parent case insert.');
-assert.match(seeder,/INSERT INTO case_tasks\\(/,'The generator must create operational review tasks for each synthetic case.');
-assert.match(seeder,/INSERT INTO case_events\\(/,'The generator must create a case event timeline.');
-assert.match(seeder,/INSERT INTO case_workflow_transitions\\(/,'The generator must persist synthetic status transitions.');
+assert.match(seeder,/INSERT INTO cases\(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,assigned_to,received_at,updated_at,due_at,resolved_at,is_demo_data,demo_batch_id,demo_sequence\)/,'The generator must insert and tag the parent case before dependent records.');
+assert.match(seeder,/const caseId=caseResult\.rows\\[0\\]\.id/,'The generator must use the UUID returned by the parent case insert.');
+assert.match(seeder,/INSERT INTO case_tasks\(/,'The generator must create operational review tasks for each synthetic case.');
+assert.match(seeder,/INSERT INTO case_events\(/,'The generator must create a case event timeline.');
+assert.match(seeder,/INSERT INTO case_workflow_transitions\(/,'The generator must persist synthetic status transitions.');
 assert.ok(seeder.indexOf('INSERT INTO cases(reference')<seeder.indexOf('INSERT INTO case_documents('),'The parent case must be inserted before its evidence documents.');
 assert.ok(seeder.indexOf('INSERT INTO cases(reference')<seeder.indexOf('INSERT INTO case_scores('),'The parent case must be inserted before its operational score.');
 
