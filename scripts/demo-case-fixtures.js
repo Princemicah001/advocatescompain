@@ -225,7 +225,8 @@ function buildAdvocateAssignments(count){
   }
   return slots;
 }
-let ADVOCATE_ASSIGNMENTS=buildAdvocateAssignments(300);\nfunction generateDemoCases(count=300){
+let ADVOCATE_ASSIGNMENTS=buildAdvocateAssignments(300);
+function generateDemoCases(count=300){
   if(!Number.isInteger(count)||count<1||count>1000)throw new Error('Demo count must be between 1 and 1000.');
   ADVOCATE_ASSIGNMENTS=buildAdvocateAssignments(count);\n  return Array.from({length:count},(_,index)=>buildDemoCase(index));
 }
