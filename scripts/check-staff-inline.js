@@ -69,6 +69,7 @@ assert.match(server, /crypto\.timingSafeEqual/,
 assert.match(server, /crypto\.randomInt\(100000,1000000\)/,
   'Tracking OTPs must be cryptographically generated six-digit codes.');
 
+const staff = read('staff.html');
 const operations = read('operations.html');
 const operationsJs = read('operations.js');
 assert.match(operations, /L\.geoJSON\(features/,
