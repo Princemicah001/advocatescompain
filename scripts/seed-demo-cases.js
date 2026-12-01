@@ -107,10 +107,9 @@ function validateAiResult(item,report){
   const generatedDetails=clean(item.complaint_details,9000);
   const facts=Array.isArray(item.facts)?item.facts.slice(0,6).map(x=>clean(x,350)).filter(Boolean):[];
   const chronology=Array.isArray(item.chronology)?item.chronology.slice(0,5).map(x=>clean(x,350)).filter(Boolean):[];
-  if(generatedDetails.length>=350){
-    report.data.s5_complaint_details='SYNTHETIC TRAINING SAMPLE ONLY. '+generatedDetails;
-    report.narrative=report.data.s5_complaint_details;
-  }
+  if(generatedDetails.length<350||facts.length<3||chronology.length<3)return null;
+  report.data.s5_complaint_details='SYNTHETIC TRAINING SAMPLE ONLY. '+generatedDetails;
+  report.narrative=report.data.s5_complaint_details;
   report.data.demo_generated_facts=facts;
   report.data.demo_chronology=chronology;
   report.data.demo_evidence_summary=clean(item.evidence_summary,900);
