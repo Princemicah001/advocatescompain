@@ -27,4 +27,4 @@ assert.match(page,/Stop after current case/,'The UI must expose a safe stop acti
 assert.match(page,/ACC-TEST-GENERATOR-V1/,'The reset UI must identify the exact isolated batch.');
 assert.match(tracking,/pendingWithdrawal=\(data\.requests\|\|\[\]\)\.some/,'Tracking must calculate withdrawal state before using it.');
 assert.match(tracking,/DEMO-ACC-\\d\{4\}-\\d\{4\}/,'Tracking UI must accept legacy generated demo references.');
-process.stdout.write('Test generator checks passed: admin-only controls, sequential commits, safe stop/reset, AI facts and chronology, no email, and tracking regression.\\n');
+process.stdout.write('Test generator checks passed: admin-only controls, sequential commits, safe stop/reset, AI facts and chronology, no email, and tracking regression.\n');
