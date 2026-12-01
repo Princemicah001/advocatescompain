@@ -118,8 +118,12 @@ assert.doesNotMatch(server, /INSERT INTO notifications\(case_id,recipient,subjec
 assert.match(server, /ON CONFLICT\(email\) DO NOTHING RETURNING id/,
   'Admin bootstrap must not reset or reactivate an existing account on each restart.');
 
-assert.match(server, /WHERE is_demo_data=FALSE/,
-  'Public statistics must exclude synthetic demo records.');
+assert.match(server, /COUNT\(\*\) FILTER\(WHERE is_demo_data=TRUE\)/,
+  'Public statistics must count tagged synthetic demonstration records separately.');
+assert.match(server, /COUNT\(\*\) FILTER\(WHERE is_demo_data=FALSE\)/,
+  'Public statistics must also expose the count of non-demo records.');
+assert.match(server, /includes_synthetic_data/,
+  'Public statistics must disclose when synthetic records are included in aggregate totals.');
 assert.match(agent, /c\.is_demo_data/);
 assert.match(agent, /status NOT IN \('Resolved','Closed','Withdrawn'\)/,
   'Agent queues must not count concluded cases as active work.');
