@@ -254,6 +254,22 @@
             *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}
         }
 
+
+/* Keep every primary navigation destination visible in one horizontal strip. */
+.acc-service-nav-inner{display:block!important;padding:0!important;min-height:0!important}
+.acc-nav-links{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;width:100%;min-width:0;overflow:visible!important}
+.acc-nav-links a{display:flex!important;justify-content:center;text-align:center;align-items:center;min-width:0;min-height:52px;padding:8px 5px!important;border-right:1px solid #dedbd3;border-radius:0!important;white-space:normal!important;overflow-wrap:anywhere;font-size:13px!important;line-height:1.25}
+.acc-nav-links a:first-child{padding-left:5px!important}
+.acc-nav-links a:last-child{border-right:0}
+@media(max-width:640px){
+  .acc-service-nav-inner{overflow:visible!important}
+  .acc-nav-links{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+  .acc-nav-links a{min-height:54px;padding:6px 2px!important;font-size:10px!important;line-height:1.2;overflow-wrap:normal;word-break:normal}
+}
+@media(max-width:380px){
+  .acc-nav-links a{font-size:9px!important;padding-left:1px!important;padding-right:1px!important}
+}
+
 /* Mobile-first responsive hardening */
 *,*::before,*::after{box-sizing:border-box}
 html,body{width:100%;max-width:100%;overflow-x:hidden}
@@ -892,7 +908,10 @@ html.acc-reading-guide #accReadingGuide{display:block}
             <div class="acc-service-nav-inner">
                 <div class="acc-nav-links">
                     <a href="#home">Home</a>
-                    <a href="#filing-guidelines">About</a>
+                    <a href="#filing-guidelines">About ACC</a>
+                    <a href="#complaint-scope">What ACC handles</a>
+                    <a href="#how-to-complain">Filing Guide</a>
+                    <a href="#complaint-tracking">Track Complaint</a>
                     <a href="#acc-contact">Contact</a>
                 </div>
 
