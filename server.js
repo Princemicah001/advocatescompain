@@ -974,7 +974,7 @@ app.get('/api/public/statistics',async(req,res)=>{
   const [summary,categories,monthly,counties,statuses]=await Promise.all([
    pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases,COUNT(*) FILTER(WHERE is_demo_data=FALSE)::int real_cases FROM cases"),
    pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
-   pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
+   pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*) FILTER(WHERE status='Received')::int count,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
    pool.query("SELECT COALESCE(NULLIF(BTRIM(county),''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases FROM cases GROUP BY 1 ORDER BY total DESC"),
    pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC')
   ]);
@@ -985,7 +985,7 @@ app.get('/api/public/statistics',async(req,res)=>{
    totals:{total:totals.total,active:totals.current,resolved:totals.processed,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn},
    byCounty:counties.rows.map(row=>({label:row.county,total:row.total,count:row.total,current:row.current,processed:row.processed,demo_cases:row.demo_cases})),
    byCategory:categories.rows.map(row=>({label:row.category,count:row.count})),
-   monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:0})),
+   monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:row.processed})),
    categories:categories.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),
    includes_synthetic_data:Number(totals.demo_cases)>0,
    disclaimer:'Aggregated prototype statistics only. Totals include synthetic demonstration records where present and are not official Commission statistics.'
