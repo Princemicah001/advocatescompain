@@ -224,7 +224,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer'),async(req,res)=>{
   const to=clean(req.body.to_status,40),reason=clean(req.body.reason,1200);
   if(reason.length<10)return res.status(400).json({error:'Record a reason of at least ten characters for the stage transition.'});
-  const client=await pool.connect();let committed=false,caseEmail=null,reference=null,from=null,updated=null,isDemoCase=false;
+  const client=await pool.connect();let committed=false,caseEmail=null,notificationId=null,emailSubject=null,emailBody=null,reference=null,from=null,updated=null,isDemoCase=false;
   try{
    await client.query('BEGIN');
    const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
