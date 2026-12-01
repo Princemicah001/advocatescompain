@@ -51,6 +51,8 @@ assert.match(statsRoute, /byCounty:/, 'Public statistics must expose county-leve
 assert.match(landing, /fetch\('\/api\/public\/statistics'/, 'The public dashboard must load live aggregate statistics.');
 assert.match(landing, /publicCountyMap/, 'The public statistics area must contain the Kenya county map.');
 assert.match(landing, /topojson\.feature/, 'The public map must render actual county boundary geometry.');
+assert.match(landing, /d3\.geoCentroid/, 'Public county markers must use geographic centroids.');
+
 
 const topology = JSON.parse(read('public/kenya-counties.topojson'));
 assert.equal(topology.type, 'Topology', 'The Kenya boundary asset must be valid TopoJSON.');
