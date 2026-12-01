@@ -59,6 +59,19 @@ const $=id=>document.getElementById(id);
 let token='',polling=null,lastLog='';
 function escapeHtml(value){return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function message(id,text,type='error'){$(id).className=type;$(id).textContent=text||'';}
+function notify(text,type='info'){
+ let host=document.getElementById('accToastHost');if(!host){host=document.createElement('div');host.id='accToastHost';host.setAttribute('aria-live','polite');host.style.cssText='position:fixed;right:18px;bottom:18px;z-index:10050;display:grid;gap:8px;width:min(380px,calc(100vw - 28px));';document.body.appendChild(host);}
+ const item=document.createElement('div');item.textContent=String(text||'');item.setAttribute('role','status');item.style.cssText='padding:13px 15px;border:1px solid #d9dfe2;border-left:4px solid '+(type==='error'?'#9b2432':type==='success'?'#276346':'#a98342')+';background:#fff;color:#202a32;box-shadow:0 8px 28px #142b3b20;font:13px/1.5 Arial,sans-serif;';host.appendChild(item);setTimeout(()=>item.remove(),5200);
+}
+function confirmDialog(message,title='Confirm reset'){
+ return new Promise(resolve=>{
+  const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:10060;background:#142b3b88;display:grid;place-items:center;padding:18px;';
+  overlay.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="accConfirmTitle" style="width:min(440px,100%);background:#fff;border:1px solid #d9dfe2;padding:22px;box-shadow:0 20px 60px #0003"><h2 id="accConfirmTitle" style="margin:0 0 9px;color:#142b3b;font-size:18px">'+escapeHtml(title)+'</h2><p style="margin:0;color:#58636c;font-size:13px;line-height:1.6">'+escapeHtml(message)+'</p><div style="display:flex;justify-content:flex-end;gap:9px;margin-top:20px"><button type="button" data-choice="no" class="btn secondary">Cancel</button><button type="button" data-choice="yes" class="btn stop">Reset batch</button></div></section>';
+  const finish=value=>{overlay.remove();resolve(value);};overlay.addEventListener('click',event=>{if(event.target===overlay)finish(false);});
+  overlay.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>finish(button.dataset.choice==='yes')));
+  document.body.appendChild(overlay);overlay.querySelector('[data-choice="no"]').focus();
+ });
+}
 async function api(url,options={}){const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data;}
 function log(text){if(!text||text===lastLog)return;lastLog=text;$('log').textContent=new Date().toLocaleTimeString()+'  '+text+'\n'+$('log').textContent;}
 function render(data){
@@ -78,7 +91,7 @@ function logout(){token='';if(polling)clearInterval(polling);polling=null;$('gen
 $('loginForm').addEventListener('submit',async event=>{event.preventDefault();$('loginButton').disabled=true;message('loginMessage','Signing in…','success');try{const result=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})});if(result.user?.role!=='admin')throw new Error('This page is restricted to administrator accounts.');token=result.token;$('loginCard').classList.add('hidden');$('generatorCard').classList.remove('hidden');$('log').textContent='Administrator session established.\n';lastLog='';startPolling();}catch(error){message('loginMessage',error.message,'error');}finally{$('loginButton').disabled=false;}});
 $('startForm').addEventListener('submit',async event=>{event.preventDefault();$('startButton').disabled=true;message('generatorMessage','Starting…','success');try{const data=await api('/api/test/start',{method:'POST',body:JSON.stringify({count:Number($('count').value),ai:$('useAi').checked})});render(data);log(data.message);startPolling();}catch(error){message('generatorMessage',error.message,'error');$('startButton').disabled=false;}});
 $('stopButton').addEventListener('click',async()=>{ $('stopButton').disabled=true;try{const data=await api('/api/test/stop',{method:'POST',body:'{}'});render(data);log(data.message);startPolling();}catch(error){message('generatorMessage',error.message,'error');}});
-$('resetButton').addEventListener('click',async()=>{if(!confirm('Permanently delete only the synthetic test-generator batch ACC-TEST-GENERATOR-V1?'))return;try{const data=await api('/api/test/reset',{method:'POST',body:JSON.stringify({confirm:'ACC-TEST-GENERATOR-V1'})});render(data);log('Test batch reset. Deleted '+data.deleted+' cases.');}catch(error){message('generatorMessage',error.message,'error');}});
+$('resetButton').addEventListener('click',async()=>{if(!await confirmDialog('Permanently delete only the synthetic test-generator batch ACC-TEST-GENERATOR-V1?'))return;try{const data=await api('/api/test/reset',{method:'POST',body:JSON.stringify({confirm:'ACC-TEST-GENERATOR-V1'})});render(data);log('Test batch reset. Deleted '+data.deleted+' cases.');}catch(error){message('generatorMessage',error.message,'error');}});
 $('logoutButton').addEventListener('click',logout);
 </script>
 </body>
