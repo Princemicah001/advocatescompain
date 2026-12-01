@@ -123,10 +123,14 @@ function buildDemoCase(index){
   const middle=MIDDLE_NAMES[Math.floor(index/FIRST_NAMES.length)%MIDDLE_NAMES.length];
   const surname=SURNAMES[(index*7+Math.floor(index/3))%SURNAMES.length];
   const complainant='DEMO PERSON '+pad(n,3)+' — '+first+' '+middle+' '+surname;
-  const advocateFirst=ADVOCATE_FIRST[(index*5+scenario.id)%ADVOCATE_FIRST.length];
-  const advocateLast=ADVOCATE_LAST[(index*9+variant)%ADVOCATE_LAST.length];
-  const advocate='DEMO ADVOCATE '+pad(n,3)+' — '+advocateFirst+' '+advocateLast;
-  const firm='Fictional '+['Mwangaza','Bahari','Kivuli','Tendaji','Jasiri','Tulia','Nuru','Wema','Salama','Kioni'][index%10]+' Legal Practice '+pad(Math.floor(index/4)+1,3)+' (TEST)';
+  // Five complaints share one fictional advocate; two advocates share a fictional firm.
+  // This intentionally creates repeat-respondent patterns for conflict, workload and trend testing.
+  const advocateGroup=Math.floor(index/5);
+  const firmGroup=Math.floor(advocateGroup/2);
+  const advocateFirst=ADVOCATE_FIRST[(advocateGroup*5+scenario.id)%ADVOCATE_FIRST.length];
+  const advocateLast=ADVOCATE_LAST[(advocateGroup*9+variant)%ADVOCATE_LAST.length];
+  const advocate='DEMO ADVOCATE GROUP '+pad(advocateGroup+1,3)+' — '+advocateFirst+' '+advocateLast;
+  const firm='Fictional '+['Mwangaza','Bahari','Kivuli','Tendaji','Jasiri','Tulia','Nuru','Wema','Salama','Kioni'][firmGroup%10]+' Legal Practice '+pad(firmGroup+1,3)+' (TEST)';
   const extra=VARIANT_FACTS[(index*3+variant)%VARIANT_FACTS.length];
   const tokens={amount:money(amount),date1:shortDate(date1),date2:shortDate(date2),date3:shortDate(date3),days:String(14+((index*23)%420)),parcel:parcel,caseNo:caseNo,court:court.name,county:county,fileRef:fileRef,receipt:receipt,deceased:'DEMO ESTATE '+pad(300+index,4),variantFact:extra};
   const seniority=SENIORITY[index%SENIORITY.length];
@@ -202,4 +206,4 @@ function generateDemoCases(count=300){
   return Array.from({length:count},(_,index)=>buildDemoCase(index));
 }
 
-module.exports={COUNTIES,COURTS,SCENARIOS,generateDemoCases};
+module.exports={COUNTIES,COURTS,SCENARIOS,buildDemoCase,generateDemoCases};
