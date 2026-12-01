@@ -178,6 +178,11 @@ input{min-height:46px}
    <input id="reference" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ACC-2026-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" maxlength="48" required>
    <button class="primary" id="lookupButton">Open case</button>
   </form>
+  <form id="otpForm" class="lookup-row hidden" style="margin-top:12px" autocomplete="one-time-code">
+   <label class="field" style="flex:1;margin:0"><span>Six-digit email verification code</span><input id="trackingOtp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-label="Six-digit verification code"></label>
+   <button class="primary" id="verifyOtpButton" type="submit">Verify and open</button>
+  </form>
+  <div id="otpHelp" class="help hidden" role="status">A one-time code has been sent to the complainant email address recorded on this case. It expires in 24 hours.</div>
   <div id="lookupMessage" class="error" role="status"></div>
   <div class="access-note">Keep this reference private. Anyone who has it may be able to access the case-tracking information. Do not post it publicly or share it with untrusted people.</div>
  </section>
@@ -256,13 +261,14 @@ input{min-height:46px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-let currentReference='',currentCase=null;
+let currentReference='',currentCase=null,trackingToken=sessionStorage.getItem('acc_tracking_token')||'';
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateTime=value=>value?new Date(value).toLocaleString():'Not recorded';
 const dateOnly=value=>value?new Date(value).toLocaleDateString():'Not recorded';
 const refPattern=/^(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})$/i;
 async function request(path,options={}){
- const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})},cache:'no-store'});
+ const headers={'Content-Type':'application/json',...(trackingToken?{Authorization:'Bearer '+trackingToken}:{}),...(options.headers||{})};
+ const response=await fetch(path,{...options,headers,cache:'no-store'});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.error||'The request could not be completed.');
  return data;
@@ -344,22 +350,49 @@ async function openCase(reference){
  const ref=String(reference||'').replace(/\s+/g,'').trim().toUpperCase();
  const changingCase=!!currentReference&&currentReference!==ref;
  if(!refPattern.test(ref)){setMessage('lookupMessage','Enter the complete tracking reference shown on your receipt.');return;}
- const button=$('lookupButton');button.disabled=true;button.textContent='Opening…';
+ const button=$('lookupButton');button.disabled=true;button.textContent='Checking…';
  setMessage('lookupMessage','');
  try{
+  if(changingCase){trackingToken='';sessionStorage.removeItem('acc_tracking_token');}
+  if(!trackingToken){
+   await request('/api/public/track/'+encodeURIComponent(ref)+'/otp/request',{method:'POST',body:'{}'});
+   $('otpForm').classList.remove('hidden');$('otpHelp').classList.remove('hidden');
+   $('trackingOtp').value='';$('trackingOtp').focus();
+   currentReference=ref;$('reference').value=ref;
+   setMessage('lookupMessage','Verification code requested. Check the complainant email address recorded on the complaint.','success');
+   return;
+  }
   const data=await request('/api/public/track/'+encodeURIComponent(ref));
   if(changingCase){$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));}
   currentReference=ref;renderCase(data);
+  $('otpForm').classList.add('hidden');$('otpHelp').classList.add('hidden');
   $('reference').value=ref;
   $('portal').scrollIntoView({behavior:'smooth',block:'start'});
- }catch(error){setMessage('lookupMessage',error.message);}
- finally{button.disabled=false;button.textContent='Open case';}
+ }catch(error){
+  if(error.message.includes('session has expired')||error.message.includes('Verify your email')){
+   trackingToken='';sessionStorage.removeItem('acc_tracking_token');
+  }
+  setMessage('lookupMessage',error.message);
+ }finally{button.disabled=false;button.textContent='Open case';}
 }
+$('otpForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const code=$('trackingOtp').value.trim(),ref=$('reference').value.trim().toUpperCase(),button=$('verifyOtpButton');
+ if(!/^\d{6}$/.test(code)){setMessage('lookupMessage','Enter the six-digit code sent to the complainant email.');$('trackingOtp').focus();return;}
+ button.disabled=true;button.textContent='Verifying…';setMessage('lookupMessage','');
+ try{
+  const data=await request('/api/public/track/'+encodeURIComponent(ref)+'/otp/verify',{method:'POST',body:JSON.stringify({code})});
+  trackingToken=data.token;sessionStorage.setItem('acc_tracking_token',trackingToken);currentReference=ref;
+  $('otpForm').classList.add('hidden');$('otpHelp').classList.add('hidden');
+  await openCase(ref);
+ }catch(error){setMessage('lookupMessage',error.message);$('trackingOtp').select();}
+ finally{button.disabled=false;button.textContent='Verify and open';}
+});
 $('reference').addEventListener('input',()=>{$('reference').value=$('reference').value.toUpperCase().replace(/\s+/g,'');});
 $('lookupForm').addEventListener('submit',event=>{event.preventDefault();openCase($('reference').value);});
 $('refreshCase').addEventListener('click',()=>{if(currentReference)openCase(currentReference);});
 $('changeReference').addEventListener('click',()=>{
- currentReference='';currentCase=null;$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
+ currentReference='';currentCase=null;trackingToken='';sessionStorage.removeItem('acc_tracking_token');$('otpForm').classList.add('hidden');$('otpHelp').classList.add('hidden');$('requestForm').reset();$('aiConsent').checked=false;$('aiResult').classList.add('hidden');$('requestMessageStatus').textContent='';$('requestType').dispatchEvent(new Event('change'));$('portal').classList.add('hidden');$('reference').value='';$('reference').focus();window.scrollTo({top:0,behavior:'smooth'});
 });
 $('requestType').addEventListener('change',()=>{
  const withdrawal=$('requestType').value==='withdrawal';
