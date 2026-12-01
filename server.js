@@ -319,19 +319,6 @@ app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',
 });
 
 
-app.get('/api/public/statistics',async(req,res)=>{
- try{
-  const [counts,byCounty,byCategory,monthly]=await Promise.all([
-   pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int synthetic FROM cases"),
-   pool.query("SELECT COALESCE(NULLIF(BTRIM(county),''),'Not recorded') label,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed FROM cases GROUP BY 1 ORDER BY total DESC"),
-   pool.query("SELECT category label,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC LIMIT 8"),
-   pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') label,COUNT(*)::int intake,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")
-  ]);
-  res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
-  res.json({counts:counts.rows[0],byCounty:byCounty.rows,byCategory:byCategory.rows,monthly:monthly.rows,includes_synthetic_data:Number(counts.rows[0].synthetic)>0,disclaimer:'Aggregated prototype statistics only. Totals include synthetic demonstration records where present and are not official Commission statistics.'});
- }catch(error){console.error('[public statistics]',error.message);res.status(503).json({error:'Public statistics are temporarily unavailable.'});}
-});
-
 app.post('/api/public/complaints',complaintSubmissionLimit,upload.array('evidence',5),validateUploads,async(req,res)=>{
  const raw=req.body&&req.body.data||req.body;let client;
  try{
@@ -992,7 +979,17 @@ app.get('/api/public/statistics',async(req,res)=>{
    pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC')
   ]);
   res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
-  res.json({totals:summary.rows[0],categories:categories.rows,monthly:monthly.rows,byCounty:counties.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),disclaimer:'Aggregated counts only. Figures include synthetic demonstration records, which are identified separately; no personal identities or complaint particulars are published.'});
+  const totals=summary.rows[0];
+  res.json({
+   counts:{total:totals.total,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn,synthetic:totals.demo_cases},
+   totals:{total:totals.total,active:totals.current,resolved:totals.processed,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn},
+   byCounty:counties.rows.map(row=>({label:row.county,total:row.total,count:row.total,current:row.current,processed:row.processed,demo_cases:row.demo_cases})),
+   byCategory:categories.rows.map(row=>({label:row.category,count:row.count})),
+   monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:0})),
+   categories:categories.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),
+   includes_synthetic_data:Number(totals.demo_cases)>0,
+   disclaimer:'Aggregated prototype statistics only. Totals include synthetic demonstration records where present and are not official Commission statistics.'
+  });
  }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
 });
 app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
