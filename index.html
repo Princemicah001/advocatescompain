@@ -604,61 +604,167 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
 }
 @media(max-width:360px){.acc-a11y-fab-label{display:none}.acc-a11y-fab{width:42px;justify-content:center;padding:0}.acc-nav-links a{font-size:10px!important;padding-left:2px!important;padding-right:2px!important}}
 @media(prefers-reduced-motion:reduce){.acc-a11y-panel,.acc-a11y-fab{scroll-behavior:auto;transition:none!important}}
+
+/* Accessible public-service controls: compact trigger, clear panel and real page-wide settings. */
+.form-toolbar{display:none!important}
+.form-toolbar.is-visible{display:block!important}
+.acc-skip-link{position:fixed;top:8px;left:8px;z-index:120;padding:10px 14px;background:#142b3b;color:#fff;border:2px solid #fff;transform:translateY(-160%);font-weight:700}
+.acc-skip-link:focus{transform:translateY(0)}
+.acc-a11y{position:fixed;top:max(13px,env(safe-area-inset-top));right:13px;z-index:110;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.acc-a11y-fab{width:28px;height:28px;min-height:28px;padding:0;display:grid;place-items:center;border:1px solid #ffffff9c;border-radius:5px;background:#142b3b;color:#fff;box-shadow:0 2px 9px #10283a38}
+.acc-a11y-fab:hover,.acc-a11y-fab:focus-visible{background:#8e1f2b;color:#fff}
+.acc-a11y-fab svg{width:16px;height:16px;stroke-width:2.2}
+.acc-a11y-fab-label{display:none!important}
+.acc-a11y-panel{width:min(370px,calc(100vw - 24px));max-height:min(82vh,720px);overflow:auto;padding:0;background:#fff;color:#202a32;border:1px solid #c9d0d5;border-top:3px solid #142b3b;border-radius:7px;box-shadow:0 16px 46px #0d1e2b35}
+.acc-a11y-panel.hidden{display:none}
+.acc-a11y-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:16px 17px 13px;background:#f7f8f8;border-bottom:1px solid #d9dfe2}
+.acc-a11y-kicker{display:block;margin-bottom:4px;color:#8d2633;font-size:9px;font-weight:800;letter-spacing:.13em}
+.acc-a11y-panel-head strong{display:block;color:#142b3b;font-size:17px;line-height:1.3}
+.acc-a11y-panel-head small{display:block;margin-top:4px;max-width:285px;color:#56636c;font-size:11px;line-height:1.45}
+.acc-a11y-close{width:29px;height:29px;flex:0 0 29px;display:grid;place-items:center;border:1px solid #cbd2d6;border-radius:4px;background:#fff;color:#263b4a}
+.acc-a11y-close svg{width:15px;height:15px}
+.acc-a11y-group{padding:13px 16px;border-bottom:1px solid #e3e7e9}
+.acc-a11y-label{display:flex;align-items:center;gap:8px;margin:0 0 10px;color:#344c5d;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.acc-a11y-label svg{width:15px;height:15px;color:#8f2834}
+.acc-a11y-voice-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:9px}
+.acc-a11y-voice-grid label{display:grid;gap:4px;color:#56636b;font-size:10px;font-weight:700}
+.acc-a11y-voice-grid select{width:100%;min-height:35px;padding:6px 9px;border:1px solid #cbd3d8;border-radius:4px;background:#fff;color:#203242;font-size:12px}
+.acc-a11y-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.acc-a11y-actions button{min-height:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 9px;border:1px solid #cbd3d8;border-radius:4px;background:#fff;color:#263d4d;font-size:11px;font-weight:700}
+.acc-a11y-actions button:hover{background:#f0f3f4;border-color:#718391}
+.acc-a11y-actions button svg,.acc-a11y-reset svg{width:13px;height:13px}
+.acc-a11y-actions .acc-a11y-primary{background:#142b3b;color:#fff;border-color:#142b3b}
+.acc-a11y-actions .acc-a11y-primary:hover{background:#29465c}
+.acc-a11y-text-actions{margin-bottom:10px}
+.acc-a11y-text-actions output{min-width:42px;text-align:center;color:#142b3b;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.acc-a11y-range{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;margin:11px 0;color:#56636c;font-size:11px;font-weight:650}
+.acc-a11y-range output{color:#142b3b;font-weight:800}
+.acc-a11y-range input{grid-column:1/-1;width:100%;accent-color:#29465c}
+.acc-a11y-switch{display:flex;align-items:flex-start;gap:9px;margin:10px 0;color:#263b4a;font-size:12px;font-weight:650}
+.acc-a11y-switch>input{width:16px;height:16px;flex:0 0 16px;margin:1px 0 0;accent-color:#142b3b}
+.acc-a11y-switch>span{display:grid;gap:2px}
+.acc-a11y-switch b{font-size:11px}
+.acc-a11y-switch small{color:#65727b;font-size:10px;font-weight:400;line-height:1.4}
+.acc-a11y-note{margin:8px 0 0;color:#62707a;font-size:10px;line-height:1.5}
+.acc-a11y-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;background:#f7f8f8}
+.acc-a11y-footer .acc-a11y-note{margin:0;max-width:210px}
+.acc-a11y-reset{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;border:1px solid #cbd2d6;border-radius:4px;background:#fff;color:#354b5a;font-size:10px;font-weight:700;white-space:nowrap}
+html.acc-eye-care body{background:#f3edda!important}
+html.acc-eye-care #landingView>section:not(.acc-hero),html.acc-eye-care #formView .form-step,html.acc-eye-care #public-intelligence,html.acc-eye-care .acc-service-nav{background-color:#f8f2df!important}
+html.acc-eye-care .acc-service-item,html.acc-eye-care #filing-guidelines .bg-white{background:#fbf6e8!important}
+html.acc-high-contrast,html.acc-high-contrast body{background:#fff!important;color:#000!important}
+html.acc-high-contrast body *:not(img):not(svg):not(path):not(.submit-spinner):not(.mini-spinner){color:#000!important;border-color:#000!important;box-shadow:none!important;text-shadow:none!important}
+html.acc-high-contrast body a{color:#000!important;text-decoration:underline!important;text-decoration-thickness:2px!important}
+html.acc-high-contrast body button,html.acc-high-contrast body .acc-a11y-fab{background:#000!important;color:#fff!important;border:2px solid #000!important}
+html.acc-high-contrast body input,html.acc-high-contrast body textarea,html.acc-high-contrast body select{background:#fff!important;color:#000!important;border:2px solid #000!important}
+html.acc-high-contrast #home,html.acc-high-contrast .acc-hero{background:#000!important}
+html.acc-high-contrast #home>div.absolute,html.acc-high-contrast #home>img{opacity:0!important}
+html.acc-high-contrast .acc-a11y-panel,html.acc-high-contrast .acc-a11y-panel *{background:#fff!important;color:#000!important;border-color:#000!important}
+html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!important;color:#fff!important}
+html.acc-text-spacing body{letter-spacing:.035em!important;word-spacing:.12em!important;line-height:1.9!important}
+html.acc-text-spacing p,html.acc-text-spacing li,html.acc-text-spacing label{line-height:1.95!important}
+html.acc-link-underline a{text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:3px!important}
+html.acc-hide-images img:not([data-keep-image="true"]){visibility:hidden!important}
+html.acc-reduce-motion *,html.acc-reduce-motion *::before,html.acc-reduce-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+#accReadingGuide{display:none;position:fixed;left:0;right:0;top:50vh;height:2px;background:#b12635;box-shadow:0 0 0 9999px #182a3b0a;pointer-events:none;z-index:95}
+html.acc-reading-guide #accReadingGuide{display:block}
+@media(max-width:640px){
+ .acc-a11y{top:max(10px,env(safe-area-inset-top));right:10px}
+ .acc-a11y-fab{width:28px;height:28px;min-height:28px}
+ .acc-a11y-panel{width:min(360px,calc(100vw - 20px));max-height:78vh}
+ .acc-a11y-panel-head{padding:13px}
+ .acc-a11y-group{padding:11px 13px}
+ .acc-a11y-footer{padding:10px 13px}
+}
+@media(prefers-reduced-motion:reduce){.acc-a11y-panel,.acc-a11y-fab{scroll-behavior:auto;transition:none!important}}
+
 </style>
 
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
+    <a class="acc-skip-link" href="#home">Skip to main content</a>
     <div class="acc-a11y no-print" id="accA11y">
         <button class="acc-a11y-fab" id="accA11yToggle" type="button" aria-label="Open accessibility tools" aria-expanded="false" aria-controls="accA11yPanel" onclick="toggleAccA11y()">
             <i data-lucide="accessibility" aria-hidden="true"></i>
-            <span class="acc-a11y-fab-label">Accessibility</span>
         </button>
-        <section class="acc-a11y-panel hidden" id="accA11yPanel" aria-label="Accessibility tools">
+        <section class="acc-a11y-panel hidden" id="accA11yPanel" role="dialog" aria-modal="false" aria-labelledby="accA11yTitle">
             <div class="acc-a11y-panel-head">
-                <div><strong>Accessibility tools</strong><small>Display and reading support</small></div>
-                <button type="button" class="acc-a11y-close" onclick="toggleAccA11y(false)" aria-label="Close accessibility tools">×</button>
-            </div>
-            <div class="acc-a11y-group">
-                <span class="acc-a11y-label">Read aloud</span>
-                <div class="acc-a11y-actions">
-                    <button type="button" onclick="accReadAloud()">▶ Read page</button>
-                    <button type="button" onclick="accPauseReading()">Ⅱ Pause / resume</button>
-                    <button type="button" onclick="accStopReading()">■ Stop</button>
+                <div class="acc-a11y-title-wrap">
+                    <span class="acc-a11y-kicker">DISPLAY & READING SUPPORT</span>
+                    <strong id="accA11yTitle">Accessibility tools</strong>
+                    <small>Adjust this page to suit the way you read and navigate.</small>
                 </div>
-                <label class="acc-a11y-rate">Reading speed <input id="accSpeechRate" type="range" min="0.7" max="1.3" step="0.1" value="1"></label>
+                <button type="button" class="acc-a11y-close" onclick="toggleAccA11y(false)" aria-label="Close accessibility tools"><i data-lucide="x" aria-hidden="true"></i></button>
             </div>
+
             <div class="acc-a11y-group">
-                <span class="acc-a11y-label">Text size</span>
+                <div class="acc-a11y-label"><i data-lucide="volume-2" aria-hidden="true"></i><span>Read aloud</span></div>
+                <div class="acc-a11y-voice-grid">
+                    <label>Voice style
+                        <select id="accSpeechGender" onchange="accRefreshVoices()">
+                            <option value="female" selected>Female</option>
+                            <option value="male">Male</option>
+                            <option value="auto">Automatic</option>
+                        </select>
+                    </label>
+                    <label>Available voice
+                        <select id="accSpeechVoice" aria-describedby="accVoiceNote">
+                            <option value="">Loading device voices…</option>
+                        </select>
+                    </label>
+                </div>
                 <div class="acc-a11y-actions">
+                    <button type="button" class="acc-a11y-primary" onclick="accReadAloud()"><i data-lucide="play" aria-hidden="true"></i> Read page</button>
+                    <button type="button" onclick="accTestVoice()"><i data-lucide="audio-lines" aria-hidden="true"></i> Test voice</button>
+                    <button type="button" onclick="accPauseReading()"><i data-lucide="pause" aria-hidden="true"></i> Pause / resume</button>
+                    <button type="button" onclick="accStopReading()"><i data-lucide="square" aria-hidden="true"></i> Stop</button>
+                </div>
+                <label class="acc-a11y-range">Reading speed <output id="accSpeechRateValue">0.95×</output>
+                    <input id="accSpeechRate" type="range" min="0.75" max="1.15" step="0.05" value="0.95" oninput="document.getElementById('accSpeechRateValue').textContent=Number(this.value).toFixed(2)+'×'">
+                </label>
+                <label class="acc-a11y-switch"><input id="accHoverRead" type="checkbox" onchange="accSetHoverRead(this.checked)"><span><b>Read on hover or keyboard focus</b><small>Speak the heading, paragraph, link or control you point to or focus on.</small></span></label>
+                <p class="acc-a11y-note" id="accVoiceNote">Voice options depend on the voices installed or supplied by your browser and device.</p>
+            </div>
+
+            <div class="acc-a11y-group">
+                <div class="acc-a11y-label"><i data-lucide="type" aria-hidden="true"></i><span>Text and reading layout</span></div>
+                <div class="acc-a11y-actions acc-a11y-text-actions">
                     <button type="button" onclick="accChangeFont(-1)" aria-label="Decrease text size">A−</button>
                     <output id="accFontValue" aria-live="polite">100%</output>
                     <button type="button" onclick="accChangeFont(1)" aria-label="Increase text size">A+</button>
-                    <button type="button" onclick="accResetFont()">Reset</button>
+                    <button type="button" onclick="accResetFont()"><i data-lucide="rotate-ccw" aria-hidden="true"></i> Reset size</button>
                 </div>
+                <label class="acc-a11y-switch"><input id="accTextSpacing" type="checkbox" onchange="document.documentElement.classList.toggle('acc-text-spacing',this.checked)"><span><b>Increase text spacing</b><small>Wider letters, words and line spacing.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accLinkUnderline" type="checkbox" onchange="document.documentElement.classList.toggle('acc-link-underline',this.checked)"><span><b>Underline all links</b><small>Make links easier to identify.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accReadingGuideToggle" type="checkbox" onchange="accSetReadingGuide(this.checked)"><span><b>Reading guide</b><small>Keep a focus line beside the text you are reading.</small></span></label>
             </div>
+
             <div class="acc-a11y-group">
-                <span class="acc-a11y-label">Display comfort</span>
-                <label class="acc-a11y-switch"><input id="accEyeCare" type="checkbox" onchange="document.documentElement.classList.toggle('acc-eye-care',this.checked)"> Eye-care mode <small>Warmer page tones</small></label>
-                <label class="acc-a11y-switch"><input id="accHighContrast" type="checkbox" onchange="document.documentElement.classList.toggle('acc-high-contrast',this.checked)"> High contrast <small>Stronger text and borders</small></label>
+                <div class="acc-a11y-label"><i data-lucide="sun" aria-hidden="true"></i><span>Colour and visibility</span></div>
+                <label class="acc-a11y-switch"><input id="accEyeCare" type="checkbox" onchange="document.documentElement.classList.toggle('acc-eye-care',this.checked)"><span><b>Eye comfort</b><small>Use a softer warm page background.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accHighContrast" type="checkbox" onchange="document.documentElement.classList.toggle('acc-high-contrast',this.checked)"><span><b>High contrast</b><small>Strong black text, clear borders and visible controls.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accHideImages" type="checkbox" onchange="document.documentElement.classList.toggle('acc-hide-images',this.checked)"><span><b>Hide decorative images</b><small>Reduce visual distraction while reading.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accReduceMotion" type="checkbox" onchange="document.documentElement.classList.toggle('acc-reduce-motion',this.checked)"><span><b>Reduce movement</b><small>Limit animations and smooth transitions.</small></span></label>
             </div>
-            <p class="acc-a11y-note" id="accSpeechStatus" aria-live="polite">Read aloud uses your browser’s available voice.</p>
+
+            <div class="acc-a11y-footer">
+                <p class="acc-a11y-note" id="accSpeechStatus" role="status" aria-live="polite">Ready. Choose a tool to get started.</p>
+                <button type="button" class="acc-a11y-reset" onclick="accResetAll()"><i data-lucide="rotate-ccw" aria-hidden="true"></i> Reset all tools</button>
+            </div>
         </section>
+        <div id="accReadingGuide" aria-hidden="true"></div>
     </div>
 
-    <!-- Minimalist Institutional Header -->
-    <header class="border-b border-ink-200 bg-white/95 backdrop-blur-sm sticky top-0 z-40 no-print">
+    <!-- Compact form toolbar. Hidden on the home page. -->
+    <header id="appToolbar" class="form-toolbar border-b border-ink-200 bg-white/95 backdrop-blur-sm z-40 no-print">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
-            <button type="button" onclick="showLandingView()" class="utility-brand min-w-0 text-left">
-                <span class="utility-kicker">REPUBLIC OF KENYA</span>
-                <strong>Advocates Complaints Commission</strong>
-            </button>
-
-            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <button type="button" id="headerStartBtn" onclick="startFiling()" class="text-xs font-medium bg-ink-950 hover:bg-ink-700 text-white px-3 py-1.5 rounded-md transition">
-                    File a Complaint
-                </button>
-                <div id="formHeaderControls" class="hidden items-center gap-1.5 sm:gap-2">
+            <div class="flex items-center justify-between gap-3">
+                <div class="utility-brand min-w-0 text-left">
+                    <span class="utility-kicker">FORM ACC-01</span>
+                    <strong>Complaint application</strong>
+                </div>
+                <div id="formHeaderControls" class="flex items-center gap-1.5 sm:gap-2">
                     <button type="button" onclick="toggleCapitalize()" id="capsToggleBtn" class="text-xs font-medium text-ink-700 hover:text-ink-950 hover:bg-ink-100 px-2.5 py-1.5 rounded-md border border-ink-200 flex items-center gap-1.5 transition" title="Toggle automatic uppercase formatting">
                         <span class="font-mono text-[11px] font-semibold">AA</span>
                         <span id="capsStatusText" class="hidden md:inline">Caps: On</span>
@@ -1753,7 +1859,7 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
         function startFiling() {
             document.getElementById('landingView').classList.add('hidden');
             document.getElementById('formView').classList.remove('hidden');
-            document.getElementById('headerStartBtn').classList.add('hidden');
+            document.getElementById('appToolbar').classList.add('is-visible');
             document.getElementById('formHeaderControls').classList.remove('hidden');
             document.getElementById('formHeaderControls').classList.add('flex');
             document.getElementById('progressBarWrapper').classList.remove('hidden');
@@ -1766,7 +1872,7 @@ html.acc-high-contrast #formView input,html.acc-high-contrast #formView select,h
             document.getElementById('landingView').classList.remove('hidden');
             document.getElementById('formHeaderControls').classList.add('hidden');
             document.getElementById('formHeaderControls').classList.remove('flex');
-            document.getElementById('headerStartBtn').classList.remove('hidden');
+            document.getElementById('appToolbar').classList.remove('is-visible');
             document.getElementById('progressBarWrapper').classList.add('hidden');
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
