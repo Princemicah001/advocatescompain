@@ -1339,12 +1339,12 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     <p class="text-sm text-ink-600 mt-2 max-w-2xl">See aggregated complaint totals and use your private reference to track published case updates. The public figures are summary information; personal identities and confidential case material are not displayed here.</p></div>
                     <a href="/staff" class="text-sm font-semibold text-ink-950 underline underline-offset-4">Staff case management →</a>
                 </div>
-                <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div class="grid grid-cols-2 lg:grid-cols-6 gap-3">
                     <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Total complaints</span><strong id="publicTotal" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
                     <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">New intake</span><strong id="publicIntake" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
                     <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Processed / concluded</span><strong id="publicResolved" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
                     <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Current matters</span><strong id="publicActive" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
-                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Withdrawn</span><strong id="publicWithdrawn" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
+                    <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Withdrawn</span><strong id="publicWithdrawn" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div><div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Synthetic demo cases</span><strong id="publicDemoCases" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
                 </div>
                 <p id="publicStatsNote" class="text-xs text-ink-500" role="status">Aggregated prototype statistics. No personal case details are displayed.</p>
                 <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
@@ -2858,6 +2858,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
     $('publicActive').textContent=Number(s.current||0).toLocaleString();
     $('publicResolved').textContent=Number(s.processed||0).toLocaleString();
     $('publicWithdrawn').textContent=Number(s.withdrawn||0).toLocaleString();
+    $('publicDemoCases').textContent=Number(s.synthetic||0).toLocaleString();
     $('publicStatsNote').textContent=(d.includes_synthetic_data?'Includes '+Number(s.synthetic||0).toLocaleString()+' synthetic demonstration records. ':'')+(d.disclaimer||'Aggregated prototype statistics only.');
     const countyRows=d.byCounty||[],max=Math.max(1,...countyRows.map(x=>Number(x.total||0)));
     $('publicCountyStats').innerHTML=countyRows.length?countyRows.slice(0,15).map(x=>'<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center text-xs"><span class="truncate text-ink-700">'+String(x.label).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</span><strong class="text-ink-950">'+Number(x.total||0).toLocaleString()+'</strong><div class="col-span-2 h-1.5 bg-ink-100"><i class="block h-full bg-[#34566b]" style="width:'+Math.round(Number(x.total||0)/max*100)+'%"></i></div></div>').join(''):'<p class="text-xs text-ink-500">No county records available.</p>';
