@@ -2849,7 +2849,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script>
 (async function loadPublicStats(){
-  const $=id=>document.getElementById(id),normalise=value=>String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+  const $=id=>document.getElementById(id),normalise=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   try {
     const response=await fetch('/api/public/statistics',{cache:'no-store'});if(!response.ok)throw new Error('Statistics are temporarily unavailable.');
     const d=await response.json(),s=d.counts||{};
