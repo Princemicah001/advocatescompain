@@ -368,17 +368,106 @@ app.post('/api/public/complaints',complaintSubmissionLimit,upload.array('evidenc
 });
 
 const TRACKING_REFERENCE_PATTERN=/^(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})$/;
-const trackingAccessLimit=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{error:'Too many tracking attempts. Please try again later.'}});
+const trackingAccessLimit=rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false,message:{error:'Too many case-tracking requests. Please try again later.'}});
 const trackingActionLimit=rateLimit({windowMs:60*60*1000,limit:6,standardHeaders:true,legacyHeaders:false,message:{error:'You have reached the case follow-up limit. Please try again later.'}});
 const trackingAiLimit=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:true,legacyHeaders:false,message:{error:'Too many AI progress evaluations. Please try again later.'}});
+const trackingOtpRequestLimit=rateLimit({windowMs:60*60*1000,limit:5,standardHeaders:true,legacyHeaders:false,message:{error:'Too many verification-code requests. Try again later.'}});
+const trackingOtpVerifyLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:true,legacyHeaders:false,message:{error:'Too many verification attempts. Try again later.'}});
+const TRACKING_OTP_TTL_HOURS=24;
+const TRACKING_OTP_MAX_ATTEMPTS=6;
 const PUBLIC_CASE_EVENTS=['Complaint received','Case assigned','Status changed','Public update','Advocate response','Commission response','Next steps','Public request submitted','Public response'];
 function trackingReference(value){const ref=clean(value,64).replace(/\s+/g,'').toUpperCase();return TRACKING_REFERENCE_PATTERN.test(ref)?ref:null;}
+function trackingOtpHash(caseId,reference,code){return crypto.createHmac('sha256',process.env.JWT_SECRET).update(caseId+':'+reference+':'+code).digest('hex');}
+function trackingAuth(req,res,next){
+ const raw=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+ if(!raw)return res.status(401).json({error:'Verify your email address before opening this complaint.'});
+ let payload;
+ try{payload=jwt.verify(raw,process.env.JWT_SECRET);}catch{return res.status(401).json({error:'Your tracking session has expired. Request a new verification code.'});}
+ const reference=trackingReference(req.params.reference);
+ if(payload.portal!=='tracking'||payload.purpose!=='case_tracking'||!payload.case_id||!reference||payload.reference!==reference)
+  return res.status(403).json({error:'This verification session is not authorised for the requested complaint.'});
+ req.trackingCaseId=payload.case_id;
+ next();
+}
 function requestRecipientLabel(scope){return scope==='both'?'the Commission and the advocate':scope==='advocate'?'the advocate':'the Commission';}
-app.get('/api/public/track/:reference',trackingAccessLimit,async(req,res)=>{
+
+app.post('/api/public/track/:reference/otp/request',trackingOtpRequestLimit,async(req,res)=>{
+ let client;
+ try{
+  const reference=trackingReference(req.params.reference);
+  if(!reference)return res.status(400).json({error:'Enter a valid tracking reference.'});
+  const found=await pool.query('SELECT id,reference,complaint_data_enc,is_demo_data FROM cases WHERE reference=$1',[reference]);
+  if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
+  const c=found.rows[0];
+  if(c.is_demo_data)return res.status(403).json({error:'Synthetic demonstration cases do not have real complainant email accounts and cannot be opened through email verification.'});
+  const form=dec(c.complaint_data_enc)||{},email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(409).json({error:'No valid complainant email address is recorded for this complaint. Contact the Commission using its published details.'});
+  const code=String(crypto.randomInt(100000,1000000)),otpHash=trackingOtpHash(c.id,c.reference,code);
+  client=await pool.connect();await client.query('BEGIN');
+  const locked=await client.query('SELECT id FROM cases WHERE id=$1 FOR UPDATE',[c.id]);
+  if(!locked.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'No case was found for that tracking reference.'});}
+  const recent=await client.query("SELECT COUNT(*)::int count,MAX(created_at) latest FROM case_tracking_otps WHERE case_id=$1 AND created_at>NOW()-INTERVAL '1 hour'",[c.id]);
+  if(Number(recent.rows[0].count)>=5){await client.query('ROLLBACK');client.release();client=null;return res.status(429).json({error:'The maximum number of verification codes has been requested for this complaint. Try again later.'});}
+  if(recent.rows[0].latest&&Date.now()-new Date(recent.rows[0].latest).getTime()<60000){await client.query('ROLLBACK');client.release();client=null;return res.status(429).json({error:'Please wait one minute before requesting another verification code.'});}
+  await client.query('UPDATE case_tracking_otps SET invalidated_at=NOW() WHERE case_id=$1 AND verified_at IS NULL AND invalidated_at IS NULL',[c.id]);
+  await client.query("INSERT INTO case_tracking_otps(case_id,otp_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[c.id,otpHash]);
+  const body='Your Advocates Complaints Commission case-tracking verification code is: '+code+'\n\nThis six-digit code expires in 24 hours and can be used once. Do not share it with anyone, including anyone claiming to be Commission staff. If you did not request this code, ignore this email.\n\nComplaint reference: '+reference;
+  const queued=await queueEmailNotification(client,c.id,email,'Your case-tracking verification code — '+reference,body);
+  await client.query('COMMIT');client.release();client=null;
+  let delivery={sent:false,queued:true};
+  try{delivery=await sendCaseEmail(c.id,email,'Your case-tracking verification code — '+reference,'',queued.rows[0].id);}catch(error){console.error('[tracking OTP email]',error.message);}
+  res.setHeader('Cache-Control','no-store, private');
+  res.status(202).json({message:'A verification code has been queued for the complainant email address recorded on this complaint. The code expires in 24 hours.',expires_in_hours:TRACKING_OTP_TTL_HOURS,email_delivery:delivery.sent?'sent':'queued'});
+ }catch(error){
+  if(client){try{await client.query('ROLLBACK');}catch{}client.release();}
+  console.error('[tracking OTP request]',error.message);
+  res.status(503).json({error:'A verification code could not be issued. Please retry later.'});
+ }
+});
+
+app.post('/api/public/track/:reference/otp/verify',trackingOtpVerifyLimit,async(req,res)=>{
+ let client;
+ try{
+  const reference=trackingReference(req.params.reference),code=String(req.body?.code||'').trim();
+  if(!reference)return res.status(400).json({error:'Enter a valid tracking reference.'});
+  if(!/^\d{6}$/.test(code))return res.status(400).json({error:'Enter the six-digit verification code.'});
+  client=await pool.connect();await client.query('BEGIN');
+  const found=await client.query('SELECT id,reference,is_demo_data FROM cases WHERE reference=$1 FOR UPDATE',[reference]);
+  if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'No case was found for that tracking reference.'});}
+  const c=found.rows[0];
+  if(c.is_demo_data){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Synthetic demonstration cases cannot be accessed through complainant email verification.'});}
+  const stored=await client.query("SELECT id,otp_hash,expires_at,attempt_count FROM case_tracking_otps WHERE case_id=$1 AND verified_at IS NULL AND invalidated_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[c.id]);
+  if(!stored.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(410).json({error:'No active verification code exists. Request a new code.'});}
+  const otp=stored.rows[0];
+  if(new Date(otp.expires_at).getTime()<=Date.now()||Number(otp.attempt_count)>=TRACKING_OTP_MAX_ATTEMPTS){
+   await client.query('UPDATE case_tracking_otps SET invalidated_at=NOW() WHERE id=$1',[otp.id]);
+   await client.query('COMMIT');client.release();client=null;
+   return res.status(410).json({error:'This verification code has expired or reached its attempt limit. Request a new code.'});
+  }
+  const candidate=Buffer.from(trackingOtpHash(c.id,c.reference,code),'hex'),expected=Buffer.from(otp.otp_hash,'hex');
+  const matches=candidate.length===expected.length&&crypto.timingSafeEqual(candidate,expected);
+  if(!matches){
+   const attempts=Number(otp.attempt_count)+1;
+   await client.query('UPDATE case_tracking_otps SET attempt_count=$2,invalidated_at=CASE WHEN $2 >= $3 THEN NOW() ELSE invalidated_at END WHERE id=$1',[otp.id,attempts,TRACKING_OTP_MAX_ATTEMPTS]);
+   await client.query('COMMIT');client.release();client=null;
+   return res.status(400).json({error:attempts>=TRACKING_OTP_MAX_ATTEMPTS?'The verification-code attempt limit has been reached. Request a new code.':'The verification code is incorrect. Check the code and try again.'});
+  }
+  await client.query('UPDATE case_tracking_otps SET verified_at=NOW() WHERE id=$1',[otp.id]);
+  await client.query('COMMIT');client.release();client=null;
+  const token=jwt.sign({portal:'tracking',purpose:'case_tracking',case_id:c.id,reference:c.reference},process.env.JWT_SECRET,{expiresIn:'12h'});
+  res.setHeader('Cache-Control','no-store, private');
+  res.json({token,expires_in_seconds:43200,reference:c.reference});
+ }catch(error){
+  if(client){try{await client.query('ROLLBACK');}catch{}client.release();}
+  console.error('[tracking OTP verify]',error.message);
+  res.status(503).json({error:'The verification code could not be checked. Please retry.'});
+ }
+});
+app.get('/api/public/track/:reference',trackingAuth,trackingAccessLimit,async(req,res)=>{
  try{
   const ref=trackingReference(req.params.reference);
   if(!ref)return res.status(400).json({error:'Enter a valid tracking reference.'});
-  const found=await pool.query('SELECT id,reference,status,category,county,advocate_name,firm_name,summary,received_at,updated_at,assigned_to,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
+  const found=await pool.query('SELECT id,reference,status,category,county,advocate_name,firm_name,summary,received_at,updated_at,assigned_to,complaint_data_enc FROM cases WHERE reference=$1 AND id=$2',[ref,req.trackingCaseId]);
   if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
   const c=found.rows[0];let form={};
   try{form=dec(c.complaint_data_enc)||{};}catch{form={};}
@@ -427,7 +516,7 @@ app.get('/api/public/track/:reference',trackingAccessLimit,async(req,res)=>{
   });
  }catch(error){console.error('[public tracking]',error.message);res.status(503).json({error:'Case tracking is temporarily unavailable. Please retry.'});}
 });
-app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,res)=>{
+app.post('/api/public/track/:reference/requests',trackingAuth,trackingActionLimit,async(req,res)=>{
  let client;
  try{
   const ref=trackingReference(req.params.reference);
@@ -479,7 +568,7 @@ app.post('/api/public/track/:reference/requests',trackingActionLimit,async(req,r
   res.status(503).json({error:'Your request could not be saved. No submission was recorded. Please retry.'});
  }
 });
-app.post('/api/public/track/:reference/ai-progress',trackingAiLimit,async(req,res)=>{
+app.post('/api/public/track/:reference/ai-progress',trackingAuth,trackingAiLimit,async(req,res)=>{
  try{
   const ref=trackingReference(req.params.reference);
   if(!ref)return res.status(400).json({error:'Enter a valid tracking reference.'});
@@ -880,7 +969,19 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
   res.status(503).json({error:'The staff account could not be updated.'});
  }finally{if(client)client.release();}
 });
-app.get('/api/public/statistics',async(req,res)=>{try{const [a,b,c]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Resolved')::int resolved,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases WHERE is_demo_data=FALSE"),pool.query('SELECT category,COUNT(*)::int count FROM cases WHERE is_demo_data=FALSE GROUP BY category HAVING COUNT(*)>=3 ORDER BY count DESC'),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE is_demo_data=FALSE AND received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)")]);res.json({totals:a.rows[0],categories:b.rows,monthly:c.rows,privacy:'Aggregated statistics only; personal identities are not published.'});}catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}});
+app.get('/api/public/statistics',async(req,res)=>{
+ try{
+  const [summary,categories,monthly,counties,statuses]=await Promise.all([
+   pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases,COUNT(*) FILTER(WHERE is_demo_data=FALSE)::int real_cases FROM cases"),
+   pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
+   pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
+   pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases FROM cases GROUP BY 1 ORDER BY total DESC"),
+   pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC')
+  ]);
+  res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
+  res.json({totals:summary.rows[0],categories:categories.rows,monthly:monthly.rows,byCounty:counties.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),disclaimer:'Aggregated counts only. Figures include synthetic demonstration records, which are identified separately; no personal identities or complaint particulars are published.'});
+ }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
+});
 app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
  console.error('[request error]',err.message||err);
  const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
