@@ -132,11 +132,6 @@ CREATE INDEX IF NOT EXISTS ai_case_interactions_case_idx
 
 ALTER TABLE ai_case_interactions ADD COLUMN IF NOT EXISTS provider_consent BOOLEAN NOT NULL DEFAULT FALSE;
 
--- Keep the stored interaction modes aligned with the case assistant's supported workflows.
--- Rebuild the check so existing databases gain legal_analysis as well as fresh installs.
-ALTER TABLE ai_case_interactions DROP CONSTRAINT IF EXISTS ai_case_interactions_mode_check;
-ALTER TABLE ai_case_interactions ADD CONSTRAINT ai_case_interactions_mode_check
-  CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'));
 
 
 -- Keep existing deployments compatible while adding the formal withdrawal outcome.
