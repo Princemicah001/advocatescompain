@@ -22,9 +22,10 @@ assert.match(envExample, /^PUBLIC_APP_URL=$/m,
   'The example environment must not point advocate invitations at a placeholder host.');
 
 
-assert.match(schema, /mode TEXT NOT NULL CHECK \\(mode IN \\('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'\\)\\)/,
+assert.ok(schema.includes("mode TEXT NOT NULL CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'))"),
   'The AI interaction table must allow every supported assistant mode.');
-assert.match(schema, /DROP CONSTRAINT IF EXISTS ai_case_interactions_mode_check[\\s\\S]*?ADD CONSTRAINT ai_case_interactions_mode_check[\\s\\S]*?legal_analysis/,
+assert.ok(schema.includes('ALTER TABLE ai_case_interactions DROP CONSTRAINT IF EXISTS ai_case_interactions_mode_check;') &&
+  schema.includes("CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'));"),
   'Existing databases must be migrated to allow the legal_analysis interaction mode.');
 
 assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
