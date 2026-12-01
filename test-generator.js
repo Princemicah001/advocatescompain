@@ -29,7 +29,7 @@ module.exports=function registerTestGenerator({app,pool,auth,roles,audit}){
  });
  app.post('/api/test/stop',auth,roles('admin'),async(req,res)=>{
   if(!state.running)return res.json(snapshot({message:'No generation job is running.'}));
-  state.running=false;await audit(req,'test.generator.stop','demo_batch',TEST_BATCH_ID,{completed:state.completed,target:state.target});
+  state.stopRequested=true;await audit(req,'test.generator.stop','demo_batch',TEST_BATCH_ID,{completed:state.completed,target:state.target});
   res.json(snapshot({message:'Stop requested. The current complaint will finish its database transaction before generation stops.'}));
  });
  app.post('/api/test/reset',auth,roles('admin'),async(req,res)=>{
