@@ -241,7 +241,15 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    }
    const auditDetails=JSON.stringify({from,to});
    await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.workflow.transition','case',String(current.id),req.ip,auditDetails]);
-   try{const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();if(!current.is_demo_data&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))caseEmail=email;}catch(error){console.error('[workflow email recipient]',error.message);}
+   try{
+    const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
+    if(!current.is_demo_data&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+     caseEmail=email;emailSubject='Case stage update — '+reference;
+     emailBody='Your complaint has moved from '+from+' to '+to+'.\n\nRecorded update: '+reason+'\n\nThis is an administrative update and is not a determination on the merits.';
+     const queued=await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[current.id,caseEmail,emailSubject,enc({body:emailBody})]);
+     notificationId=queued.rows[0].id;
+    }
+   }catch(error){console.error('[workflow email recipient/outbox]',error.message);throw error;}
    await client.query('COMMIT');committed=true;
   }catch(error){
    if(!committed){try{await client.query('ROLLBACK');}catch{}}
@@ -250,7 +258,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   }finally{client.release();}
   let complainantNotification={sent:false,queued:false,reason:isDemoCase?'Synthetic demonstration records do not receive outbound email.':caseEmail?'The notification could not be confirmed. Check the email queue.':'No valid complainant email address is recorded.'};
   if(caseEmail){
-   try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,'Case stage update — '+reference,'Your complaint has moved from '+from+' to '+to+'.\n\nRecorded update: '+reason+'\n\nThis is an administrative update and is not a determination on the merits.');}
+   try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,emailSubject,'',notificationId);}
    catch(error){console.error('[workflow email]',error.message);complainantNotification={sent:false,queued:true,reason:'The status change was saved. Email delivery is pending retry; check the email queue.'};}
   }
   res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,complainant_notification:complainantNotification});
