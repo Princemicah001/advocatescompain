@@ -40,7 +40,8 @@ assert.match(seeder,/--confirm-demo-seed/,'Seeding must require explicit confirm
 assert.match(seeder,/DELETE FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=\$1/,'Reset must be limited to the selected synthetic batch.');
 assert.match(seeder,/emails_sent:0/,'Seeding must explicitly report that it sends no emails.');
 assert.match(seeder,/case_documents/,'The seeder should create encrypted synthetic evidence documents.');
-assert.match(seeder,/case_workflow_transitions/,'The seeder should create synthetic workflow history.');
+assert.match(schema,/CREATE TABLE IF NOT EXISTS case_workflow_transitions/,'The schema must support case workflow history.');
+assert.match(server,/INSERT INTO case_workflow_transitions/,'Staff workflow actions must persist case status transitions.');
 assert.match(seeder,/DATABASE_URL is required for database seeding/,'The database must be checked before AI classification starts.');
 assert.match(seeder,/x-ratelimit-reset-tokens/,'The Groq client must respect token-window reset headers.');
 assert.match(seeder,/error\.status===429/,'The Groq client must retry rate-limited batches.');
