@@ -57,7 +57,8 @@ main{width:min(960px,calc(100% - 32px));margin:34px auto 70px}.eyebrow{font-size
 'use strict';
 const $=id=>document.getElementById(id);
 let token='',polling=null,lastLog='';
-function escapeHtml(value){return String(value??'').replace(/[&<>\"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[char]));}\nfunction message(id,text,type='error'){$(id).className=type;$(id).textContent=text||'';}
+function escapeHtml(value){return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function message(id,text,type='error'){$(id).className=type;$(id).textContent=text||'';}
 async function api(url,options={}){const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data;}
 function log(text){if(!text||text===lastLog)return;lastLog=text;$('log').textContent=new Date().toLocaleTimeString()+'  '+text+'\n'+$('log').textContent;}
 function render(data){
