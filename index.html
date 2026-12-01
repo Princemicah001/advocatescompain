@@ -205,7 +205,6 @@
             header.sticky>div:first-child{min-height:48px;padding:7px 14px}
             .utility-brand .utility-kicker{font-size:9px}
             .utility-brand strong{font-size:12px}
-            header.sticky #headerStartBtn{font-size:12px;padding:8px 11px}
             .gov-masthead-inner{min-height:80px;padding:10px 14px;gap:12px}
             .gov-national-crest{width:52px;height:58px}
             .gov-masthead-copy span{font-size:9px;letter-spacing:.05em}
@@ -285,7 +284,6 @@ img,svg,video,canvas{max-width:100%}
 header.sticky>div:first-child{gap:8px}
 .utility-brand{max-width:62%;overflow:hidden}
 .utility-brand strong{font-size:11px;line-height:1.2}
-#headerStartBtn{white-space:normal;max-width:118px;line-height:1.2}
 }
 @media(max-width:360px){
 .gov-national-crest{width:44px;height:50px}
@@ -481,10 +479,6 @@ header.sticky>div:first-child{gap:8px}
     justify-content:flex-end!important;
   }
   header.sticky .utility-brand{display:none!important}
-  header.sticky #headerStartBtn{
-    min-height:38px;padding:8px 15px!important;font-size:13px!important;
-    max-width:none!important;white-space:nowrap!important;
-  }
   .gov-masthead-inner{
     min-height:78px!important;padding:9px 15px!important;gap:12px!important;
     align-items:center!important;
@@ -657,8 +651,12 @@ html.acc-high-contrast body *:not(img):not(svg):not(path):not(.submit-spinner):n
 html.acc-high-contrast body a{color:#000!important;text-decoration:underline!important;text-decoration-thickness:2px!important}
 html.acc-high-contrast body button,html.acc-high-contrast body .acc-a11y-fab{background:#000!important;color:#fff!important;border:2px solid #000!important}
 html.acc-high-contrast body input,html.acc-high-contrast body textarea,html.acc-high-contrast body select{background:#fff!important;color:#000!important;border:2px solid #000!important}
-html.acc-high-contrast #home,html.acc-high-contrast .acc-hero{background:#000!important}
-html.acc-high-contrast #home>div.absolute,html.acc-high-contrast #home>img{opacity:0!important}
+html.acc-high-contrast #home,html.acc-high-contrast .acc-hero{background:#000!important;color:#fff!important}
+html.acc-high-contrast #home>div.absolute{background:#000!important;opacity:1!important}
+html.acc-high-contrast #home>img{display:none!important}
+html.acc-high-contrast #home h1,html.acc-high-contrast #home h2,html.acc-high-contrast #home h3,html.acc-high-contrast #home p,html.acc-high-contrast #home span,html.acc-high-contrast #home strong,html.acc-high-contrast #home li,html.acc-high-contrast #home a{color:#fff!important}
+html.acc-high-contrast #home a{text-decoration:underline!important}
+html.acc-high-contrast #home button{background:#fff!important;color:#000!important;border:2px solid #fff!important}
 html.acc-high-contrast .acc-a11y-panel,html.acc-high-contrast .acc-a11y-panel *{background:#fff!important;color:#000!important;border-color:#000!important}
 html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!important;color:#fff!important}
 html.acc-text-spacing body{letter-spacing:.035em!important;word-spacing:.12em!important;line-height:1.9!important}
