@@ -78,6 +78,9 @@ assert.match(operations, /L\.geoJSON\(features/,
   'The operations dashboard must render actual county polygons.');
 assert.match(operations, /topojson\.feature/,
   'The operations dashboard must load the 47-county boundary topology.');
+assert.match(operations, /d3\.geoCentroid/,
+  'The operations dashboard must place county markers at geographic centroids.');
+
 assert.match(operationsJs, /complainant_notification/,
   'Workflow transitions must return complainant email delivery status.');
 assert.match(operationsJs, /Case stage update — /,
