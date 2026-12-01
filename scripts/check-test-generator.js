@@ -21,6 +21,17 @@ assert.match(seeder,/complaint_details/,'AI output must contain an expanded narr
 assert.match(seeder,/demo_generated_facts/,'AI output must store separate facts.');
 assert.match(seeder,/demo_chronology/,'AI output must store a separate chronology.');
 assert.match(seeder,/emails_sent:0/,'Demo generation must not send emails.');
+assert.match(seeder,/function buildEvidenceArtifacts\(report,reference\)/,'The test generator must build evidence from the specific case.');
+assert.match(seeder,/case 1: choices=/i,'Evidence types must be selected from the complaint scenario.');
+assert.match(seeder,/WhatsApp messages/,'Synthetic WhatsApp evidence must be supported.');
+assert.match(seeder,/Email correspondence/,'Synthetic email evidence must be supported.');
+assert.match(seeder,/SYNTHETIC CLIENT RETAINER \/ SERVICE AGREEMENT/,'Synthetic agreements must contain substantive case details.');
+assert.match(seeder,/SYNTHETIC PHOTO-STYLE EXHIBIT/,'Synthetic photo exhibits must be visibly labelled.');
+assert.match(seeder,/image\/png/,'The generator must attach image evidence as PNG files.');
+assert.match(seeder,/artifact\.mimeType/,'Evidence must retain its correct MIME type.');
+assert.match(seeder,/cipher\.update\(artifact\.buffer\)/,'Generated evidence must be encrypted before storage.');
+assert.match(seeder,/roughly one in seven records intentionally has no attachments/i,'Evidence distribution must include cases without attachments.');
+
 assert.match(page,/autocomplete="current-password"/,'The UI must use administrator credentials.');
 assert.match(page,/Start generation/,'The UI must expose a start action.');
 assert.match(page,/Stop after current case/,'The UI must expose a safe stop action.');
