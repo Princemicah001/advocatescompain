@@ -57,7 +57,7 @@ main{width:min(960px,calc(100% - 32px));margin:34px auto 70px}.eyebrow{font-size
 'use strict';
 const $=id=>document.getElementById(id);
 let token='',polling=null,lastLog='';
-function message(id,text,type='error'){$(id).className=type;$(id).textContent=text||'';}
+function escapeHtml(value){return String(value??'').replace(/[&<>\"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[char]));}\nfunction message(id,text,type='error'){$(id).className=type;$(id).textContent=text||'';}
 async function api(url,options={}){const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data;}
 function log(text){if(!text||text===lastLog)return;lastLog=text;$('log').textContent=new Date().toLocaleTimeString()+'  '+text+'\n'+$('log').textContent;}
 function render(data){
@@ -66,7 +66,7 @@ function render(data){
  $('runState').textContent=data.running?'Generating case '+(data.current_sequence||((data.completed||0)+1))+'…':(data.last_error?'Stopped after an error':data.target&&data.completed>=data.target?'Completed':'Stopped / ready');
  $('mode').textContent=data.ai_enabled?'AI-assisted generation':'Fixture-based generation';
  $('startButton').disabled=!!data.running;$('stopButton').disabled=!data.running;
- if(data.last_case){const c=data.last_case;$('lastCase').innerHTML='<b>Last committed case · #'+Number(c.sequence)+'</b><p>'+String(c.category||'')+' · '+String(c.status||'')+' · '+String(c.advocate||'')+'</p><code>'+String(c.reference||'')+'</code><p class="note">'+String(c.firm||'')+' · '+(c.ai_generated?'AI-generated narrative':'Fixture narrative fallback')+' · '+Number(c.documents||0)+' synthetic evidence file(s)</p>';}
+ if(data.last_case){const c=data.last_case;$('lastCase').innerHTML='<b>Last committed case · #'+Number(c.sequence)+'</b><p>'+escapeHtml(c.category||'')+' · '+escapeHtml(c.status||'')+' · '+escapeHtml(c.advocate||'')+'</p><code>'+escapeHtml(c.reference||'')+'</code><p class="note">'+escapeHtml(c.firm||'')+' · '+(c.ai_generated?'AI-generated narrative':'Fixture narrative fallback')+' · '+Number(c.documents||0)+' synthetic evidence file(s)</p>';}
  if(data.last_error){message('generatorMessage',data.last_error,'error');log('ERROR: '+data.last_error);}
  else if(data.message){message('generatorMessage',data.message,'success');}
  if(data.last_case)log('Committed case '+data.last_case.sequence+': '+data.last_case.reference+' ('+(data.last_case.ai_generated?'AI':'fixture fallback')+').');
