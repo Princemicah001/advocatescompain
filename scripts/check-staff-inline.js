@@ -80,6 +80,15 @@ assert.match(operationsJs, /complainant_notification/,
   'Workflow transitions must return complainant email delivery status.');
 assert.match(operationsJs, /Case stage update — /,
   'Every formal workflow transition must queue a complainant status email.');
+assert.match(operationsJs, /INSERT INTO notifications\(case_id,recipient,subject,body,body_enc,channel,status\)/,
+  'The complainant email must be placed in the durable outbox in the same transaction as the stage change.');
+assert.match(operationsJs, /!current\.is_demo_data/,
+  'Synthetic demonstration cases must never send email to fictional recipients.');
+assert.ok(operationsJs.indexOf('INSERT INTO notifications(case_id,recipient') < operationsJs.indexOf("await client.query('COMMIT')", operationsJs.indexOf("app.post('/api/staff/cases/:id/workflow/transition'")),
+  'The complainant notification must be queued before the workflow transaction commits.');
+assert.match(landing, /id="publicDemoCases"/,
+  'The public dashboard must disclose how many synthetic demo cases are included.');
+
 assert.match(staff, /id="stageReason"/,
   'Staff case-stage changes must collect the reason in the page UI.');
 assert.doesNotMatch(staff, /\bprompt\s*\(/,
