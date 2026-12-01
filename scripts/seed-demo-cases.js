@@ -107,7 +107,7 @@ function validateAiResult(item,report){
   const generatedDetails=clean(item.complaint_details,9000);
   const facts=Array.isArray(item.facts)?item.facts.slice(0,6).map(x=>clean(x,350)).filter(Boolean):[];
   const chronology=Array.isArray(item.chronology)?item.chronology.slice(0,5).map(x=>clean(x,350)).filter(Boolean):[];
-  if(generatedDetails.length<350||facts.length<3||chronology.length<3)return null;
+  if(generatedDetails.length<750||facts.length<4||chronology.length<3)return null;
   report.data.s5_complaint_details='SYNTHETIC TRAINING SAMPLE ONLY. '+generatedDetails;
   report.narrative=report.data.s5_complaint_details;
   report.data.demo_generated_facts=facts;
@@ -122,6 +122,9 @@ function validateAiResult(item,report){
     confidence:Math.max(0,Math.min(1,Number(item.confidence)||0)),
     recommended_department:clean(item.recommended_department||'Complaints Intake',100),
     next_steps:Array.isArray(item.next_steps)?item.next_steps.slice(0,5).map(x=>clean(x,160)):[],
+    demo_generated_facts:facts,
+    demo_chronology:chronology,
+    demo_evidence_summary:clean(item.evidence_summary,900),
     ai_available:true,
     demo_ai_mode:'groq'
   };
