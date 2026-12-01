@@ -7,7 +7,7 @@ app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOri
 app.use(express.static(path.join(__dirname,'public')));
 app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:60,standardHeaders:true,legacyHeaders:false}));
 const noStoreApi=(req,res,next)=>{res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');next();};
-app.use('/api/auth',noStoreApi);app.use('/api/public',noStoreApi);app.use('/api/advocate',noStoreApi);
+app.use('/api/auth',noStoreApi);app.use('/api/public',noStoreApi);app.use('/api/advocate',noStoreApi);app.use('/api/test',noStoreApi);
 const complaintSubmissionLimit=rateLimit({windowMs:60*60*1000,limit:20,standardHeaders:true,legacyHeaders:false,message:{error:'Too many complaint submissions from this connection. Please try again later.'}});
 const wrapAsyncHandler=handler=>{
  if(Array.isArray(handler))return handler.map(wrapAsyncHandler);
@@ -303,6 +303,8 @@ const registerAdvocatePortal=require('./advocate-portal');
 registerAdvocatePortal({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,jwt,bcrypt,upload,validateUploads,encryptFile,decryptFile});
 const registerAgentPortal=require('./agent-portal');
 registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson});
+const registerTestGenerator=require('./test-generator');
+registerTestGenerator({app,pool,auth,roles,audit});
 async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));await migrateLegacyNotificationBodies();const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');if(Buffer.byteLength(pw,'utf8')>72)throw Error('ADMIN_PASSWORD must not exceed bcrypt’s 72-byte password limit.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,active) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(email) DO NOTHING RETURNING id',[name,email,passwordHash,'admin']);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
 app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({status:'ok',database:'connected',ai:!!process.env.GROQ_API_KEY});}catch{s.status(503).json({status:'degraded',database:'unavailable',ai:!!process.env.GROQ_API_KEY});}});
 app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),validateUploads,async(req,res)=>{
@@ -365,12 +367,12 @@ app.post('/api/public/complaints',complaintSubmissionLimit,upload.array('evidenc
  }
 });
 
-const TRACKING_REFERENCE_PATTERN=/^ACC-\d{4}-[A-F0-9]{16,32}$/;
+const TRACKING_REFERENCE_PATTERN=/^(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})$/;
 const trackingAccessLimit=rateLimit({windowMs:15*60*1000,limit:12,standardHeaders:true,legacyHeaders:false,message:{error:'Too many tracking attempts. Please try again later.'}});
 const trackingActionLimit=rateLimit({windowMs:60*60*1000,limit:6,standardHeaders:true,legacyHeaders:false,message:{error:'You have reached the case follow-up limit. Please try again later.'}});
 const trackingAiLimit=rateLimit({windowMs:15*60*1000,limit:3,standardHeaders:true,legacyHeaders:false,message:{error:'Too many AI progress evaluations. Please try again later.'}});
 const PUBLIC_CASE_EVENTS=['Complaint received','Case assigned','Status changed','Public update','Advocate response','Commission response','Next steps','Public request submitted','Public response'];
-function trackingReference(value){const ref=clean(value,48).toUpperCase();return TRACKING_REFERENCE_PATTERN.test(ref)?ref:null;}
+function trackingReference(value){const ref=clean(value,64).replace(/\s+/g,'').toUpperCase();return TRACKING_REFERENCE_PATTERN.test(ref)?ref:null;}
 function requestRecipientLabel(scope){return scope==='both'?'the Commission and the advocate':scope==='advocate'?'the advocate':'the Commission';}
 app.get('/api/public/track/:reference',trackingAccessLimit,async(req,res)=>{
  try{
