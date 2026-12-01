@@ -9,6 +9,7 @@ const advocate = read('advocate-portal.js');
 const agent = read('agent-portal.js');
 const agentHtml = read('agent.html');
 const envExample = read('.env.example');
+const schema = read('schema.sql');
 
 
 assert.match(envExample, /^ADMIN_EMAIL=$/m,
@@ -19,6 +20,12 @@ assert.doesNotMatch(envExample, /^ADMIN_PASSWORD=.+$/m,
   'A copied example environment must not expose a preselected administrator password.');
 assert.match(envExample, /^PUBLIC_APP_URL=$/m,
   'The example environment must not point advocate invitations at a placeholder host.');
+
+
+assert.match(schema, /mode TEXT NOT NULL CHECK \\(mode IN \\('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'\\)\\)/,
+  'The AI interaction table must allow every supported assistant mode.');
+assert.match(schema, /DROP CONSTRAINT IF EXISTS ai_case_interactions_mode_check[\\s\\S]*?ADD CONSTRAINT ai_case_interactions_mode_check[\\s\\S]*?legal_analysis/,
+  'Existing databases must be migrated to allow the legal_analysis interaction mode.');
 
 assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
   'Staff administration must preserve at least one active administrator.');
