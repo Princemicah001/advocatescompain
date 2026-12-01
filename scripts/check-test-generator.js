@@ -6,6 +6,18 @@ const generator=fs.readFileSync('test-generator.js','utf8');
 const page=fs.readFileSync('test.html','utf8');
 const tracking=fs.readFileSync('tracking.html','utf8');
 const seeder=fs.readFileSync('scripts/seed-demo-cases.js','utf8');
+const {generateDemoCases}=require('./demo-case-fixtures');
+const demoDistribution=generateDemoCases(300);
+const advocateCounts=new Map();
+for(const report of demoDistribution)advocateCounts.set(report.advocate,(advocateCounts.get(report.advocate)||0)+1);
+const respondentLoads=[...advocateCounts.values()];
+assert.equal(demoDistribution.length,300,'The generator must create the requested number of cases.');
+assert.ok(respondentLoads.filter(n=>n===1).length>respondentLoads.length*0.7,'Most fictional advocates should have only one complaint.');
+assert.ok(respondentLoads.some(n=>n===2),'Some advocates should have two complaints.');
+assert.ok(respondentLoads.some(n=>n===3),'A smaller number of advocates should have three complaints.');
+assert.ok(respondentLoads.every(n=>n<=4),'No synthetic advocate should receive an unrealistic block of dozens of complaints.');
+assert.ok(respondentLoads.length>200,'The demo batch should use a broad pool of distinct advocates.');
+
 assert.match(server,/registerTestGenerator\(\{app,pool,auth,roles,audit\}\)/,'The generator must be registered with authenticated dependencies.');
 assert.match(generator,/app\.get\('\/test'/,'The temporary /test UI route must exist.');
 assert.match(generator,/app\.get\('\/api\/test\/status',auth,roles\('admin'\)/,'Status must be administrator-only.');
