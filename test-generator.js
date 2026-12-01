@@ -23,7 +23,7 @@ module.exports=function registerTestGenerator({app,pool,auth,roles,audit}){
    if(completed>=target)return res.status(409).json({error:'The requested total has already been generated. Choose a higher total or reset this test batch first.'});
    state.target=target;state.completed=completed;state.aiEnabled=useAi;state.running=true;state.stopRequested=false;state.startedAt=new Date().toISOString();state.stoppedAt=null;state.currentSequence=null;state.lastError=null;state.lastMode=null;
    await audit(req,'test.generator.start','demo_batch',TEST_BATCH_ID,{target,completed,ai_enabled:useAi});
-   state.loop=runSequentially(pool).catch(error=>{state.lastError=String(error.message||'Generation failed').slice(0,500);state.running=false;state.currentSequence=null;state.stoppedAt=new Date().toISOString();console.error('[test generator]',state.lastError);});
+   state.loop=runSequentially(pool).catch(error=>{state.lastError=String(error.message||'Generation failed').slice(0,500);state.running=false;state.stopRequested=false;state.currentSequence=null;state.stoppedAt=new Date().toISOString();console.error('[test generator]',state.lastError);});
    res.json(snapshot({message:'Generation started. Each complaint is committed before the next is generated.'}));
   }catch(error){state.running=false;res.status(503).json({error:'The generator could not start: '+String(error.message||'Database error').slice(0,180)});}
  });
