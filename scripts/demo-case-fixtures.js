@@ -127,8 +127,8 @@ function buildDemoCase(index){
   // This intentionally creates repeat-respondent patterns for conflict, workload and trend testing.
   const advocateGroup=Math.floor(index/5);
   const firmGroup=Math.floor(advocateGroup/2);
-  const advocateFirst=ADVOCATE_FIRST[(advocateGroup*5+scenario.id)%ADVOCATE_FIRST.length];
-  const advocateLast=ADVOCATE_LAST[(advocateGroup*9+variant)%ADVOCATE_LAST.length];
+  const advocateFirst=ADVOCATE_FIRST[(advocateGroup*5)%ADVOCATE_FIRST.length];
+  const advocateLast=ADVOCATE_LAST[(advocateGroup*9)%ADVOCATE_LAST.length];
   const advocate='DEMO ADVOCATE GROUP '+pad(advocateGroup+1,3)+' — '+advocateFirst+' '+advocateLast;
   const firm='Fictional '+['Mwangaza','Bahari','Kivuli','Tendaji','Jasiri','Tulia','Nuru','Wema','Salama','Kioni'][firmGroup%10]+' Legal Practice '+pad(firmGroup+1,3)+' (TEST)';
   const extra=VARIANT_FACTS[(index*3+variant)%VARIANT_FACTS.length];
