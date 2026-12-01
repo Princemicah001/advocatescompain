@@ -245,7 +245,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
     const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
     if(!current.is_demo_data&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
      caseEmail=email;emailSubject='Case stage update — '+reference;
-     emailBody='Your complaint has moved from '+from+' to '+to+'.\n\nRecorded update: '+reason+'\n\nThis is an administrative update and is not a determination on the merits.';
+     emailBody='The recorded status of your complaint '+reference+' has changed from '+from+' to '+to+'.\n\nThis is an administrative status notification only and is not a determination on the merits. Sign in to the secure tracking portal with your reference and email verification code to view published updates.';
      const queued=await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[current.id,caseEmail,emailSubject,enc({body:emailBody})]);
      notificationId=queued.rows[0].id;
     }
