@@ -133,7 +133,7 @@ function buildDemoCase(index){
   const firm='Fictional '+['Mwangaza','Bahari','Kivuli','Tendaji','Jasiri','Tulia','Nuru','Wema','Salama','Kioni'][firmGroup%10]+' Legal Practice '+pad(firmGroup+1,3)+' (TEST)';
   const extra=VARIANT_FACTS[(index*3+variant)%VARIANT_FACTS.length];
   const tokens={amount:money(amount),date1:shortDate(date1),date2:shortDate(date2),date3:shortDate(date3),days:String(14+((index*23)%420)),parcel:parcel,caseNo:caseNo,court:court.name,county:county,fileRef:fileRef,receipt:receipt,deceased:'DEMO ESTATE '+pad(300+index,4),variantFact:extra};
-  const seniority=SENIORITY[index%SENIORITY.length];
+  const seniority=SENIORITY[advocateGroup%SENIORITY.length];
   const narrative='SYNTHETIC TRAINING SAMPLE ONLY. Fictional respondent profile: '+advocate+'; '+seniority+'; practice: '+firm+'. Fictional venue: '+court.name+'. The following account is fabricated and does not describe an actual person, lawyer, firm, client or proceeding.\n\n'+scenario.story.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(whole,key)=>tokens[key]===undefined?whole:tokens[key]);
   const statusIndex = n<=50?0:n<=100?1:n<=140?2:n<=195?3:n<=225?4:n<=250?5:n<=270?6:n<=285?7:8;
   const statuses=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed','Withdrawn'];
