@@ -130,7 +130,7 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
 
 <script>
 const API='/api',TOKEN_KEY='lis_staff_token';
-let token=localStorage.getItem(TOKEN_KEY),currentUser=null,overviewData=null,currentCase=null;
+let token=localStorage.getItem(TOKEN_KEY),currentUser=null,overviewData=null,currentCase=null,reconciliationDraft=null;
 const $=id=>document.getElementById(id);
 const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary referral'}[s]||s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -203,6 +203,7 @@ async function openCase(id){
    '<section class="section"><h3>Evidence available to this case</h3>'+showDocs(data.documents||[])+'</section>'+
    '<section class="section"><h3>Tasks for this case</h3>'+(tasks.length?tasks.map(t=>'<div class="doc"><strong>'+esc(t.title)+'</strong><p class="muted">'+esc(t.status)+' · Due '+fmtDate(t.due_at)+'</p></div>').join(''):'<p class="muted">No open tasks for this case are currently assigned or unassigned.</p>')+'</section>'+
    '<section class="section"><h3>AI casework support</h3><p class="muted">AI can help structure casework but cannot determine allegations or change Commission decisions.</p><label class="consent"><input id="caseConsent" type="checkbox"> I authorise this case record and available extracted evidence to be sent to the configured AI provider for the selected analysis.</label><div class="ai-tools"><button onclick="runCaseAI(\'action_plan\')">Build action plan</button><button onclick="runCaseAI(\'evidence_review\')">Review evidence</button><button onclick="runCaseAI(\'chronology\')">Build chronology</button><button onclick="runCaseAI(\'correspondence\')">Draft correspondence</button><button onclick="runCaseAI(\'legal_analysis\')">Analyse verified Kenyan law</button></div><div class="field"><label>Ask about this case</label><textarea id="caseQuestion" maxlength="1600" placeholder="What information is still missing before a preliminary assessment?"></textarea><button class="btn" onclick="runCaseAI(\'ask\')">Ask AI</button></div><div id="caseAiResult" class="ai-result hidden"></div></section>'+
+   '<section class="section"><h3>AI-assisted reconciliation</h3><p class="muted">The AI must first assess whether this matter is within its limited capacity. It will decline complex, urgent, sensitive or high-priority matters. Any message remains a draft until an authorised officer reviews and expressly approves it.</p><label class="consent"><input id="reconcileConsent" type="checkbox"> I authorise the case details to be processed by the configured AI provider for this assessment and draft.</label><div class="field"><label for="reconcileParty">Prepare an invitation for</label><select id="reconcileParty"><option value="complainant">Complainant</option><option value="respondent">Respondent / advocate</option></select></div><button class="btn" onclick="prepareReconciliation()">Assess capacity &amp; prepare draft</button><div id="reconcileResult" class="ai-result hidden" aria-live="polite"></div><div id="reconcileEditor" class="hidden"><div class="field"><label for="reconcileRecipient">Recipient email (must match the case record)</label><input id="reconcileRecipient" type="email" readonly></div><div class="field"><label for="reconcileSubject">Subject</label><input id="reconcileSubject" maxlength="180"></div><div class="field"><label for="reconcileBody">Message — review and edit before approval</label><textarea id="reconcileBody" maxlength="5000" style="min-height:190px"></textarea></div><label class="consent"><input id="reconcileHumanApproval" type="checkbox"> I have personally reviewed this message, verified the recipient and approve sending it. I remain responsible for the communication.</label><button class="btn" onclick="sendReconciliation()">Approve &amp; send message</button><p id="reconcileSendStatus" class="muted" role="status"></p></div><p class="muted">AI cannot make findings, compel participation, negotiate binding terms or close a case. Human oversight remains mandatory.</p></section>'+
    '<section class="section"><h3>Internal officer note</h3><div class="field"><label>Record an action, review note or blocker</label><textarea id="caseNote" maxlength="1800" placeholder="Record a factual note for the internal case history."></textarea><button class="btn secondary" onclick="saveCaseNote()">Add internal note</button><span id="noteMessage" class="muted"></span></div></section>'+
    '<section class="section"><h3>Case history</h3><div class="timeline">'+(events||'<p class="muted">No case history recorded.</p>')+'</div></section>';
  }catch(error){$('drawerContent').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
@@ -244,6 +245,41 @@ async function organiseWork(){
  catch(error){host.textContent=error.message;}
  finally{button.disabled=false;button.textContent='Organise my work';}
 }
+
+async function prepareReconciliation(){
+ const id=currentCase?.id;if(!id)return;
+ if(!$('reconcileConsent')?.checked)return alert('Confirm provider consent before the AI receives this case.');
+ const host=$('reconcileResult'),editor=$('reconcileEditor');
+ editor.classList.add('hidden');host.classList.remove('hidden');host.textContent='Assessing the case against the AI capacity limits…';
+ try{
+  const data=await api('/agent/cases/'+encodeURIComponent(id)+'/reconciliation-draft',{method:'POST',body:JSON.stringify({party:$('reconcileParty').value,provider_consent:true})});
+  const assessment=data.assessment||{};
+  host.textContent='AI capacity assessment: '+(assessment.capable?'WITHIN LIMITED CAPACITY':'NOT SUITABLE')+'\nComplexity: '+(assessment.complexity||'unknown')+' · Confidence: '+Math.round((assessment.confidence||0)*100)+'%\n\nReasons:\n'+(assessment.reasons||[]).map(x=>'• '+x).join('\n')+'\n\nSafeguards:\n'+(assessment.safeguards||[]).map(x=>'• '+x).join('\n')+'\n\n'+(data.disclaimer||'');
+  reconciliationDraft=data.draft||null;
+  if(!reconciliationDraft)return;
+  $('reconcileRecipient').value=reconciliationDraft.recipient;
+  $('reconcileSubject').value=reconciliationDraft.subject;
+  $('reconcileBody').value=reconciliationDraft.body;
+  $('reconcileHumanApproval').checked=false;
+  $('reconcileSendStatus').textContent='';
+  editor.classList.remove('hidden');
+ }catch(error){host.textContent=error.message;}
+}
+async function sendReconciliation(){
+ const id=currentCase?.id;if(!id||!reconciliationDraft)return;
+ if(!$('reconcileHumanApproval')?.checked)return alert('You must personally review and approve the final message.');
+ const confirmed=confirm('Send this message to '+$('reconcileRecipient').value+'? The communication will be recorded against this case.');
+ if(!confirmed)return;
+ const button=$('reconcileEditor').querySelector('button[onclick="sendReconciliation()"]');
+ button.disabled=true;button.textContent='Sending…';
+ try{
+  const data=await api('/agent/cases/'+encodeURIComponent(id)+'/reconciliation-send',{method:'POST',body:JSON.stringify({party:reconciliationDraft.party,recipient:$('reconcileRecipient').value,subject:$('reconcileSubject').value,body:$('reconcileBody').value,human_approved:true,provider_consent:true})});
+  $('reconcileSendStatus').textContent=data.message||'Request processed.';
+  $('reconcileHumanApproval').checked=false;
+ }catch(error){$('reconcileSendStatus').textContent=error.message;}
+ finally{button.disabled=false;button.textContent='Approve & send message';}
+}
+
 async function startSession(){
  if(!token)return;
  try{
