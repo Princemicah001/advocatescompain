@@ -104,6 +104,16 @@ function parseJson(text){
 function validateAiResult(item,report){
   if(!item||!CATEGORIES.includes(item.category)||!['Low','Normal','High','Urgent'].includes(item.priority))return null;
   if(typeof item.summary!=='string'||typeof item.rationale!=='string')return null;
+  const generatedDetails=clean(item.complaint_details,9000);
+  const facts=Array.isArray(item.facts)?item.facts.slice(0,6).map(x=>clean(x,350)).filter(Boolean):[];
+  const chronology=Array.isArray(item.chronology)?item.chronology.slice(0,5).map(x=>clean(x,350)).filter(Boolean):[];
+  if(generatedDetails.length>=350){
+    report.data.s5_complaint_details='SYNTHETIC TRAINING SAMPLE ONLY. '+generatedDetails;
+    report.narrative=report.data.s5_complaint_details;
+  }
+  report.data.demo_generated_facts=facts;
+  report.data.demo_chronology=chronology;
+  report.data.demo_evidence_summary=clean(item.evidence_summary,900);
   return {
     category:item.category,
     priority:item.priority,
@@ -130,7 +140,7 @@ async function classifyBatch(batch){
     narrative:report.narrative,
     remedies:report.data.s6_remedy
   };
-  const maxTokens=700;
+  const maxTokens=1250;
   const responseSchema={
     type:'object',
     properties:{
@@ -140,15 +150,19 @@ async function classifyBatch(batch){
       rationale:{type:'string'},
       confidence:{type:'number'},
       recommended_department:{type:'string'},
-      next_steps:{type:'array',items:{type:'string'}}
+      next_steps:{type:'array',items:{type:'string'}},
+      complaint_details:{type:'string'},
+      facts:{type:'array',items:{type:'string'}},
+      chronology:{type:'array',items:{type:'string'}},
+      evidence_summary:{type:'string'}
     },
-    required:['category','priority','summary','rationale','confidence','recommended_department','next_steps'],
+    required:['category','priority','summary','rationale','confidence','recommended_department','next_steps','complaint_details','facts','chronology','evidence_summary'],
     additionalProperties:false
   };
   await waitForGroqBudget(estimateGroqTokens(batch,maxTokens));
   const messages=[
-    {role:'system',content:'Classify one fictional Kenyan advocates-complaint test record for administrative intake only. Allegations are not findings. Never infer guilt, credibility, liability or outcome. Do not invent law, events or deadlines. Use only supplied facts. Keep summary and rationale under 25 words each. Return only the requested JSON object.'},
-    {role:'user',content:'Classify this synthetic record. If a fact is absent, say it is absent. Record:\n'+JSON.stringify(input)}
+    {role:'system',content:'Create one detailed fictional Kenyan advocates-complaint training record and classify it for administrative intake. Every person, advocate, firm, transaction, date, amount, file and proceeding is invented. Allegations are not findings. Never infer guilt, credibility, liability or outcome, and never invent legal rules or claim a statutory deadline. Expand only the supplied scenario into a coherent 180–260 word first-person complaint narrative with concrete, internally consistent facts and dates. Return 4–6 concise factual points, a 3–5 item chronological sequence, and an evidence summary. Keep every detail explicitly synthetic. Where the same fictional advocate appears in several reports, do not assume misconduct or causation from repetition; describe only the individual allegation. Keep summary and rationale under 25 words each. Return only the requested JSON object.'},
+    {role:'user',content:'Write the synthetic narrative, facts, chronology and evidence summary, then classify this one record. Preserve supplied names, scenario, dates, amount, court and references exactly. Do not add a real-world person or a real legal citation. Output concise JSON only. Record:\n'+JSON.stringify(input)}
   ];
   const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
     method:'POST',
@@ -326,21 +340,22 @@ function statusForTask(report,index){
   if(index===1)return report.sequence%9===0?'Blocked':'In progress';
   return 'Open';
 }
-async function insertCase(client,report,analysis,officers,index){
-  const reference=report.referencePrefix+'-'+crypto.randomBytes(12).toString('hex').toUpperCase();
+async function insertCase(client,report,analysis,officers,index,batchId=DEMO_BATCH_ID){
+  // Use the same reference format as live submissions so the public tracking endpoint accepts demo cases.
+  const reference='ACC-'+new Date().getUTCFullYear()+'-'+crypto.randomBytes(16).toString('hex').toUpperCase();
   const assignedTo=officers.length?officers[index%officers.length].id:null;
   const updatedAt=new Date(Math.min(Date.now(),report.receivedAt.getTime()+Math.min(30,report.sequence%47)*DAY));
   const dueAt=report.dueAt;
   const resolvedAt=report.status==='Resolved'||report.status==='Closed'||report.status==='Withdrawn'?updatedAt:null;
   const docCount=report.sequence%15===0?2:(report.sequence%4===0?1:0);
   const dbCase=await client.query(
-    'INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,assigned_to,received_at,updated_at,due_at,resolved_at,is_demo_data,demo_batch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE,$16) RETURNING id,reference',
-    [reference,analysis.category,report.county,report.advocate,report.firm,report.status,analysis.priority,'[SYNTHETIC DEMO] '+clean(analysis.summary,550),enc(report.data),JSON.stringify({...analysis,demo_data:true,demo_batch_id:DEMO_BATCH_ID,demo_advocate_level:report.advocateLevel,demo_court_level:report.court.level,demo_court_name:report.court.name,notice:'Synthetic test record; allegations, people, advocates, firms and proceedings are fictional.'}),assignedTo,report.receivedAt,updatedAt,dueAt,resolvedAt,DEMO_BATCH_ID]
+    'INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,assigned_to,received_at,updated_at,due_at,resolved_at,is_demo_data,demo_batch_id,demo_sequence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE,$16,$17) RETURNING id,reference',
+    [reference,analysis.category,report.county,report.advocate,report.firm,report.status,analysis.priority,'[SYNTHETIC DEMO] '+clean(analysis.summary,550),enc(report.data),JSON.stringify({...analysis,demo_data:true,demo_batch_id:batchId,demo_sequence:report.sequence,demo_advocate_level:report.advocateLevel,demo_court_level:report.court.level,demo_court_name:report.court.name,notice:'Synthetic test record; allegations, people, advocates, firms and proceedings are fictional.'}),assignedTo,report.receivedAt,updatedAt,dueAt,resolvedAt,batchId,report.sequence]
   );
   const caseId=dbCase.rows[0].id;
   await client.query(
     "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Complaint received',$2,$3,$4)",
-    [caseId,'Synthetic test report imported; not a real complaint.',JSON.stringify({source:'demo_seed',demo_batch_id:DEMO_BATCH_ID,sequence:report.sequence}),report.receivedAt]
+    [caseId,'Synthetic test report imported; not a real complaint.',JSON.stringify({source:'demo_seed',demo_batch_id:batchId,sequence:report.sequence}),report.receivedAt]
   );
   const transitions=pathForStatus(report.status);
   for(let step=0;step<transitions.length;step++){
@@ -363,7 +378,7 @@ async function insertCase(client,report,analysis,officers,index){
     );
     await client.query(
       "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Synthetic withdrawal request','Demo withdrawal request and outcome inserted for workflow testing only.',$2,$3)",
-      [caseId,JSON.stringify({source:'demo_seed',status:'Approved',demo_batch_id:DEMO_BATCH_ID}),createdAt]
+      [caseId,JSON.stringify({source:'demo_seed',status:'Approved',demo_batch_id:batchId}),createdAt]
     );
   }else if(report.sequence%10===0){
     const publicStatuses=['Submitted','Acknowledged','Under review','Action taken','Declined'];
@@ -519,4 +534,7 @@ async function main(){
     await pool.end();
   }
 }
-main().catch(error=>{console.error('[demo data seeder]',error.message);process.exitCode=1;});
+if(require.main===module){
+  main().catch(error=>{console.error('[demo data seeder]',error.message);process.exitCode=1;});
+}
+module.exports={DEMO_BATCH_ID,buildAnalyses,classifyBatch,fallbackAnalysis,insertCase,key,enc,makeSyntheticPdf};
