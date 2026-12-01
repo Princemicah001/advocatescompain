@@ -4,6 +4,7 @@ require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const {createCanvas}=require('@napi-rs/canvas');
 const {Pool} = require('pg');
 const {generateDemoCases} = require('./demo-case-fixtures');
 
@@ -297,6 +298,167 @@ function makeSyntheticPdf(lines){
   pdf+='trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
   return Buffer.from(pdf,'binary');
 }
+function evidencePdf(report,reference,title,lines){
+  return makeSyntheticPdf([
+    'ADVOCATES COMPLAINTS COMMISSION — SYNTHETIC TEST EXHIBIT',
+    'FICTIONAL TRAINING MATERIAL — NOT AN AUTHENTIC RECORD OR COURT DOCUMENT',
+    'Case reference: '+reference,
+    'Complainant: '+report.complainant,
+    'Respondent: '+report.advocate,
+    'Firm: '+report.firm,
+    'Matter: '+report.scenario.work,
+    'Exhibit: '+title,
+    'Prepared only for software testing. Every person, date, amount, communication and transaction is invented.',
+    '',
+    ...lines,
+    '',
+    'Verification note: This exhibit is not proof of any real event, payment, instruction, agreement or misconduct.'
+  ]);
+}
+function evidencePhoto(report,reference){
+  const canvas=createCanvas(1200,850),ctx=canvas.getContext('2d');
+  const gradient=ctx.createLinearGradient(0,0,1200,850);
+  gradient.addColorStop(0,'#d9e2e8');gradient.addColorStop(1,'#8c9da8');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,1200,850);
+  // A photo-style synthetic scene, deliberately watermarked so it cannot be mistaken for real evidence.
+  ctx.fillStyle='#c8c1ad';ctx.fillRect(80,190,1040,540);
+  ctx.fillStyle='#8b9b8d';ctx.fillRect(80,190,1040,160);
+  ctx.fillStyle='#a8b4b8';ctx.fillRect(140,370,920,360);
+  ctx.fillStyle='#5f6d75';ctx.fillRect(205,440,280,210);
+  ctx.fillStyle='#d6dce0';ctx.fillRect(540,430,430,24);
+  ctx.fillStyle='#59666d';ctx.fillRect(540,475,360,18);
+  ctx.fillStyle='#59666d';ctx.fillRect(540,515,390,18);
+  ctx.fillStyle='#59666d';ctx.fillRect(540,555,300,18);
+  ctx.fillStyle='rgba(255,255,255,.88)';ctx.fillRect(45,35,1110,110);
+  ctx.fillStyle='#17232b';ctx.font='bold 34px Arial';ctx.fillText('SYNTHETIC PHOTO-STYLE EXHIBIT',75,82);
+  ctx.font='22px Arial';ctx.fillText(report.scenario.work.slice(0,90),75,119);
+  ctx.save();ctx.translate(600,500);ctx.rotate(-0.22);ctx.fillStyle='rgba(130,25,25,.28)';ctx.font='bold 78px Arial';ctx.textAlign='center';ctx.fillText('NOT A REAL PHOTOGRAPH',0,0);ctx.restore();
+  ctx.fillStyle='#17232b';ctx.font='20px Arial';ctx.fillText('Case '+reference+'  |  '+report.county+'  |  '+report.sequence,65,795);
+  return canvas.toBuffer('image/png');
+}
+function buildEvidenceArtifacts(report,reference){
+  const n=report.sequence,amount=money(report.amount),date1=shortDate(report.receivedAt);
+  const date2=shortDate(new Date(report.receivedAt.getTime()+9*DAY));
+  const fileRef=report.data.s2_file_ref||'DEMO-FILE-'+String(n).padStart(5,'0');
+  const caseNo=report.caseNumber;
+  const story=clean(report.narrative,1300);
+  const email=[
+    'From: '+report.complainant+' <demo-client-'+n+'@example.invalid>',
+    'To: '+report.advocate+' <demo-advocate-'+n+'@example.invalid>',
+    'Date: '+date2,
+    'Subject: Request for an update — '+fileRef,
+    '',
+    'Dear Counsel,',
+    'I refer to our instructions concerning '+report.scenario.work+'. Please confirm the work completed, provide copies of the relevant documents and explain the outstanding item described in my complaint.',
+    'For reference, the matter is '+caseNo+' and the amount discussed in the file is '+amount+'.',
+    'Regards,',
+    report.complainant,
+    '',
+    'Reply (synthetic): We acknowledge receipt. We are checking the file and will provide a written update with the supporting record.'
+  ];
+  const whatsapp=[
+    'SYNTHETIC WHATSAPP EXPORT — DEMO CHAT',
+    'Chat: '+report.complainant+' ↔ '+report.advocate,
+    'Date range: '+date1+' to '+date2,
+    '',
+    date1+' 09:14 — '+report.complainant+': I am following up on '+report.scenario.work+'. Please send the current position and copies of the supporting records.',
+    date1+' 11:32 — '+report.advocate+': I have noted your message. I will check with the office and revert.',
+    date2+' 08:51 — '+report.complainant+': I still need the written reconciliation / filing confirmation / signed terms relevant to this matter.',
+    date2+' 16:07 — '+report.advocate+': The file is being reviewed. I will respond after checking the documents.',
+    '',
+    'These messages are fabricated for interface and evidence-extraction testing; they are not a genuine chat or admission.'
+  ];
+  const agreement=[
+    'SYNTHETIC CLIENT RETAINER / SERVICE AGREEMENT',
+    'Date: '+date1,
+    'Client: '+report.complainant,
+    'Advocate: '+report.advocate,
+    'Practice: '+report.firm,
+    'Matter: '+report.scenario.work,
+    'File reference: '+fileRef,
+    'Related forum reference: '+caseNo,
+    'Agreed professional fee / funds handled: '+amount,
+    '',
+    'Scope recorded for this fictional exercise:',
+    '1. Receive and review the client instructions and source documents.',
+    '2. Keep the client informed of material steps and provide copies of filed or executed documents.',
+    '3. Maintain an itemised record of client funds, fees and disbursements where applicable.',
+    '4. Return the client file and originals on request, subject to a proper record.',
+    '',
+    'Issue reflected in the synthetic complaint: '+report.scenario.category+'.',
+    'This mock agreement is deliberately unsigned and is not a real retainer.'
+  ];
+  const payment=[
+    'SYNTHETIC PAYMENT / ACCOUNTING RECORD',
+    'Payer: '+report.complainant,
+    'Payee / receiving office: '+report.firm,
+    'Reference: '+fileRef,
+    'Amount: '+amount,
+    'Date recorded: '+date1,
+    'Narrative link: '+report.scenario.work,
+    'Purpose: Professional fees, completion funds or settlement accounting as described in the synthetic complaint.',
+    'Status: DEMO RECORD — no actual money moved.',
+    'Reconciliation note: The fictional complainant requests an itemised statement showing amount received, deductions, disbursements and balance.'
+  ];
+  const registry=[
+    'SYNTHETIC REGISTRY / FILING COMMUNICATION',
+    'Forum shown in test record: '+report.court.name,
+    'Reference shown in test record: '+caseNo,
+    'Party / client: '+report.complainant,
+    'Advocate: '+report.advocate,
+    'Date of fictional query: '+date2,
+    'Subject: Request for filing status / stamped copy / registry presentation receipt',
+    'This mock notice records that the complainant requested confirmation of the filing or registry step. It does not represent an actual court registry record or judicial direction.'
+  ];
+  const undertaking=[
+    'SYNTHETIC COMPLETION UNDERTAKING / TRANSACTION NOTE',
+    'Transaction: '+report.scenario.work,
+    'Client: '+report.complainant,
+    'Advocate: '+report.advocate,
+    'File: '+fileRef,
+    'Date: '+date1,
+    'Funds / consideration referred to in instructions: '+amount,
+    'The fictional note records that completion documents and funds were to be exchanged against the stated transaction steps. The complainant says the completion position and outstanding conditions were not clearly explained.',
+    'This is not a genuine undertaking and creates no legal obligation.'
+  ];
+  const correspondence=[
+    'SYNTHETIC CORRESPONDENCE BUNDLE',
+    'Matter: '+report.scenario.work,
+    'File: '+fileRef,
+    'Related reference: '+caseNo,
+    'Complainant: '+report.complainant,
+    'Respondent: '+report.advocate,
+    'First request ('+date1+'): Please provide a status update and copies of the relevant records.',
+    'Follow-up ('+date2+'): Please identify the outstanding item, the action taken and the expected next update.',
+    'Office response (synthetic): The request has been received and the file is being checked.',
+    'Context: '+story.slice(0,700)
+  ];
+  let choices=[];
+  switch(report.scenario.id){
+    case 1: choices=[['Client retainer agreement',agreement],['Client-account / completion reconciliation',payment],['Email correspondence',email]];break;
+    case 2: case 13: choices=[['Settlement agreement and disbursement schedule',agreement],['Settlement payment record',payment],['WhatsApp messages',whatsapp]];break;
+    case 3: case 15: choices=[['Completion / settlement agreement',undertaking],['Email correspondence',email],['WhatsApp messages',whatsapp]];break;
+    case 4: case 14: choices=[['Client instructions and service agreement',agreement],['Registry / filing correspondence',registry],['Email correspondence',email]];break;
+    case 5: case 6: case 7: case 8: choices=[['Client retainer agreement',agreement],['Registry / court filing communication',registry],['WhatsApp messages',whatsapp]];break;
+    case 9: case 10: case 16: case 17: choices=[['Consultation / engagement correspondence',correspondence],['Email correspondence',email],['WhatsApp messages',whatsapp]];break;
+    case 11: case 12: choices=[['Estate administration engagement and records',agreement],['Beneficiary correspondence',email],['Supporting records request',correspondence]];break;
+    default: choices=[['Client retainer agreement',agreement],['Email correspondence',email],['Supporting correspondence',correspondence]];
+  }
+  const artifacts=[];
+  // Roughly one in seven records intentionally has no attachments; the rest receive 1–3 relevant exhibits.
+  if(n%7===0)return artifacts;
+  const count=n%5===0?3:(n%3===0?2:1);
+  for(let i=0;i<count;i++){
+    const [title,lines]=choices[(n+i)%choices.length];
+    const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    artifacts.push({filename:'DEMO-'+String(n).padStart(4,'0')+'-'+slug+'.pdf',mimeType:'application/pdf',buffer:evidencePdf(report,reference,title,lines)});
+  }
+  if(n%4===0&&artifacts.length<5){
+    artifacts.push({filename:'DEMO-'+String(n).padStart(4,'0')+'-supporting-photo.png',mimeType:'image/png',buffer:evidencePhoto(report,reference)});
+  }
+  return artifacts;
+}
+
 function pathForStatus(status){
   const paths={
     'Received':[],
@@ -331,7 +493,7 @@ function scores(report,analysis,documentCount){
       urgency:'Synthetic test priority and explicit time-sensitive language only.',
       complexity:'Synthetic workload estimate based on narrative length, issue indicators and attached test documents.',
       completeness:'Presence of key test intake fields; not a judgment about truth or merits.',
-      evidence_readiness:'Test evidence files are queued for extraction; 0% is recorded until extraction succeeds.',
+      evidence_readiness:'Synthetic exhibits are attached where present; extraction remains pending until the evidence worker processes them.',
       processing_risk:'Synthetic case age and test due date only. No statutory deadline is asserted.'
     }
   };
@@ -349,88 +511,14 @@ async function insertCase(client,report,analysis,officers,index,batchId=DEMO_BAT
   const updatedAt=new Date(Math.min(Date.now(),report.receivedAt.getTime()+Math.min(30,report.sequence%47)*DAY));
   const dueAt=report.dueAt;
   const resolvedAt=report.status==='Resolved'||report.status==='Closed'||report.status==='Withdrawn'?updatedAt:null;
-  const docCount=report.sequence%15===0?2:(report.sequence%4===0?1:0);
-  const dbCase=await client.query(
-    'INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,assigned_to,received_at,updated_at,due_at,resolved_at,is_demo_data,demo_batch_id,demo_sequence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE,$16,$17) RETURNING id,reference',
-    [reference,analysis.category,report.county,report.advocate,report.firm,report.status,analysis.priority,'[SYNTHETIC DEMO] '+clean(analysis.summary,550),enc(report.data),JSON.stringify({...analysis,demo_data:true,demo_batch_id:batchId,demo_sequence:report.sequence,demo_advocate_level:report.advocateLevel,demo_court_level:report.court.level,demo_court_name:report.court.name,notice:'Synthetic test record; allegations, people, advocates, firms and proceedings are fictional.'}),assignedTo,report.receivedAt,updatedAt,dueAt,resolvedAt,batchId,report.sequence]
-  );
-  const caseId=dbCase.rows[0].id;
-  await client.query(
-    "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Complaint received',$2,$3,$4)",
-    [caseId,'Synthetic test report imported; not a real complaint.',JSON.stringify({source:'demo_seed',demo_batch_id:batchId,sequence:report.sequence}),report.receivedAt]
-  );
-  const transitions=pathForStatus(report.status);
-  for(let step=0;step<transitions.length;step++){
-    const transition=transitions[step];
-    const at=new Date(Math.min(updatedAt.getTime(),report.receivedAt.getTime()+(step+1)*Math.max(1,Math.floor((updatedAt.getTime()-report.receivedAt.getTime())/Math.max(1,transitions.length)))));
-    await client.query(
-      'INSERT INTO case_workflow_transitions(case_id,from_status,to_status,reason,created_at) VALUES($1,$2,$3,$4,$5)',
-      [caseId,transition[0],transition[1],'Synthetic workflow placement for dashboard testing only; not a real procedural decision or statutory step.',at]
-    );
-    await client.query(
-      'INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,$2,$3,$4,$5)',
-      [caseId,'Synthetic stage: '+transition[1],'Demo workflow state inserted to exercise case-management views.',JSON.stringify({source:'demo_seed',from_status:transition[0],to_status:transition[1]}),at]
-    );
-  }
-  if(report.status==='Withdrawn'){
-    const createdAt=new Date(Math.min(updatedAt.getTime(),report.receivedAt.getTime()+5*DAY));
-    await client.query(
-      "INSERT INTO case_public_requests(case_id,request_type,recipient_scope,message_enc,status,response_enc,created_at,updated_at,resolved_at) VALUES($1,'withdrawal','committee',$2,'Approved',$3,$4,$5,$5)",
-      [caseId,enc({body:'SYNTHETIC DEMO WITHDRAWAL REQUEST. The fictional complainant asks to discontinue this test complaint.'}),enc({body:'SYNTHETIC DEMO RESPONSE. This sample request is marked approved solely to exercise the workflow; it is not a real Commission decision.'}),createdAt,updatedAt]
-    );
-    await client.query(
-      "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Synthetic withdrawal request','Demo withdrawal request and outcome inserted for workflow testing only.',$2,$3)",
-      [caseId,JSON.stringify({source:'demo_seed',status:'Approved',demo_batch_id:batchId}),createdAt]
-    );
-  }else if(report.sequence%10===0){
-    const publicStatuses=['Submitted','Acknowledged','Under review','Action taken','Declined'];
-    const requestStatus=publicStatuses[report.sequence%publicStatuses.length];
-    const createdAt=new Date(Math.min(updatedAt.getTime(),report.receivedAt.getTime()+4*DAY));
-    const resolvedRequest=['Action taken','Declined'].includes(requestStatus);
-    const responseEnc=resolvedRequest?enc({body:'SYNTHETIC DEMO RESPONSE. This text exists only to exercise the public follow-up workflow.'}):null;
-    await client.query(
-      'INSERT INTO case_public_requests(case_id,request_type,recipient_scope,message_enc,status,response_enc,created_at,updated_at,resolved_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-      [caseId,'concern','committee',enc({body:'SYNTHETIC DEMO CONCERN. The fictional complainant requests a neutral progress update and records the following concern for workflow testing.'}),requestStatus,responseEnc,createdAt,updatedAt,resolvedRequest?updatedAt:null]
-    );
-    await client.query(
-      "INSERT INTO case_events(case_id,event_type,description,metadata,created_at) VALUES($1,'Synthetic public concern','Demo follow-up request inserted for tracking workflow tests.',$2,$3)",
-      [caseId,JSON.stringify({source:'demo_seed',request_status:requestStatus}),createdAt]
-    );
-  }
-  const taskDefinitions=[
-    ['Verify intake particulars','verification','Intake','Compare the synthetic complainant and respondent particulars; record missing items.'],
-    ['Review evidence register','evidence','Intake','Review the synthetic evidence descriptions and confirm whether uploaded demo files extract correctly.'],
-    ['Prepare neutral case chronology','assessment','Preliminary review','Build a chronology from the synthetic dates; do not infer legal deadlines or findings.']
-  ];
-  for(let taskIndex=0;taskIndex<taskDefinitions.length;taskIndex++){
-    const task=taskDefinitions[taskIndex],taskStatus=statusForTask(report,taskIndex);
-    const taskDue=new Date(Date.now()+((report.sequence*3+taskIndex*7)%39-10)*DAY);
-    await client.query(
-      'INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_at,updated_at,due_at,completed_at) VALUES($1,$2,$3,$4,$5,$6,$7,NULL,$8,NOW(),$9,$10)',
-      [caseId,'[DEMO] '+task[0],task[3]+' TEST SCHEDULE ONLY — not a statutory deadline.',task[1],task[2],taskStatus,analysis.priority,report.receivedAt,taskDue,taskStatus==='Completed'?updatedAt:null]
-    );
-  }
-  const documentLines=[
-    'ADVOCATES COMPLAINTS COMMISSION — SYNTHETIC TEST EVIDENCE',
-    'NOT A REAL COURT DOCUMENT. NOT ISSUED BY ANY COURT OR ADVOCATE.',
-    'Demo batch: '+batchId,
-    'Demo case reference: '+reference,
-    'Demo court / forum: '+report.court.name,
-    'Demo case number: '+report.caseNumber,
-    'Demo complainant: '+report.complainant,
-    'Demo respondent: '+report.advocate,
-    'Document label: '+report.evidenceTitle,
-    'Synthetic narrative excerpt: '+report.narrative.slice(0,380),
-    'This file is fabricated only to test local PDF text extraction and evidence review.',
-    'No real person, firm, transaction, case number or judicial record is represented.'
-  ];
-  for(let docIndex=0;docIndex<docCount;docIndex++){
-    const pdf=makeSyntheticPdf(documentLines.concat(['Synthetic exhibit number: '+(docIndex+1)]));
+  const evidenceArtifacts=buildEvidenceArtifacts(report,reference);
+  const docCount=evidenceArtifacts.length;
+  for(const artifact of evidenceArtifacts){
     const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key(),iv);
-    const encrypted=Buffer.concat([cipher.update(pdf),cipher.final()]);
+    const encrypted=Buffer.concat([cipher.update(artifact.buffer),cipher.final()]);
     await client.query(
-      "INSERT INTO case_documents(case_id,filename,mime_type,byte_size,content,iv,auth_tag,extraction_status,extraction_method,next_extraction_at) VALUES($1,$2,'application/pdf',$3,$4,$5,$6,'queued',NULL,NOW())",
-      [caseId,'DEMO-'+String(report.sequence).padStart(4,'0')+'-EXHIBIT-'+(docIndex+1)+'.pdf',pdf.length,encrypted,iv,cipher.getAuthTag()]
+      "INSERT INTO case_documents(case_id,filename,mime_type,byte_size,content,iv,auth_tag,extraction_status,extraction_method,next_extraction_at) VALUES($1,$2,$3,$4,$5,$6,$7,'queued',NULL,NOW())",
+      [caseId,artifact.filename,artifact.mimeType,artifact.buffer.length,encrypted,iv,cipher.getAuthTag()]
     );
   }
   const score=scores(report,analysis,docCount);
@@ -539,4 +627,4 @@ async function main(){
 if(require.main===module){
   main().catch(error=>{console.error('[demo data seeder]',error.message);process.exitCode=1;});
 }
-module.exports={DEMO_BATCH_ID,buildAnalyses,classifyBatch,fallbackAnalysis,insertCase,key,enc,makeSyntheticPdf};
+module.exports={DEMO_BATCH_ID,buildAnalyses,classifyBatch,fallbackAnalysis,insertCase,key,enc,makeSyntheticPdf,buildEvidenceArtifacts,evidencePhoto};
