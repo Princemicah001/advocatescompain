@@ -2867,7 +2867,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
   assetUrl:'/kenya-counties.topojson',
   labelKey:'label',
   totalKey:'total',
-  aliases:{nairoblicity:'nairobi'},
+  aliases:{nairobicity:'nairobi'},
   detailTarget:'publicCountyDetails',
   fields:[['Total complaints','total'],['New intake','intake'],['Current matters','current'],['In progress','in_progress'],['Processed','processed'],['Withdrawn','withdrawn']]
  };
@@ -2880,7 +2880,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
   [['publicTotal',s.total],['publicIntake',s.intake],['publicActive',s.current],['publicResolved',s.processed],['publicWithdrawn',s.withdrawn],['publicDemoCases',s.synthetic],['publicInProgress',s.in_progress]].forEach(([id,v])=>{if($(id))$(id).textContent=fmt(v);});
   setNote((d.includes_synthetic_data?'Includes '+fmt(s.synthetic)+' synthetic demonstration records. ':'')+(d.disclaimer||'Aggregated prototype statistics only.'));
   const rows=d.byCounty||[];
-  const aliases={'nairoblicity':'nairobi','homabay':'homabay','tharakanithi':'tharakanithi','muranga':'muranga'};
+  const aliases={'nairobicity':'nairobi','homabay':'homabay','tharakanithi':'tharakanithi','muranga':'muranga'};
   const key=v=>aliases[norm(v)]||norm(v);
   const valueMap=new Map(rows.map(x=>[key(x.label),x]));
   const countyRows=rows.filter(x=>key(x.label)!=='notrecorded').sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label));
