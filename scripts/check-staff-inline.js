@@ -41,6 +41,22 @@ assert.match(landing, /grid-auto-flow:column!important/,
 // Public statistics must be aggregated, include tagged demo records, and use the same response shape as the page.
 const server = read('server.js');
 const schema = read('schema.sql');
+new vm.Script(server, { filename: 'server.js' });
+const passwordSetup = read('password-setup.html');
+assert.match(server, /function staffPasswordSetupBaseUrl\(req\)/,
+  'Password setup links must be built with the active request host when it matches the app host.');
+assert.equal((server.match(/baseUrl=staffPasswordSetupBaseUrl\(req\)/g) || []).length, 2,
+  'New staff invitations and setup-link reissues must use the same active-host URL helper.');
+assert.match(server, /origin\.host\.toLowerCase\(\)===requestHost/,
+  'Password setup links must prefer the exact host used by the administrator, not a stale PUBLIC_APP_URL.');
+assert.match(server, /status='cancelled',[\s\S]*?subject IN \('Welcome to the Advocates Complaints Commission/,
+  'Reissuing a setup link must cancel older queued setup emails so stale links are not delivered later.');
+assert.match(server, /WHERE t\.token_hash=\$1 AND t\.used_at IS NULL AND t\.expires_at>NOW\(\)/,
+  'Password setup must accept only unused, unexpired token hashes.');
+assert.match(passwordSetup, /new URLSearchParams\(location\.search\)\.get\('token'\)/,
+  'The password setup page must read the email token from its query string.');
+assert.match(passwordSetup, /fetch\('\/api\/auth\/password-setup'/,
+  'The password setup page must submit the token to the matching server endpoint.');
 const statsRoutes = [...server.matchAll(/app\.get\('\/api\/public\/statistics'/g)];
 assert.equal(statsRoutes.length, 1, 'There must be exactly one public statistics endpoint.');
 const statsRouteStart = statsRoutes[0].index;
