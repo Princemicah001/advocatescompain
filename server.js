@@ -1000,6 +1000,25 @@ app.post('/api/staff/notifications/:id/retry',auth,roles('admin'),async(req,res)
  res.status(202).json({notification:{id:n.id,status:result.sent?'sent':'failed',attempts:n.attempts},delivery:result});
 });
 const STAFF_OFFICES=['Registry & Intake','Review & Investigations','IHADR','Prosecution','Commission','Administration'];
+function staffPasswordSetupBaseUrl(req){
+ const requestHost=String(req.get('host')||'').trim().toLowerCase();
+ const requestOrigin=String(req.get('origin')||'').trim();
+ if(requestOrigin){
+  try{
+   const origin=new URL(requestOrigin);
+   if(['http:','https:'].includes(origin.protocol)&&origin.host.toLowerCase()===requestHost)return origin.origin;
+  }catch{}
+ }
+ const candidates=[process.env.PUBLIC_APP_URL,req.protocol+'://'+req.get('host')];
+ for(const candidate of candidates){
+  if(!candidate)continue;
+  try{
+   const url=new URL(String(candidate).trim());
+   if(['http:','https:'].includes(url.protocol)&&url.host)return url.origin;
+  }catch{}
+ }
+ throw new Error('A valid public application URL could not be determined for the password setup link.');
+}
 function staffOffice(value,role){return clean(value,80)||(role==='admin'?'Administration':'Review & Investigations');}
 app.get('/api/staff/directory',auth,roles('admin','reviewer'),async(req,res)=>{
  const r=await pool.query("SELECT id,full_name,role,office,speciality,max_active_cases FROM staff_users WHERE active=TRUE AND role IN ('officer','investigator','reviewer') ORDER BY full_name");
@@ -1040,7 +1059,7 @@ app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
    supervisorName=supervisor.rows[0].full_name;
   }
   const created=await client.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id,must_change_password) VALUES($1,$2,$3,$4,$5,$6,TRUE) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(unusablePassword,12),role,office,supervisorId]);
-  const user=created.rows[0],baseUrl=String(process.env.PUBLIC_APP_URL||req.get('origin')||(req.protocol+'://'+req.get('host'))).replace(/\/+$/,'');
+  const user=created.rows[0],baseUrl=staffPasswordSetupBaseUrl(req);
   const signInUrl=baseUrl+(['officer','investigator'].includes(role)?'/agent':'/staff'),setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(setupToken);
   await client.query('INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL \'24 hours\')',[user.id,crypto.createHash('sha256').update(setupToken).digest('hex')]);
   const subject='Welcome to the Advocates Complaints Commission — your staff account';
@@ -1079,9 +1098,10 @@ app.post('/api/staff/users/:id/password-setup/resend',auth,roles('admin'),async(
   if(!user.active){await client.query('ROLLBACK');return res.status(409).json({error:'Reactivate this staff account before issuing a setup link.'});}
   if(!user.must_change_password){await client.query('ROLLBACK');return res.status(409).json({error:'This account has already been activated. The staff member can change their password from their profile.'});}
   const token=crypto.randomBytes(32).toString('base64url'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');
-  const baseUrl=String(process.env.PUBLIC_APP_URL||req.get('origin')||(req.protocol+'://'+req.get('host'))).replace(/\/+$/,'');
+  const baseUrl=staffPasswordSetupBaseUrl(req);
   const signInUrl=baseUrl+(['officer','investigator'].includes(user.role)?'/agent':'/staff');
   const setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(token);
+  await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE channel='email' AND LOWER(recipient)=LOWER($1) AND status IN ('queued','failed') AND subject IN ('Welcome to the Advocates Complaints Commission — your staff account','Your ACC staff account setup link has been reissued')",[user.email]);
   await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[user.id]);
   await client.query("UPDATE staff_users SET password_hash=$2,must_change_password=TRUE WHERE id=$1",[user.id,await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12)]);
   await client.query("INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[user.id,tokenHash]);
