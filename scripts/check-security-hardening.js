@@ -32,8 +32,14 @@ assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='adm
   'Staff administration must preserve at least one active administrator.');
 
 
-assert.match(server, /async function auth\(req,res,next\)[\s\S]*?SELECT id,email,full_name,role,active FROM staff_users WHERE id=\$1[\s\S]*?active/,
-  'Staff JWTs must be checked against the live active account and role.');
+assert.match(server, /async function auth\(req,res,next\)[\s\S]*?SELECT id,email,full_name,role,active,must_change_password FROM staff_users WHERE id=\$1[\s\S]*?if\(!result\.rowCount\|\|!result\.rows\[0\]\.active\)/,
+  'Staff JWTs must be checked against the live active account, current role and password-change state.');
+assert.match(server, /if\(mustChangePassword&&!\(req\.method==='POST'&&req\.originalUrl\.split\('\?'\)\[0\]==='\/api\/auth\/change-password'\)\)return res\.status\(428\)/,
+  'Staff with temporary passwords must be blocked from all staff APIs except the password-change endpoint.');
+assert.match(server, /app\.post\('\/api\/auth\/change-password',auth,[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE/,
+  'First-login password changes must verify the current password and clear the mandatory-change flag.');
+assert.match(server, /const temporaryPassword=crypto\.randomBytes\(24\)\.toString\('base64url'\)[\s\S]*?INSERT INTO staff_users\(full_name,email,password_hash,role,office,supervisor_id,must_change_password\) VALUES\(\$1,\$2,\$3,\$4,\$5,\$6,TRUE\)[\s\S]*?Temporary password: '\+temporaryPassword[\s\S]*?queueEmailNotification\(client,null,e,subject,emailBody\)/,
+  'New staff accounts must receive a system-generated temporary password and an encrypted welcome email.');
 assert.match(advocate, /async function advocateAuth[\s\S]*?SELECT id,email,full_name,active FROM advocate_users WHERE id=\$1[\s\S]*?active/,
   'Advocate JWTs must be checked against the live active account.');
 assert.match(advocate, /if\(!passwordSet\.rowCount\)[\s\S]*?if\(!accessActivated\.rowCount\)[\s\S]*?if\(!invitationUsed\.rowCount\)/,
