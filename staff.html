@@ -284,7 +284,7 @@ table{min-width:720px}
 </style>
 
 <style id="unified-staff-dashboard">
-.staff-suite-nav{position:sticky;top:0;z-index:25;display:flex;gap:7px;overflow-x:auto;padding:9px max(14px,calc((100vw - 1500px)/2));background:#f5f3ed;border-bottom:1px solid #d7d5cf;scrollbar-width:thin}
+.profile-pref{display:flex;align-items:flex-start;gap:12px;font-size:13px;color:var(--ink);cursor:pointer}.profile-pref input{width:18px;height:18px;flex:0 0 auto;margin:2px 0 0;accent-color:var(--navy)}.profile-pref b,.profile-pref small{display:block}.profile-pref small{margin-top:3px;color:var(--muted);font-size:11px;font-weight:400}.profile-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.profile-detail{border:1px solid var(--line);padding:12px;border-radius:4px;min-width:0}.profile-detail small{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em}.profile-detail b{display:block;margin-top:4px;overflow-wrap:anywhere}@media(max-width:650px){.profile-details{grid-template-columns:1fr}}body.compact-workspace .wrap{padding-top:16px;padding-bottom:16px}body.compact-workspace .stat{padding:12px}body.compact-workspace .panel{margin-top:12px}.staff-suite-nav{position:sticky;top:0;z-index:25;display:flex;gap:7px;overflow-x:auto;padding:9px max(14px,calc((100vw - 1500px)/2));background:#f5f3ed;border-bottom:1px solid #d7d5cf;scrollbar-width:thin}
 .staff-suite-nav.hidden{display:none!important}
 .suite-tab{min-height:43px;flex:0 0 auto;padding:9px 14px;border:1px solid #d7dfe2;border-radius:3px;background:#fff;color:#425665;font-size:12px;font-weight:700;white-space:nowrap}
 .suite-tab.active{background:#142b3b;color:#fff;border-color:#142b3b}
@@ -303,6 +303,7 @@ table{min-width:720px}
 <nav id="staffSuiteNav" class="staff-suite-nav hidden" aria-label="Commission workspace">
   <button type="button" class="suite-tab active" data-suite="cases" onclick="showSuite('cases')">Complaints & casework</button>
   <button type="button" class="suite-tab" data-suite="operations" onclick="showSuite('operations')">Operations & reporting</button>
+  <button type="button" class="suite-tab" data-suite="profile" onclick="showSuite('profile')">My profile</button>
 </nav>
 <section id="staffCore">
 <div class="heading"><div><div class="eyebrow">Commission operations</div><h1>Case management overview</h1><p>Review complaints and manage casework.</p></div><div class="actions"><button class="btn secondary" onclick="loadAll()">↻ Refresh data</button></div></div>
@@ -310,7 +311,18 @@ table{min-width:720px}
 <div class="charts"><div class="panel chart"><h3>Complaint categories</h3><div id="categories"></div></div><div class="panel chart"><h3>Monthly intake</h3><div id="monthly"></div></div></div><div class="charts" style="margin-top:0"><div class="panel chart"><h3>Open case age</h3><div id="aging"></div></div><div class="panel chart"><h3>Cases by county</h3><div id="county"></div></div></div><div class="charts" style="margin-top:0"><div class="panel chart"><h3>Case stage distribution</h3><div id="statusDistribution"></div><p class="notice">Counts reflect the current recorded stage, including synthetic demonstration records.</p></div></div>
 <div class="panel"><div class="panel-head"><h2>Complaint register</h2><div class="filters"><input id="search" placeholder="Search reference, advocate or firm…" oninput="debouncedSearch()"><select id="statusFilter" onchange="loadCases()"><option value="">All statuses</option><option>Received</option><option>Under review</option><option>Awaiting response</option><option>Investigation</option><option>ADR review</option><option>Tribunal referral</option><option>Resolved</option><option>Closed</option></select><select id="priorityFilter" onchange="loadCases()"><option value="">All priorities</option><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select><select id="demoFilter" aria-label="Sample data filter" onchange="page=1;loadCases()"><option value="">All records</option><option value="demo">Demo data only</option><option value="real">Exclude demo data</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Respondent</th><th>Category</th><th>Priority</th><th>Status</th><th>Received</th></tr></thead><tbody id="caseRows"><tr><td colspan="6" class="empty">Loading cases…</td></tr></tbody></table></div><div id="caseCards" class="case-cards" aria-label="Cases"></div><div id="pagination" class="panel-head" style="border-top:1px solid var(--line);border-bottom:0"><span id="pageInfo" class="sub"></span><div class="actions"><button class="btn secondary" onclick="changePage(-1)">Previous</button><button class="btn secondary" onclick="changePage(1)">Next</button></div></div></div>
 
-<p class="notice">AI suggestions require officer review. Complaints remain allegations until determined.</p></section><section id="operationsCore" class="hidden"><iframe id="operationsFrame" title="Commission operations and reporting" loading="lazy" src="about:blank"></iframe></section></main>
+<p class="notice">AI suggestions require officer review. Complaints remain allegations until determined.</p></section><section id="operationsCore" class="hidden"><iframe id="operationsFrame" title="Commission operations and reporting" loading="lazy" src="about:blank"></iframe></section><section id="profileCore" class="hidden">
+<div class="heading"><div><div class="eyebrow">Personal account</div><h1>My profile</h1><p>View your Commission account details and manage workspace preferences.</p></div><div class="actions"><button class="btn secondary" onclick="loadStaffProfile()">↻ Refresh profile</button></div></div>
+<div class="panel"><div class="panel-head"><h2>Account details</h2></div><div id="staffProfileDetails" style="padding:18px"><div class="empty">Loading profile…</div></div></div>
+<div class="panel"><div class="panel-head"><div><h2>Preferences</h2><p class="sub">Control staff task reminder emails and workspace display.</p></div></div>
+<div style="padding:18px;display:grid;gap:16px">
+<label class="profile-pref"><input id="staffEmailNotifications" type="checkbox"> <span><b>Email notifications</b><small>Allow staff task and overdue reminder emails. Essential account and security messages are always sent.</small></span></label>
+<label class="profile-pref"><input id="staffTaskReminders" type="checkbox"> <span><b>Task reminders</b><small>Receive email reminders for tasks due soon and overdue tasks.</small></span></label>
+<label class="profile-pref"><input id="staffCompactLayout" type="checkbox"> <span><b>Compact workspace</b><small>Use tighter spacing across the staff dashboard.</small></span></label>
+<div class="actions"><button class="btn" onclick="saveStaffPreferences()">Save preferences</button><span id="staffProfileMessage" class="sub" role="status"></span></div>
+</div></div>
+<div class="panel"><div class="panel-head"><h2>Account security</h2></div><div style="padding:18px"><p class="sub">To change your password, use the secure password change page. You will need your current password.</p><a class="btn secondary" href="/password-change" style="display:inline-block;text-decoration:none">Change password</a></div></div>
+</section></main>
 <div id="detail" class="detail hidden" onclick="if(event.target===this)closeDetail()"><aside class="drawer"><div class="drawer-head"><div><div class="eyebrow">Case record</div><h2 id="dRef">Case details</h2><div id="dMeta" class="sub"></div></div><button class="close" onclick="closeDetail()">Close</button></div><div id="dBody"></div></aside></div>
 <script>
 const API='/api',tokenKey='lis_staff_token';let token=localStorage.getItem(tokenKey),page=1,pages=1,searchTimer,documentPollTimer=null,activeCaseId=null,currentCaseId=null,aiHistoryCache=[];
@@ -333,11 +345,13 @@ function confirmDialog(message,title='Please confirm'){
 const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary Committee referral'}[s]||s);
 
 function showSuite(name){
- const operations=name==='operations';
- $('staffCore').classList.toggle('hidden',operations);
+ const operations=name==='operations',profile=name==='profile';
+ $('staffCore').classList.toggle('hidden',operations||profile);
  $('operationsCore').classList.toggle('hidden',!operations);
+ $('profileCore').classList.toggle('hidden',!profile);
  document.querySelectorAll('.suite-tab').forEach(button=>button.classList.toggle('active',button.dataset.suite===name));
  if(operations&&!operationsLoaded){const frame=$('operationsFrame');frame.src='/operations?embed=1';operationsLoaded=true;}
+ if(profile)loadStaffProfile();
  window.scrollTo({top:0,behavior:'smooth'});
 }
 window.addEventListener('message',event=>{
@@ -348,7 +362,28 @@ window.addEventListener('message',event=>{
 });
 
 async function api(path,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(r.status===428&&d.must_change_password){location.assign('/password-change');throw Error(d.error||'Change your temporary password first.');}if(r.status===401){logout();throw Error(d.error||'Session expired');}if(!r.ok)throw Error(d.error||'Request failed');return d;}
-let currentStaffUser=null,operationsLoaded=false;function showApp(){ $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');$('staffSuiteNav').classList.remove('hidden');loadAll();if(new URLSearchParams(location.search).get('view')==='operations')showSuite('operations');}
+let currentStaffUser=null,operationsLoaded=false;
+function applyStaffPreferences(preferences={}){document.body.classList.toggle('compact-workspace',!!preferences.compact_layout);}
+async function loadStaffProfile(){
+ $('staffProfileMessage').textContent='Loading…';
+ try{
+  const data=await api('/auth/profile'),p=data.profile||{},prefs={email_notifications:true,task_reminders:true,compact_layout:false,...(p.preferences||{})};
+  $('staffProfileDetails').innerHTML='<div class="profile-details">'+[
+   ['Full name',p.full_name],['Email address',p.email],['Role',String(p.role||'').replace(/_/g,' ')],['Office / division',p.office],['Reports to',p.supervisor_name||'Not assigned'],['Speciality',p.speciality||'Not specified'],['Active case capacity',p.max_active_cases??'Not set'],['Account created',p.created_at?new Date(p.created_at).toLocaleDateString('en-KE'):'Not recorded']
+  ].map(([label,value])=>'<div class="profile-detail"><small>'+esc(label)+'</small><b>'+esc(value??'Not recorded')+'</b></div>').join('')+'</div>';
+  $('staffEmailNotifications').checked=prefs.email_notifications!==false;
+  $('staffTaskReminders').checked=prefs.task_reminders!==false;
+  $('staffCompactLayout').checked=!!prefs.compact_layout;
+  applyStaffPreferences(prefs);$('staffProfileMessage').textContent='';
+ }catch(error){$('staffProfileDetails').textContent=error.message;$('staffProfileMessage').textContent='';}
+}
+async function saveStaffPreferences(){
+ const preferences={email_notifications:$('staffEmailNotifications').checked,task_reminders:$('staffTaskReminders').checked,compact_layout:$('staffCompactLayout').checked};
+ $('staffProfileMessage').textContent='Saving…';
+ try{const data=await api('/auth/profile/preferences',{method:'PATCH',body:JSON.stringify({preferences})});applyStaffPreferences(data.preferences||preferences);$('staffProfileMessage').textContent=data.message||'Preferences saved.';}
+ catch(error){$('staffProfileMessage').textContent=error.message;}
+}
+function showApp(){ $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');$('staffSuiteNav').classList.remove('hidden');loadAll();if(new URLSearchParams(location.search).get('view')==='operations')showSuite('operations');}
 function logout(){localStorage.removeItem(tokenKey);token=null;currentStaffUser=null;$('appView').classList.add('hidden');$('staffSuiteNav').classList.add('hidden');$('logout').classList.add('hidden');$('loginView').classList.remove('hidden');}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='Signing in…';try{const d=await api('/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});token=d.token;localStorage.setItem(tokenKey,token);$('loginError').textContent='';if(d.user.must_change_password){location.assign('/password-change');return;}if(['officer','investigator'].includes(d.user.role)){location.assign('/agent');return;}currentStaffUser=d.user;showApp();}catch(x){$('loginError').textContent=x.message;}});
 function renderEvidenceSection(documents){
