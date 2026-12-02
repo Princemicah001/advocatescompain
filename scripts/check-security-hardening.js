@@ -45,6 +45,8 @@ assert.doesNotMatch(server, /Temporary password: '\+temporaryPassword/,
   'Staff welcome emails must never contain a temporary password.');
 assert.match(server, /app\.post\('\/api\/auth\/password-setup',[\s\S]*?staff_password_setup_tokens[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE[\s\S]*?used_at=NOW\(\)/,
   'Staff setup links must be single-use and activate the account only after password creation.');
+assert.match(server, /SELECT expires_at,used_at FROM staff_password_setup_tokens WHERE staff_user_id=\$1 ORDER BY created_at DESC LIMIT 1[\s\S]*?password setup link has expired/,
+  'Expired or previously used staff setup links must not fall back to the unusable password; login must direct the user to request administrator assistance.');
 assert.match(schema, /CREATE TABLE IF NOT EXISTS staff_password_setup_tokens[\s\S]*?token_hash TEXT NOT NULL UNIQUE[\s\S]*?expires_at TIMESTAMPTZ NOT NULL[\s\S]*?used_at TIMESTAMPTZ/);
 assert.match(schema, /preferences JSONB NOT NULL DEFAULT/);
 assert.match(server, /app\.get\('\/api\/auth\/profile'/);
