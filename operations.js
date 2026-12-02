@@ -174,6 +174,12 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    if(!sets.length){await client.query('ROLLBACK');return res.status(400).json({error:'No task changes supplied.'});}
    sets.push('updated_at=NOW()');values.push(req.params.id);
    updated=await client.query('UPDATE case_tasks SET '+sets.join(',')+' WHERE id=$'+values.length+' RETURNING *',values);
+   if(req.body.status!==undefined&&req.body.status!==current.status){
+    await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[current.case_id,req.user.id,'Task progress updated','Task "'+current.title+'" moved from '+current.status+' to '+req.body.status+'.',JSON.stringify({visibility:'internal',task_id:req.params.id,from_status:current.status,to_status:req.body.status})]);
+   }
+   if(req.body.assigned_to!==undefined||req.body.due_at!==undefined){
+    await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[current.case_id,req.user.id,'Task details updated','Task "'+current.title+'" assignment or due date was updated.',JSON.stringify({visibility:'internal',task_id:req.params.id})]);
+   }
    await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.update','case_task',String(req.params.id),req.ip,JSON.stringify({before:{status:current.status,assigned_to:current.assigned_to,due_at:current.due_at},after:{status:updated.rows[0].status,assigned_to:updated.rows[0].assigned_to,due_at:updated.rows[0].due_at}})]);
    await client.query('COMMIT');
   }catch(error){
