@@ -194,6 +194,22 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body_enc TEXT;
 -- Structured case-processing workflow, auditable transitions and operational scoring.
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS max_active_cases INTEGER NOT NULL DEFAULT 25;
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS speciality TEXT;
+-- Office structure and reporting lines. Roles continue to define permissions;
+-- office identifies the handling team and supervisor_id records line management.
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS office TEXT NOT NULL DEFAULT 'Review & Investigations';
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS supervisor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS handling_office TEXT NOT NULL DEFAULT 'Registry & Intake';
+CREATE INDEX IF NOT EXISTS staff_users_office_active_idx ON staff_users(office,active,role);
+CREATE INDEX IF NOT EXISTS staff_users_supervisor_idx ON staff_users(supervisor_id) WHERE supervisor_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS cases_handling_office_idx ON cases(handling_office,status);
+UPDATE staff_users SET office='Administration' WHERE role='admin' AND office='Review & Investigations';
+UPDATE cases SET handling_office=CASE
+ WHEN status='ADR review' THEN 'IHADR'
+ WHEN status='Tribunal referral' THEN 'Prosecution'
+ WHEN status IN ('Resolved','Closed','Withdrawn') THEN 'Commission'
+ WHEN status='Received' THEN 'Registry & Intake'
+ ELSE 'Review & Investigations'
+END;
 CREATE TABLE IF NOT EXISTS case_tasks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
