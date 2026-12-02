@@ -1075,7 +1075,7 @@ app.post('/api/staff/users/:id/password-setup/resend',auth,roles('admin'),async(
   if(!user.active){await client.query('ROLLBACK');return res.status(409).json({error:'Reactivate this staff account before issuing a setup link.'});}
   if(!user.must_change_password){await client.query('ROLLBACK');return res.status(409).json({error:'This account has already been activated. The staff member can change their password from their profile.'});}
   const token=crypto.randomBytes(32).toString('base64url'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');
-  const baseUrl=String(process.env.PUBLIC_APP_URL||req.get('origin')||(req.protocol+'://'+req.get('host'))).replace(/\\/+$/,'');
+  const baseUrl=String(process.env.PUBLIC_APP_URL||req.get('origin')||(req.protocol+'://'+req.get('host'))).replace(/\/+$/,'');
   const signInUrl=baseUrl+(['officer','investigator'].includes(user.role)?'/agent':'/staff');
   const setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(token);
   await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[user.id]);
@@ -1089,7 +1089,7 @@ app.post('/api/staff/users/:id/password-setup/resend',auth,roles('admin'),async(
    'After setting your password, sign in here: '+signInUrl,
    'If you did not expect this email, contact your Commission administrator.','',
    'Advocates Complaints Commission'
-  ].join('\\n');
+  ].join('\n');
   const queued=await queueEmailNotification(client,null,user.email,subject,body);
   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_setup_reissued','user',$2,$3,$4)",[req.user.id,String(user.id),req.ip,JSON.stringify({email:user.email})]);
   await client.query('COMMIT');
