@@ -133,13 +133,13 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
  .metric strong{font-size:26px}
  .overview-panels{grid-template-columns:1.15fr .85fr}
  .scoregrid{grid-template-columns:repeat(3,minmax(0,1fr))}
- .report-cols{grid-template-columns:1.1fr .9fr}
 }
 @media(min-width:1024px){
  .top{padding:13px max(22px,calc((100vw - 1480px)/2));min-height:68px}
  .brand b{font-size:16px}.brand small{font-size:10px;letter-spacing:.09em}
  .top-link,.top button{min-height:38px;padding:7px 12px;font-size:12px}
  .wrap.admin-layout{width:min(1480px,100%);padding:26px 28px 36px;grid-template-columns:224px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:34px;row-gap:0}
+ .report-cols{grid-template-columns:1.1fr .9fr}
  .head{grid-column:2;grid-row:1;align-items:center;margin:0 0 22px;padding:4px 0 17px}
  .head h1{font-size:34px}
  .tabs{grid-column:1;grid-row:1 / span 3;position:sticky;top:84px;display:flex;flex-direction:column;gap:5px;min-height:calc(100vh - 112px);margin:0;padding:13px 0 16px;overflow:visible;border:0;border-right:1px solid var(--admin-line);background:transparent}
@@ -201,8 +201,14 @@ body.embedded-operations .footer{padding-bottom:28px}
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/png" href="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
 <style>
-.mapbox #countyMap{width:100%;min-height:430px;background:#f7f9fa;border:0}
-.mapbox #countyMap svg{display:block;width:100%;height:auto;max-height:820px}
+.mapbox{width:100%;min-width:0}
+.mapbox #countyMap{display:block;width:100%;max-width:100%;min-width:0;min-height:430px;background:#f7f9fa;border:0}
+.mapbox #countyMap svg{display:block;width:100%!important;max-width:100%!important;min-width:100%;height:auto;max-height:none}
+@media(max-width:1023px){
+ .report-cols{grid-template-columns:minmax(0,1fr)!important}
+ .report-cols>.panel{grid-column:1/-1;width:100%;min-width:0}
+ .report-cols .mapbox,.report-cols #countyMap{width:100%;max-width:100%;min-width:0}
+}
 .acc-county{cursor:pointer;outline:none}
 .acc-county:focus .acc-county-shape{stroke:#092b50;stroke-width:3}
 .acc-county-map-error{min-height:360px;display:grid;place-items:center;padding:24px;text-align:center;color:#657386;font-size:13px}
