@@ -82,7 +82,7 @@
   const fields=Array.isArray(options.fields)?options.fields:[];
   const aliases=options.aliases||{};
   const norm=value=>{
-   const normalized=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+   const normalized=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
    return aliases[normalized]||normalized;
   };
   const valueMap=new Map(data.map(row=>[norm(row[labelKey]),row]));
