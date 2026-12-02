@@ -622,8 +622,9 @@ app.post('/api/auth/password-setup',staffPasswordSetupLimit,async(req,res)=>{
  const token=String(req.body?.token||'').trim(),newPassword=String(req.body?.new_password||'');
  if(!/^[A-Za-z0-9_-]{40,64}$/.test(token))return res.status(400).json({error:'The password setup link is invalid or has expired. Request a new link from your administrator.'});
  if(Buffer.byteLength(newPassword,'utf8')<12||Buffer.byteLength(newPassword,'utf8')>72)return res.status(400).json({error:'Choose a password of 12–72 UTF-8 bytes.'});
- const tokenHash=crypto.createHash('sha256').update(token).digest('hex'),client=await pool.connect();
+ const tokenHash=crypto.createHash('sha256').update(token).digest('hex');let client;
  try{
+  client=await pool.connect();
   await client.query('BEGIN');
   const pending=await client.query("SELECT t.id,t.staff_user_id,u.email,u.role,u.active FROM staff_password_setup_tokens t JOIN staff_users u ON u.id=t.staff_user_id WHERE t.token_hash=$1 AND t.used_at IS NULL AND t.expires_at>NOW() FOR UPDATE OF t,u",[tokenHash]);
   if(!pending.rowCount||!pending.rows[0].active){await client.query('ROLLBACK');return res.status(410).json({error:'This password setup link has expired or has already been used. Contact your administrator for a new link.'});}
@@ -636,7 +637,7 @@ app.post('/api/auth/password-setup',staffPasswordSetupLimit,async(req,res)=>{
   res.setHeader('Cache-Control','no-store, private');
   res.json({message:'Password created. You can now sign in with your new password.',sign_in_url:signInUrl});
  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[staff password setup]',error.message);res.status(503).json({error:'Your password could not be set. Please try again.'});}
- finally{client.release();}
+ finally{if(client)client.release();}
 });
 app.post('/api/auth/change-password',auth,async(req,res)=>{
  const currentPassword=String(req.body?.current_password||''),newPassword=String(req.body?.new_password||'');
