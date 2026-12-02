@@ -796,7 +796,37 @@ html.acc-reading-guide #accReadingGuide{display:block}
 #publicCountyDetails .acc-county-detail-grid{display:grid;grid-template-columns:1fr auto;gap:5px 12px}
 #publicCountyDetails .acc-county-detail-grid span{color:#657386}
 #publicCountyDetails .acc-county-detail-grid b{font-variant-numeric:tabular-nums;color:#172536}
-</style></head>
+</style>
+<style id="public-county-layout-fix">
+/* Keep the county map and county totals in a single full-width column on narrow screens. */
+#public-intelligence .public-county-layout{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ align-items:start;
+ width:100%;
+ min-width:0;
+}
+#public-intelligence .public-county-layout>*{
+ width:100%;
+ max-width:none;
+ min-width:0;
+ grid-column:1/-1;
+}
+#public-intelligence #publicCountyMap,
+#public-intelligence #publicCountyMap svg{
+ display:block;
+ width:100%!important;
+ max-width:100%!important;
+ min-width:0;
+}
+@media(min-width:1024px){
+ #public-intelligence .public-county-layout{
+  grid-template-columns:minmax(0,3fr) minmax(0,2fr)!important;
+ }
+ #public-intelligence .public-county-layout>*{grid-column:auto}
+}
+</style>
+</head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
     <a class="acc-skip-link" href="#home">Skip to main content</a>
@@ -1357,7 +1387,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     <div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Withdrawn</span><strong id="publicWithdrawn" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div><div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">Synthetic demo records</span><strong id="publicDemoCases" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div><div class="p-4 border border-ink-200 bg-ink-50"><span class="text-xs text-ink-500">In progress</span><strong id="publicInProgress" class="block text-3xl font-semibold text-ink-950 mt-1">—</strong></div>
                 </div>
                 <p id="publicStatsNote" class="text-xs text-ink-500" role="status">Aggregated prototype statistics. No personal case details are displayed.</p>
-                <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+                <div class="grid public-county-layout grid-cols-1 lg:grid-cols-5 gap-4 items-start">
                     <div class="lg:col-span-3 border border-ink-200 bg-[#f8f8f5] p-2">
                         <div class="flex items-center justify-between gap-3 px-2 py-2"><strong class="text-sm text-ink-950">Complaints by county</strong><span class="text-xs text-ink-500">Kenya · 47 counties</span></div>
                         <div id="publicCountyMap" role="region" aria-label="Interactive map of Kenya's 47 counties with numeric complaint totals" aria-busy="true" style="min-height:360px"><p class="p-6 text-center text-sm text-ink-500">Loading Kenya county boundaries…</p></div><div id="publicCountyDetails" class="mx-2 mb-3 border border-ink-200 bg-white p-3 text-xs text-ink-600" aria-live="polite">Select a county on the map for its full breakdown.</div><p class="px-2 pb-2 text-[11px] text-ink-500">Numbers on the map are total recorded complaints per county. Select a county for its full breakdown.</p>
