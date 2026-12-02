@@ -498,7 +498,7 @@ async function setStaffActive(id,active){
 }
 async function loadSupervisorOptions(){
  const host=$('newStaffSupervisor');if(!host)return;
- try{const d=await api('/staff/users');const supervisors=(d.users||[]).filter(u=>u.active&&['admin','reviewer'].includes(u.role));
+ try{const d=await api('/staff/users');const supervisors=(d.users||[]).filter(u=>u.active&&u.id!==operationsUserId&&['admin','reviewer'].includes(u.role));
   host.innerHTML='<option value="">No supervisor selected</option>'+supervisors.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.full_name)+' · '+esc(u.office||'')+'</option>').join('');
  }catch(e){host.innerHTML='<option value="">Supervisor list unavailable</option>';}
 }
