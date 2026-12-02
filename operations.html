@@ -200,8 +200,16 @@ body.embedded-operations .footer{padding-bottom:28px}
 </style>
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/png" href="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<style>.mapbox #countyMap{width:100%;height:430px;min-height:320px;background:#f4f5f1;border:0}.mapbox .leaflet-container{font:12px Arial,sans-serif}</style>
+<style>
+.mapbox #countyMap{width:100%;min-height:430px;background:#f7f9fa;border:0}
+.mapbox #countyMap svg{display:block;width:100%;height:auto;max-height:820px}
+.acc-county{cursor:pointer;outline:none}
+.acc-county:focus .acc-county-shape{stroke:#092b50;stroke-width:3}
+.acc-county-map-error{min-height:360px;display:grid;place-items:center;padding:24px;text-align:center;color:#657386;font-size:13px}
+.county-map-details{margin-top:9px;padding:11px;border:1px solid var(--admin-line);background:#fff;border-radius:4px;color:var(--admin-ink);font-size:12px}
+.county-map-details strong{display:block;color:var(--admin-navy);font-size:13px;margin-bottom:7px}
+.acc-county-detail-grid{display:grid;grid-template-columns:1fr auto;gap:5px 12px}.acc-county-detail-grid span{color:var(--admin-muted)}.acc-county-detail-grid b{font-variant-numeric:tabular-nums}
+</style>
 </head><body>
 <header class="top">
   <div class="brand">
@@ -273,14 +281,16 @@ body.embedded-operations .footer{padding-bottom:28px}
       </div>
     </div>
 
-    <details class="expandable" id="countyReportDetails">
+    <details class="expandable" id="countyReportDetails" open>
       <summary><span><strong>View detailed reports</strong><small>County distribution, complaint categories and stage timings</small></span><span class="summary-arrow">+</span></summary>
       <div class="detail-content">
         <div class="cols report-cols">
           <div class="panel">
             <h2>Complaints by county</h2>
-            <div class="mapbox"><div id="countyMap" role="img" aria-label="Actual map of Kenya's 47 county boundaries with complaint markers"></div></div>
-            <p class="map-note">County boundaries use a 47-county administrative topology. Pins are placed at each county's geographic centroid and sized by recorded complaint volume. Boundary data: DebunkTech Kenya Map (MIT licence).</p>
+            <div class="mapbox"><div id="countyMap" role="region" aria-label="Interactive map of Kenya's 47 county boundaries with complaint totals" aria-busy="true"><div class="acc-county-map-error">Loading the Kenya county map…</div></div></div>
+            <div id="countyMapSummary" class="map-note" aria-live="polite">Drawing county boundaries…</div>
+            <div id="countyMapDetails" class="county-map-details" aria-live="polite">Select any county on the map to view its complaint breakdown.</div>
+            <p class="map-note">The map is drawn from the locally hosted 47-county administrative boundary file. Select a county to inspect its recorded totals.</p>
             <div id="countyBars" class="bars"></div>
           </div>
           <div class="panel">
@@ -404,9 +414,7 @@ body.embedded-operations .footer{padding-bottom:28px}
 
 
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
+<script src="/kenya-county-map.js"></script>
 <script>
 let operationsRole=null,operationsUserId=null;
 const STAFF_OFFICES=['Registry & Intake','Review & Investigations','IHADR','Prosecution','Commission','Administration'];
@@ -428,31 +436,24 @@ function confirmDialog(message,title='Please confirm'){
 const embeddedOperations=new URLSearchParams(location.search).get('embed')==='1';if(embeddedOperations)document.body.classList.add('embedded-operations');function logout(){if(window.parent!==window)window.parent.postMessage({type:'acc-operations-logout'},location.origin);localStorage.removeItem(tokenKey);location.href='/staff';}
 function showTab(name){if(name==='staff'&&operationsRole!=='admin')return showTab('overview');const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],staff:['Staff & offices','Manage personnel, office placement and reporting lines.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','staff'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='staff')loadStaff();}
 function barRows(items,label='label',value='count'){const max=Math.max(1,...items.map(x=>Number(x[value]||0)));return items.length?items.map(x=>'<div class="bar"><span>'+esc(x[label])+'</span><div class="rail"><i style="width:'+Math.round(Number(x[value]||0)/max*100)+'%"></i></div><b>'+Number(x[value]||0)+'</b></div>').join(''):'<p class="muted">No records available.</p>';}
-let countyMapInstance=null,countyMapLayer=null;
-$('countyReportDetails').addEventListener('toggle',()=>{if($('countyReportDetails').open&&countyMapInstance)setTimeout(()=>{countyMapInstance.invalidateSize();if(countyMapLayer)countyMapInstance.fitBounds(countyMapLayer.getBounds(),{padding:[10,10]});},160);});
-const normaliseCounty=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+let countyMapRows=[];
+const normaliseCounty=value=>String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 async function renderMap(rows){
- if(!window.L||!window.topojson||!window.d3){$('countyMap').textContent='County map libraries could not be loaded.';return;}
- try{
-  const response=await fetch('/kenya-counties.topojson');if(!response.ok)throw Error('County boundary data could not be loaded.');
-  const topology=await response.json(),features=topojson.feature(topology,topology.objects['counties.final']).features;
-  const values=new Map(rows.map(row=>[normaliseCounty(row.label),row]));
-  if(!countyMapInstance){countyMapInstance=L.map('countyMap',{scrollWheelZoom:false,attributionControl:false}).setView([0.1,37.8],6);}
-  if(countyMapLayer)countyMapInstance.removeLayer(countyMapLayer);
-  countyMapLayer=L.geoJSON(features,{style:{color:'#526b7b',weight:1,fillColor:'#dce5e5',fillOpacity:.75},onEachFeature:(feature,shape)=>{
-   const name=feature.properties.name||'County',row=values.get(normaliseCounty(name))||{},total=Number(row.count||0),active=Number(row.active||0);
-   shape.bindTooltip(name+' · '+total+' complaints',{sticky:true});
-   shape.bindPopup('<strong>'+esc(name)+'</strong><br>Total complaints: '+total+'<br>Active matters: '+active);
-  }}).addTo(countyMapInstance);
-  features.forEach(feature=>{
-   const row=values.get(normaliseCounty(feature.properties.name))||{},total=Number(row.count||0),[longitude,latitude]=d3.geoCentroid(feature);
-   L.circleMarker([latitude,longitude],{radius:Math.min(12,4+Math.sqrt(total)),color:'#fff',weight:1.2,fillColor:'#922b36',fillOpacity:.92}).bindTooltip((feature.properties.name||'County')+' · '+total).addTo(countyMapInstance);
-  });
-  countyMapInstance.fitBounds(countyMapLayer.getBounds(),{padding:[10,10]});
-  setTimeout(()=>countyMapInstance.invalidateSize(),100);
- }catch(error){$('countyMap').textContent=error.message;}
+ countyMapRows=Array.isArray(rows)?rows:[];
+ if(!window.ACCCountyMap){$('countyMap').textContent='The local county map renderer could not be loaded.';return;}
+ return window.ACCCountyMap.render('countyMap',countyMapRows,{
+  assetUrl:'/kenya-counties.topojson',
+  labelKey:'label',
+  totalKey:'count',
+  detailTarget:'countyMapDetails',
+  summaryTarget:'countyMapSummary',
+  fields:[['Total complaints','count'],['Active matters','active']]
+ });
 }
-async function refreshAll(){try{const d=await api('/staff/operations/overview');for(const [id,v] of Object.entries({total:d.counts.total,active:d.counts.active,received:d.counts.received,overdueCases:d.counts.overdue_cases,openTasks:d.tasks.open,inProgress:d.tasks.in_progress,blocked:d.tasks.blocked,overdueTasks:d.tasks.overdue,concluded:d.counts.concluded}))$(id).textContent=Number(v||0).toLocaleString();$('monthly').innerHTML=d.monthly.map(x=>'<div><div class="actions" style="justify-content:space-between"><b>'+esc(x.label)+'</b><span class="muted">Intake '+x.received+' · Concluded '+x.concluded+'</span></div><div class="rail"><i style="width:'+Math.min(100,Number(x.received)/Math.max(1,...d.monthly.map(z=>Number(z.received)))*100)+'%"></i></div></div>').join('')||'<p class="muted">No monthly records.</p>';$('countyBars').innerHTML=barRows(d.byCounty.slice(0,12));$('categories').innerHTML=barRows(d.byCategory);$('stageDuration').innerHTML=barRows(d.stageDuration,'label','average_days');renderMap(d.byCounty);$('workload').innerHTML=d.workload.map(x=>'<tr><td data-label="Officer"><b>'+esc(x.full_name)+'</b></td><td data-label="Role">'+esc(x.role)+'</td><td data-label="Office">'+esc(x.office||'Not set')+'</td><td data-label="Active cases">'+x.active_cases+'</td><td data-label="Open tasks">'+x.open_tasks+'</td><td data-label="Capacity">'+x.max_active_cases+'</td><td data-label="Workload"><span class="pill">'+Math.min(100,Math.round(x.active_cases/Math.max(1,x.max_active_cases)*100))+'%</span></td></tr>').join('')||'<tr><td colspan="7">No staff records.</td></tr>';$('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();}catch(e){$('lastUpdated').textContent=e.message;}}
+$('countyReportDetails').addEventListener('toggle',()=>{
+ if($('countyReportDetails').open&&!$('countyMap').dataset.rendered)renderMap(countyMapRows);
+});
+async function refreshAll(){renderMap(countyMapRows);try{const d=await api('/staff/operations/overview');for(const [id,v] of Object.entries({total:d.counts.total,active:d.counts.active,received:d.counts.received,overdueCases:d.counts.overdue_cases,openTasks:d.tasks.open,inProgress:d.tasks.in_progress,blocked:d.tasks.blocked,overdueTasks:d.tasks.overdue,concluded:d.counts.concluded}))$(id).textContent=Number(v||0).toLocaleString();$('monthly').innerHTML=d.monthly.map(x=>'<div><div class="actions" style="justify-content:space-between"><b>'+esc(x.label)+'</b><span class="muted">Intake '+x.received+' · Concluded '+x.concluded+'</span></div><div class="rail"><i style="width:'+Math.min(100,Number(x.received)/Math.max(1,...d.monthly.map(z=>Number(z.received)))*100)+'%"></i></div></div>').join('')||'<p class="muted">No monthly records.</p>';$('countyBars').innerHTML=barRows(d.byCounty.slice(0,12));$('categories').innerHTML=barRows(d.byCategory);$('stageDuration').innerHTML=barRows(d.stageDuration,'label','average_days');renderMap(d.byCounty);$('workload').innerHTML=d.workload.map(x=>'<tr><td data-label="Officer"><b>'+esc(x.full_name)+'</b></td><td data-label="Role">'+esc(x.role)+'</td><td data-label="Office">'+esc(x.office||'Not set')+'</td><td data-label="Active cases">'+x.active_cases+'</td><td data-label="Open tasks">'+x.open_tasks+'</td><td data-label="Capacity">'+x.max_active_cases+'</td><td data-label="Workload"><span class="pill">'+Math.min(100,Math.round(x.active_cases/Math.max(1,x.max_active_cases)*100))+'%</span></td></tr>').join('')||'<tr><td colspan="7">No staff records.</td></tr>';$('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();}catch(e){$('lastUpdated').textContent=e.message;}}
 async function loadTasks(){try{const p=new URLSearchParams();if($('taskStatus').value)p.set('status',$('taskStatus').value);if($('taskOverdue').value)p.set('overdue',$('taskOverdue').value);const d=await api('/staff/tasks?'+p);$('tasks').innerHTML=d.tasks.length?d.tasks.map(t=>'<tr><td class="task-title-cell" data-label="Task"><b>'+esc(t.title)+'</b><div class="muted">'+esc(t.description||'')+'</div></td><td data-label="Complaint"><a href="/staff" target="_blank">'+esc(t.reference)+'</a><div class="muted">'+esc(stageLabel(t.case_status))+'</div></td><td data-label="Assigned to">'+esc(t.assigned_name||'Unassigned')+'</td><td data-label="Due">'+(t.due_at?new Date(t.due_at).toLocaleString():'Not set')+(t.due_at&&new Date(t.due_at)<new Date()&& !['Completed','Cancelled'].includes(t.status)?'<div class="pill overdue">Overdue</div>':'')+'</td><td data-label="Status">'+esc(t.status)+'</td><td data-label="Update"><select aria-label="Update task status" onchange="updateTask(\''+t.id+'\',this.value)">'+['Open','In progress','Blocked','Completed','Cancelled'].map(s=>'<option '+(s===t.status?'selected':'')+'>'+s+'</option>').join('')+'</select></td></tr>').join(''):'<tr><td colspan="6" class="load">No tasks match this queue.</td></tr>';}catch(e){$('tasks').innerHTML='<tr><td colspan="6">'+esc(e.message)+'</td></tr>';}}
 async function updateTask(id,status){try{await api('/staff/tasks/'+id,{method:'PATCH',body:JSON.stringify({status})});loadTasks();refreshAll();}catch(e){notify(e.message);}}
 $('taskForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));if(data.due_at)data.due_at=new Date(data.due_at).toISOString();else delete data.due_at;try{await api('/staff/tasks',{method:'POST',body:JSON.stringify(data)});$('taskMessage').textContent='Task created.';e.target.reset();loadTasks();refreshAll();}catch(x){$('taskMessage').textContent=x.message;}});
