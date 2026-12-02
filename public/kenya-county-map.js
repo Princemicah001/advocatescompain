@@ -80,7 +80,11 @@
   const detailTarget=options.detailTarget?document.getElementById(options.detailTarget):null;
   const summaryTarget=options.summaryTarget?document.getElementById(options.summaryTarget):null;
   const fields=Array.isArray(options.fields)?options.fields:[];
-  const norm=value=>String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+  const aliases=options.aliases||{};
+  const norm=value=>{
+   const normalized=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+   return aliases[normalized]||normalized;
+  };
   const valueMap=new Map(data.map(row=>[norm(row[labelKey]),row]));
   try{
    host.setAttribute('aria-busy','true');
