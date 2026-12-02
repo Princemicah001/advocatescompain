@@ -10,6 +10,7 @@ const agent = read('agent-portal.js');
 const agentHtml = read('agent.html');
 const envExample = read('.env.example');
 const schema = read('schema.sql');
+const staff = read('staff.html');
 
 
 assert.match(envExample, /^ADMIN_EMAIL=$/m,
@@ -38,8 +39,19 @@ assert.match(server, /if\(mustChangePassword&&!\(req\.method==='POST'&&req\.orig
   'Staff with temporary passwords must be blocked from all staff APIs except the password-change endpoint.');
 assert.match(server, /app\.post\('\/api\/auth\/change-password',auth,[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE/,
   'First-login password changes must verify the current password and clear the mandatory-change flag.');
-assert.match(server, /const temporaryPassword=crypto\.randomBytes\(24\)\.toString\('base64url'\)[\s\S]*?INSERT INTO staff_users\(full_name,email,password_hash,role,office,supervisor_id,must_change_password\) VALUES\(\$1,\$2,\$3,\$4,\$5,\$6,TRUE\)[\s\S]*?Temporary password: '\+temporaryPassword[\s\S]*?queueEmailNotification\(client,null,e,subject,emailBody\)/,
-  'New staff accounts must receive a system-generated temporary password and an encrypted welcome email.');
+assert.match(server, /const setupToken=crypto\.randomBytes\(32\)\.toString\('base64url'\)[\s\S]*?INSERT INTO staff_password_setup_tokens\(staff_user_id,token_hash,expires_at\)[\s\S]*?YOUR ACCOUNT SETUP[\s\S]*?password_setup_link_emailed:true[\s\S]*?queueEmailNotification\(client,null,e,subject,emailBody\)/,
+  'New staff accounts must receive a single-use password setup link through the encrypted welcome email.');
+assert.doesNotMatch(server, /Temporary password: '\+temporaryPassword/,
+  'Staff welcome emails must never contain a temporary password.');
+assert.match(server, /app\.post\('\/api\/auth\/password-setup',[\s\S]*?staff_password_setup_tokens[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE[\s\S]*?used_at=NOW\(\)/,
+  'Staff setup links must be single-use and activate the account only after password creation.');
+assert.match(schema, /CREATE TABLE IF NOT EXISTS staff_password_setup_tokens[\s\S]*?token_hash TEXT NOT NULL UNIQUE[\s\S]*?expires_at TIMESTAMPTZ NOT NULL[\s\S]*?used_at TIMESTAMPTZ/);
+assert.match(schema, /preferences JSONB NOT NULL DEFAULT/);
+assert.match(server, /app\.get\('\/api\/auth\/profile'/);
+assert.match(server, /app\.patch\('\/api\/auth\/profile\/preferences'/);
+assert.match(operations, /u\.preferences->>'email_notifications'[\s\S]*?u\.preferences->>'task_reminders'/);
+assert.match(staff, /data-suite="profile"/);
+assert.match(agentHtml, /data-view="profile"/);
 assert.match(advocate, /async function advocateAuth[\s\S]*?SELECT id,email,full_name,active FROM advocate_users WHERE id=\$1[\s\S]*?active/,
   'Advocate JWTs must be checked against the live active account.');
 assert.match(advocate, /if\(!passwordSet\.rowCount\)[\s\S]*?if\(!accessActivated\.rowCount\)[\s\S]*?if\(!invitationUsed\.rowCount\)/,
