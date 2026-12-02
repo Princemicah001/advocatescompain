@@ -942,16 +942,9 @@ app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
  const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),p=String(req.body.password||''),role=req.body.role,office=staffOffice(req.body.office,role),supervisorId=clean(req.body.supervisor_id,50)||null;
  if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)||p.length<12||Buffer.byteLength(p,'utf8')>72||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Enter a valid email, name and role, plus a password of 12–72 UTF-8 bytes.'});
  if(!STAFF_OFFICES.includes(office))return res.status(400).json({error:'Choose a valid office or division.'});
- if(supervisorId){
-  if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});
-  const supervisor=await pool.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer')",[supervisorId]);
-  if(!supervisor.rowCount)return res.status(400).json({error:'Choose an active administrator or supervisor as the reporting officer.'});
- }
- try{
-  const r=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(p,12),role,office,supervisorId]);
-  await audit(req,'staff.create','user',r.rows[0].id,{office,supervisor_id:supervisorId});
-  res.status(201).json({user:r.rows[0]});
- }catch(x){if(x.code==='23505')return res.status(409).json({error:'Email already exists.'});throw x;}
+ if(supervisorId){if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});const supervisor=await pool.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer')",[supervisorId]);if(!supervisor.rowCount)return res.status(400).json({error:'Choose an active administrator or supervisor as the reporting officer.'});}
+ try{const r=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(p,12),role,office,supervisorId]);await audit(req,'staff.create','user',r.rows[0].id,{office,supervisor_id:supervisorId});res.status(201).json({user:r.rows[0]});}
+ catch(x){if(x.code==='23505')return res.status(409).json({error:'Email already exists.'});throw x;}
 });
 app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
  let client;
@@ -977,18 +970,11 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
    values.push(cap);fields.push('max_active_cases=$'+values.length);
   }
   if(req.body.speciality!==undefined){values.push(clean(req.body.speciality,180)||null);fields.push('speciality=$'+values.length);}
-  if(req.body.office!==undefined){
-   const office=staffOffice(req.body.office,current.role);
-   if(!STAFF_OFFICES.includes(office)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid office or division.'});}
-   values.push(office);fields.push('office=$'+values.length);
-  }
+  if(req.body.office!==undefined){const office=staffOffice(req.body.office,current.role);if(!STAFF_OFFICES.includes(office)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid office or division.'});}values.push(office);fields.push('office=$'+values.length);}
   if(req.body.supervisor_id!==undefined){
    const supervisorId=clean(req.body.supervisor_id,50)||null;
    if(supervisorId===req.params.id){await client.query('ROLLBACK');return res.status(400).json({error:'A staff member cannot report to themselves.'});}
-   if(supervisorId){
-    const supervisor=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer') FOR SHARE",[supervisorId]);
-    if(!supervisor.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active administrator or supervisor.'});}
-   }
+   if(supervisorId){const supervisor=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer') FOR SHARE",[supervisorId]);if(!supervisor.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active administrator or supervisor.'});}}
    values.push(supervisorId);fields.push('supervisor_id=$'+values.length);
   }
   if(!fields.length){await client.query('ROLLBACK');return res.status(400).json({error:'No valid staff account changes supplied.'});}
@@ -996,230 +982,6 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
   if(losesAdmin&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be demoted or deactivated. Create another active administrator first.'});}
   values.push(req.params.id);
   const result=await client.query('UPDATE staff_users SET '+fields.join(',')+' WHERE id=$'+values.length+' RETURNING id,full_name,email,role,active,office,supervisor_id,max_active_cases,speciality',values);
-  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'staff.update','user',String(req.params.id),req.ip,JSON.stringify({before:current,after:result.rows[0],fields:Object.keys(req.body)})]);
-  await client.query('COMMIT');
-  res.json({user:result.rows[0]});
- }catch(error){
-  if(client){try{await client.query('ROLLBACK');}catch{}}
-  console.error('[staff account update]',error.message);
-  res.status(503).json({error:'The staff account could not be updated.'});
- }finally{if(client)client.release();}
-});
-const PUBLIC_KENYA_COUNTIES = [
- 'Mombasa','Kwale','Kilifi','Tana River','Lamu','Taita Taveta','Garissa','Wajir','Mandera','Marsabit',
- 'Isiolo','Meru','Tharaka Nithi','Embu','Kitui','Machakos','Makueni','Nyandarua','Nyeri','Kirinyaga',
- "Murang'a",'Kiambu','Turkana','West Pokot','Samburu','Trans Nzoia','Uasin Gishu','Elgeyo Marakwet',
- 'Nandi','Baringo','Laikipia','Nakuru','Narok','Kajiado','Kericho','Bomet','Kakamega','Vihiga',
- 'Bungoma','Busia','Siaya','Kisumu','Homa Bay','Migori','Kisii','Nyamira','Nairobi'
-];
-const countyKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-app.get('/api/public/statistics',async(req,res)=>{
- try{
-  const [summary,categories,monthly,counties,statuses]=await Promise.all([
-   pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases,COUNT(*) FILTER(WHERE is_demo_data=FALSE)::int real_cases FROM cases"),
-   pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
-   pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
-   pool.query("SELECT COALESCE(NULLIF(BTRIM(county),''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases FROM cases GROUP BY 1 ORDER BY total DESC"),
-   pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC')
-  ]);
-  res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
-  const totals=summary.rows[0];
-  res.json({
-   counts:{total:totals.total,intake:totals.intake,in_progress:totals.in_progress,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn,synthetic:totals.demo_cases},
-   totals:{total:totals.total,active:totals.current,resolved:totals.processed,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn},
-   byCounty:(()=>{
-    const recorded=new Map(counties.rows.map(row=>[countyKey(row.county),row]));
-    const rows=PUBLIC_KENYA_COUNTIES.map(label=>{
-     const row=recorded.get(countyKey(label))||{};
-     return {label,total:Number(row.total||0),count:Number(row.total||0),intake:Number(row.intake||0),in_progress:Number(row.in_progress||0),current:Number(row.current||0),processed:Number(row.processed||0),withdrawn:Number(row.withdrawn||0),demo_cases:Number(row.demo_cases||0)};
-    });
-    const unrecorded=recorded.get(countyKey('Not recorded'));
-    if(unrecorded)rows.push({label:'Not recorded',total:Number(unrecorded.total||0),count:Number(unrecorded.total||0),intake:Number(unrecorded.intake||0),in_progress:Number(unrecorded.in_progress||0),current:Number(unrecorded.current||0),processed:Number(unrecorded.processed||0),withdrawn:Number(unrecorded.withdrawn||0),demo_cases:Number(unrecorded.demo_cases||0)});
-    return rows.sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label));
-   })(),
-   byCategory:categories.rows.map(row=>({label:row.category,count:row.count})),
-   monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:row.processed})),
-   categories:categories.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),
-   includes_synthetic_data:Number(totals.demo_cases)>0,
-   disclaimer:'Aggregated prototype statistics only. Totals include synthetic demonstration records where present and are not official Commission statistics.'
-  });
- }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
-});
-app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
- console.error('[request error]',err.message||err);
- const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
- for(const file of files){try{file.buffer?.fill(0);}catch{}}
- const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');
- const multipartLimit=['LIMIT_FILE_COUNT','LIMIT_PART_COUNT','LIMIT_FIELD_COUNT','LIMIT_FIELD_VALUE','LIMIT_FIELD_KEY','LIMIT_UNEXPECTED_FILE'].includes(err.code);
- let status=500,message='Unexpected server error.';
- if(err.code==='LIMIT_FILE_SIZE'||err.type==='entity.too.large'||err.status===413){status=413;message='The request body or uploaded file exceeds the size limit.';}
- else if(multipartLimit||invalidFile||err.type==='entity.parse.failed'){status=400;message=err.type==='entity.parse.failed'?'The request body contains invalid JSON.':invalidFile?err.message:'The uploaded form contains too many files, fields or parts.';}
- else if(Number.isInteger(err.status)&&err.status>=400&&err.status<500){status=err.status;message='The request could not be accepted.';}
- res.status(status).json({error:message});
-});
-init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; vision '+GROQ_VISION_MODEL+'; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
-process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
-+values.length);}
-  if(req.body.office!==undefined){
-   const office=staffOffice(req.body.office,current.role);
-   if(!STAFF_OFFICES.includes(office)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid office or division.'});}
-   values.push(office);fields.push('office=
-  if(!fields.length){await client.query('ROLLBACK');return res.status(400).json({error:'No valid staff account changes supplied.'});}
-  const losesAdmin=current.active&&current.role==='admin'&&((req.body.role!==undefined&&req.body.role!=='admin')||(req.body.active===false));
-  if(losesAdmin&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be demoted or deactivated. Create another active administrator first.'});}
-  values.push(req.params.id);
-  const result=await client.query('UPDATE staff_users SET '+fields.join(',')+' WHERE id=$'+values.length+' RETURNING id,full_name,email,role,active,max_active_cases,speciality',values);
-  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'staff.update','user',String(req.params.id),req.ip,JSON.stringify({before:current,after:result.rows[0],fields:Object.keys(req.body)})]);
-  await client.query('COMMIT');
-  res.json({user:result.rows[0]});
- }catch(error){
-  if(client){try{await client.query('ROLLBACK');}catch{}}
-  console.error('[staff account update]',error.message);
-  res.status(503).json({error:'The staff account could not be updated.'});
- }finally{if(client)client.release();}
-});
-const PUBLIC_KENYA_COUNTIES = [
- 'Mombasa','Kwale','Kilifi','Tana River','Lamu','Taita Taveta','Garissa','Wajir','Mandera','Marsabit',
- 'Isiolo','Meru','Tharaka Nithi','Embu','Kitui','Machakos','Makueni','Nyandarua','Nyeri','Kirinyaga',
- "Murang'a",'Kiambu','Turkana','West Pokot','Samburu','Trans Nzoia','Uasin Gishu','Elgeyo Marakwet',
- 'Nandi','Baringo','Laikipia','Nakuru','Narok','Kajiado','Kericho','Bomet','Kakamega','Vihiga',
- 'Bungoma','Busia','Siaya','Kisumu','Homa Bay','Migori','Kisii','Nyamira','Nairobi'
-];
-const countyKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-app.get('/api/public/statistics',async(req,res)=>{
- try{
-  const [summary,categories,monthly,counties,statuses]=await Promise.all([
-   pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases,COUNT(*) FILTER(WHERE is_demo_data=FALSE)::int real_cases FROM cases"),
-   pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
-   pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
-   pool.query("SELECT COALESCE(NULLIF(BTRIM(county),''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases FROM cases GROUP BY 1 ORDER BY total DESC"),
-   pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC')
-  ]);
-  res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
-  const totals=summary.rows[0];
-  res.json({
-   counts:{total:totals.total,intake:totals.intake,in_progress:totals.in_progress,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn,synthetic:totals.demo_cases},
-   totals:{total:totals.total,active:totals.current,resolved:totals.processed,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn},
-   byCounty:(()=>{
-    const recorded=new Map(counties.rows.map(row=>[countyKey(row.county),row]));
-    const rows=PUBLIC_KENYA_COUNTIES.map(label=>{
-     const row=recorded.get(countyKey(label))||{};
-     return {label,total:Number(row.total||0),count:Number(row.total||0),intake:Number(row.intake||0),in_progress:Number(row.in_progress||0),current:Number(row.current||0),processed:Number(row.processed||0),withdrawn:Number(row.withdrawn||0),demo_cases:Number(row.demo_cases||0)};
-    });
-    const unrecorded=recorded.get(countyKey('Not recorded'));
-    if(unrecorded)rows.push({label:'Not recorded',total:Number(unrecorded.total||0),count:Number(unrecorded.total||0),intake:Number(unrecorded.intake||0),in_progress:Number(unrecorded.in_progress||0),current:Number(unrecorded.current||0),processed:Number(unrecorded.processed||0),withdrawn:Number(unrecorded.withdrawn||0),demo_cases:Number(unrecorded.demo_cases||0)});
-    return rows.sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label));
-   })(),
-   byCategory:categories.rows.map(row=>({label:row.category,count:row.count})),
-   monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:row.processed})),
-   categories:categories.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),
-   includes_synthetic_data:Number(totals.demo_cases)>0,
-   disclaimer:'Aggregated prototype statistics only. Totals include synthetic demonstration records where present and are not official Commission statistics.'
-  });
- }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
-});
-app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
- console.error('[request error]',err.message||err);
- const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
- for(const file of files){try{file.buffer?.fill(0);}catch{}}
- const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');
- const multipartLimit=['LIMIT_FILE_COUNT','LIMIT_PART_COUNT','LIMIT_FIELD_COUNT','LIMIT_FIELD_VALUE','LIMIT_FIELD_KEY','LIMIT_UNEXPECTED_FILE'].includes(err.code);
- let status=500,message='Unexpected server error.';
- if(err.code==='LIMIT_FILE_SIZE'||err.type==='entity.too.large'||err.status===413){status=413;message='The request body or uploaded file exceeds the size limit.';}
- else if(multipartLimit||invalidFile||err.type==='entity.parse.failed'){status=400;message=err.type==='entity.parse.failed'?'The request body contains invalid JSON.':invalidFile?err.message:'The uploaded form contains too many files, fields or parts.';}
- else if(Number.isInteger(err.status)&&err.status>=400&&err.status<500){status=err.status;message='The request could not be accepted.';}
- res.status(status).json({error:message});
-});
-init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; vision '+GROQ_VISION_MODEL+'; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
-process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
-+values.length);
-  }
-  if(req.body.supervisor_id!==undefined){
-   const supervisorId=clean(req.body.supervisor_id,50)||null;
-   if(supervisorId===req.params.id){await client.query('ROLLBACK');return res.status(400).json({error:'A staff member cannot report to themselves.'});}
-   if(supervisorId){
-    const supervisor=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer') FOR SHARE",[supervisorId]);
-    if(!supervisor.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active administrator or supervisor.'});}
-   }
-   values.push(supervisorId);fields.push('supervisor_id=
-  if(!fields.length){await client.query('ROLLBACK');return res.status(400).json({error:'No valid staff account changes supplied.'});}
-  const losesAdmin=current.active&&current.role==='admin'&&((req.body.role!==undefined&&req.body.role!=='admin')||(req.body.active===false));
-  if(losesAdmin&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be demoted or deactivated. Create another active administrator first.'});}
-  values.push(req.params.id);
-  const result=await client.query('UPDATE staff_users SET '+fields.join(',')+' WHERE id=$'+values.length+' RETURNING id,full_name,email,role,active,max_active_cases,speciality',values);
-  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'staff.update','user',String(req.params.id),req.ip,JSON.stringify({before:current,after:result.rows[0],fields:Object.keys(req.body)})]);
-  await client.query('COMMIT');
-  res.json({user:result.rows[0]});
- }catch(error){
-  if(client){try{await client.query('ROLLBACK');}catch{}}
-  console.error('[staff account update]',error.message);
-  res.status(503).json({error:'The staff account could not be updated.'});
- }finally{if(client)client.release();}
-});
-const PUBLIC_KENYA_COUNTIES = [
- 'Mombasa','Kwale','Kilifi','Tana River','Lamu','Taita Taveta','Garissa','Wajir','Mandera','Marsabit',
- 'Isiolo','Meru','Tharaka Nithi','Embu','Kitui','Machakos','Makueni','Nyandarua','Nyeri','Kirinyaga',
- "Murang'a",'Kiambu','Turkana','West Pokot','Samburu','Trans Nzoia','Uasin Gishu','Elgeyo Marakwet',
- 'Nandi','Baringo','Laikipia','Nakuru','Narok','Kajiado','Kericho','Bomet','Kakamega','Vihiga',
- 'Bungoma','Busia','Siaya','Kisumu','Homa Bay','Migori','Kisii','Nyamira','Nairobi'
-];
-const countyKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-app.get('/api/public/statistics',async(req,res)=>{
- try{
-  const [summary,categories,monthly,counties,statuses]=await Promise.all([
-   pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases,COUNT(*) FILTER(WHERE is_demo_data=FALSE)::int real_cases FROM cases"),
-   pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
-   pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
-   pool.query("SELECT COALESCE(NULLIF(BTRIM(county),''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int current,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int processed,COUNT(*) FILTER(WHERE status='Received')::int intake,COUNT(*) FILTER(WHERE status NOT IN ('Received','Resolved','Closed','Withdrawn'))::int in_progress,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE is_demo_data=TRUE)::int demo_cases FROM cases GROUP BY 1 ORDER BY total DESC"),
-   pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC')
-  ]);
-  res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
-  const totals=summary.rows[0];
-  res.json({
-   counts:{total:totals.total,intake:totals.intake,in_progress:totals.in_progress,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn,synthetic:totals.demo_cases},
-   totals:{total:totals.total,active:totals.current,resolved:totals.processed,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn},
-   byCounty:(()=>{
-    const recorded=new Map(counties.rows.map(row=>[countyKey(row.county),row]));
-    const rows=PUBLIC_KENYA_COUNTIES.map(label=>{
-     const row=recorded.get(countyKey(label))||{};
-     return {label,total:Number(row.total||0),count:Number(row.total||0),intake:Number(row.intake||0),in_progress:Number(row.in_progress||0),current:Number(row.current||0),processed:Number(row.processed||0),withdrawn:Number(row.withdrawn||0),demo_cases:Number(row.demo_cases||0)};
-    });
-    const unrecorded=recorded.get(countyKey('Not recorded'));
-    if(unrecorded)rows.push({label:'Not recorded',total:Number(unrecorded.total||0),count:Number(unrecorded.total||0),intake:Number(unrecorded.intake||0),in_progress:Number(unrecorded.in_progress||0),current:Number(unrecorded.current||0),processed:Number(unrecorded.processed||0),withdrawn:Number(unrecorded.withdrawn||0),demo_cases:Number(unrecorded.demo_cases||0)});
-    return rows.sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label));
-   })(),
-   byCategory:categories.rows.map(row=>({label:row.category,count:row.count})),
-   monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:row.processed})),
-   categories:categories.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),
-   includes_synthetic_data:Number(totals.demo_cases)>0,
-   disclaimer:'Aggregated prototype statistics only. Totals include synthetic demonstration records where present and are not official Commission statistics.'
-  });
- }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
-});
-app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
- console.error('[request error]',err.message||err);
- const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
- for(const file of files){try{file.buffer?.fill(0);}catch{}}
- const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');
- const multipartLimit=['LIMIT_FILE_COUNT','LIMIT_PART_COUNT','LIMIT_FIELD_COUNT','LIMIT_FIELD_VALUE','LIMIT_FIELD_KEY','LIMIT_UNEXPECTED_FILE'].includes(err.code);
- let status=500,message='Unexpected server error.';
- if(err.code==='LIMIT_FILE_SIZE'||err.type==='entity.too.large'||err.status===413){status=413;message='The request body or uploaded file exceeds the size limit.';}
- else if(multipartLimit||invalidFile||err.type==='entity.parse.failed'){status=400;message=err.type==='entity.parse.failed'?'The request body contains invalid JSON.':invalidFile?err.message:'The uploaded form contains too many files, fields or parts.';}
- else if(Number.isInteger(err.status)&&err.status>=400&&err.status<500){status=err.status;message='The request could not be accepted.';}
- res.status(status).json({error:message});
-});
-init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; vision '+GROQ_VISION_MODEL+'; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
-process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
-+values.length);
-  }
-  if(!fields.length){await client.query('ROLLBACK');return res.status(400).json({error:'No valid staff account changes supplied.'});}
-  const losesAdmin=current.active&&current.role==='admin'&&((req.body.role!==undefined&&req.body.role!=='admin')||(req.body.active===false));
-  if(losesAdmin&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be demoted or deactivated. Create another active administrator first.'});}
-  values.push(req.params.id);
-  const result=await client.query('UPDATE staff_users SET '+fields.join(',')+' WHERE id=$'+values.length+' RETURNING id,full_name,email,role,active,max_active_cases,speciality',values);
   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'staff.update','user',String(req.params.id),req.ip,JSON.stringify({before:current,after:result.rows[0],fields:Object.keys(req.body)})]);
   await client.query('COMMIT');
   res.json({user:result.rows[0]});
