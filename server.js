@@ -666,10 +666,14 @@ app.patch('/api/auth/profile/preferences',auth,async(req,res)=>{
  for(const key of allowed){if(Object.prototype.hasOwnProperty.call(incoming,key)){if(typeof incoming[key]!=='boolean')return res.status(400).json({error:'Profile preferences must be true or false.'});updates[key]=incoming[key];}}
  if(!Object.keys(updates).length)return res.status(400).json({error:'No supported preference changes were supplied.'});
  try{
-  const result=await pool.query("UPDATE staff_users SET preferences=COALESCE(preferences,'{}'::jsonb)||$2::jsonb WHERE id=$1 RETURNING preferences",[req.user.id,JSON.stringify(updates)]);
+  const result=await pool.query("UPDATE staff_users SET preferences=COALESCE(preferences,'{}'::jsonb)||$2::jsonb WHERE id=$1 RETURNING preferences,email",[req.user.id,JSON.stringify(updates)]);
   if(!result.rowCount)return res.status(404).json({error:'Your staff profile could not be found.'});
+  const preferences=result.rows[0].preferences||{};
+  if(preferences.email_notifications===false||preferences.task_reminders===false){
+   await pool.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,last_error=COALESCE(last_error,'Cancelled after staff member disabled reminder emails.'),updated_at=NOW() WHERE recipient=$1 AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[result.rows[0].email]);
+  }
   res.setHeader('Cache-Control','no-store, private');
-  res.json({preferences:result.rows[0].preferences,message:'Your preferences have been saved.'});
+  res.json({preferences,message:'Your preferences have been saved.'});
  }catch(error){console.error('[staff profile preferences]',error.message);res.status(503).json({error:'Your preferences could not be saved.'});}
 });
 app.get('/api/staff/overview',auth,roles('admin','reviewer'),async(req,res)=>{try{const [a,b,c,d,e]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active,COUNT(*) FILTER(WHERE status='Received')::int received,COUNT(*) FILTER(WHERE priority IN ('High','Urgent') AND status NOT IN ('Resolved','Closed','Withdrawn'))::int priority,COUNT(*) FILTER(WHERE status='Resolved')::int resolved FROM cases"),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '6 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*) >= 5 ORDER BY count DESC LIMIT 8'),pool.query('SELECT priority,COUNT(*)::int count FROM cases GROUP BY priority'),pool.query('SELECT c.reference,e.event_type,e.description,e.created_at FROM case_events e JOIN cases c ON c.id=e.case_id ORDER BY e.created_at DESC LIMIT 8')]);res.json({counts:a.rows[0],monthly:b.rows,categories:c.rows,priority:d.rows,activity:e.rows});}catch(error){console.error('[staff overview]',error.message);res.status(503).json({error:'Staff overview is temporarily unavailable.'});}});
