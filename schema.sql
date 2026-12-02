@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS acc_schema_migrations (
  version TEXT PRIMARY KEY,
  applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-DO $
+DO $$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM acc_schema_migrations WHERE version='2026-12-office-routing-v1') THEN
   UPDATE staff_users SET office='Administration' WHERE role='admin';
@@ -219,7 +219,7 @@ BEGIN
   END;
   INSERT INTO acc_schema_migrations(version) VALUES('2026-12-office-routing-v1');
  END IF;
-END $;
+END $$;
 CREATE TABLE IF NOT EXISTS case_tasks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
