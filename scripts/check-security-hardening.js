@@ -11,6 +11,7 @@ const agentHtml = read('agent.html');
 const envExample = read('.env.example');
 const schema = read('schema.sql');
 const staff = read('staff.html');
+const operationsPage = read('operations.html');
 
 
 assert.match(envExample, /^ADMIN_EMAIL=$/m,
@@ -51,6 +52,12 @@ assert.match(schema, /CREATE TABLE IF NOT EXISTS staff_password_setup_tokens[\s\
 assert.match(schema, /preferences JSONB NOT NULL DEFAULT/);
 assert.match(server, /app\.get\('\/api\/auth\/profile'/);
 assert.match(server, /app\.patch\('\/api\/auth\/profile\/preferences'/);
+assert.match(server, /app\.post\('\/api\/staff\/users\/:id\/password-setup\/resend',auth,roles\('admin'\)/);
+assert.match(server, /UPDATE staff_password_setup_tokens SET used_at=NOW\(\) WHERE staff_user_id=\$1 AND used_at IS NULL[\s\S]*?staff\.password_setup_reissued/,
+  'Administrators must be able to reissue a setup link while invalidating earlier ones.');
+assert.match(server, /UPDATE notifications SET status='cancelled',next_attempt_at=NULL[\s\S]*?Task due soon[\s\S]*?Overdue task/,
+  'Queued task reminder emails must be cancelled after a staff member opts out.');
+assert.match(operationsPage, /Reissue password setup link[\s\S]*?resendStaffSetup/);
 assert.match(operations, /u\.preferences->>'email_notifications'[\s\S]*?u\.preferences->>'task_reminders'/);
 assert.match(staff, /data-suite="profile"/);
 assert.match(agentHtml, /data-view="profile"/);
