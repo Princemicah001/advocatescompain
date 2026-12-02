@@ -829,8 +829,33 @@ html.acc-reading-guide #accReadingGuide{display:block}
 
 <style id="mobile-hide-acc-scope-link">
 @media(max-width:768px){
+  .acc-service-nav .acc-nav-links{
+    display:grid!important;
+    grid-template-columns:repeat(5,minmax(0,1fr))!important;
+    grid-auto-flow:row!important;
+    width:100%!important;
+    gap:0!important;
+  }
   .acc-service-nav .acc-nav-links a[href="#complaint-scope"]{
     display:none!important;
+  }
+  .acc-service-nav .acc-nav-links a{
+    grid-column:auto!important;
+    grid-row:auto!important;
+    width:100%!important;
+    min-width:0!important;
+    margin:0!important;
+    padding:7px 4px!important;
+    justify-content:center!important;
+    text-align:center!important;
+    overflow-wrap:anywhere!important;
+    word-break:normal!important;
+  }
+  .acc-service-nav .acc-nav-links a:nth-child(2n){
+    border-right:1px solid #dedbd3!important;
+  }
+  .acc-service-nav .acc-nav-links a:last-child{
+    border-right:0!important;
   }
 }
 </style>
