@@ -969,6 +969,15 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
   res.status(503).json({error:'The staff account could not be updated.'});
  }finally{if(client)client.release();}
 });
+const PUBLIC_KENYA_COUNTIES = [
+ 'Mombasa','Kwale','Kilifi','Tana River','Lamu','Taita Taveta','Garissa','Wajir','Mandera','Marsabit',
+ 'Isiolo','Meru','Tharaka Nithi','Embu','Kitui','Machakos','Makueni','Nyandarua','Nyeri','Kirinyaga',
+ "Murang'a",'Kiambu','Turkana','West Pokot','Samburu','Trans Nzoia','Uasin Gishu','Elgeyo Marakwet',
+ 'Nandi','Baringo','Laikipia','Nakuru','Narok','Kajiado','Kericho','Bomet','Kakamega','Vihiga',
+ 'Bungoma','Busia','Siaya','Kisumu','Homa Bay','Migori','Kisii','Nyamira','Nairobi'
+];
+const countyKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 app.get('/api/public/statistics',async(req,res)=>{
  try{
   const [summary,categories,monthly,counties,statuses]=await Promise.all([
@@ -983,7 +992,16 @@ app.get('/api/public/statistics',async(req,res)=>{
   res.json({
    counts:{total:totals.total,intake:totals.intake,in_progress:totals.in_progress,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn,synthetic:totals.demo_cases},
    totals:{total:totals.total,active:totals.current,resolved:totals.processed,intake:totals.intake,processed:totals.processed,current:totals.current,withdrawn:totals.withdrawn},
-   byCounty:counties.rows.map(row=>({label:row.county,total:row.total,count:row.total,intake:row.intake,in_progress:row.in_progress,current:row.current,processed:row.processed,withdrawn:row.withdrawn,demo_cases:row.demo_cases})),
+   byCounty:(()=>{
+    const recorded=new Map(counties.rows.map(row=>[countyKey(row.county),row]));
+    const rows=PUBLIC_KENYA_COUNTIES.map(label=>{
+     const row=recorded.get(countyKey(label))||{};
+     return {label,total:Number(row.total||0),count:Number(row.total||0),intake:Number(row.intake||0),in_progress:Number(row.in_progress||0),current:Number(row.current||0),processed:Number(row.processed||0),withdrawn:Number(row.withdrawn||0),demo_cases:Number(row.demo_cases||0)};
+    });
+    const unrecorded=recorded.get(countyKey('Not recorded'));
+    if(unrecorded)rows.push({label:'Not recorded',total:Number(unrecorded.total||0),count:Number(unrecorded.total||0),intake:Number(unrecorded.intake||0),in_progress:Number(unrecorded.in_progress||0),current:Number(unrecorded.current||0),processed:Number(unrecorded.processed||0),withdrawn:Number(unrecorded.withdrawn||0),demo_cases:Number(unrecorded.demo_cases||0)});
+    return rows.sort((a,b)=>b.total-a.total||a.label.localeCompare(b.label));
+   })(),
    byCategory:categories.rows.map(row=>({label:row.category,count:row.count})),
    monthly:monthly.rows.map(row=>({label:row.month,intake:row.count,received:row.count,processed:row.processed})),
    categories:categories.rows,byStatus:statuses.rows,as_of:new Date().toISOString(),
