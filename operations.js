@@ -52,7 +52,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const conditions=isOverdue
     ?"t.due_at<NOW()"
     :"t.due_at>NOW() AND t.due_at<=NOW()+INTERVAL '24 hours'";
-   const found=await client.query("SELECT t.id,t.case_id,t.title,t.due_at,c.reference,u.id staff_id,u.email FROM cases c JOIN case_tasks t ON t.case_id=c.id JOIN staff_users u ON u.id=t.assigned_to WHERE t.id=$1 AND t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND u.active=TRUE AND t."+flag+" IS NULL AND "+conditions+" FOR UPDATE OF t,c,u",[candidate.id]);
+   const found=await client.query("SELECT t.id,t.case_id,t.title,t.due_at,c.reference,u.id staff_id,u.email FROM cases c JOIN case_tasks t ON t.case_id=c.id JOIN staff_users u ON u.id=t.assigned_to WHERE t.id=$1 AND t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND u.active=TRUE AND t."+flag+" IS NULL AND COALESCE((u.preferences->>'email_notifications')::boolean,TRUE)=TRUE AND COALESCE((u.preferences->>'task_reminders')::boolean,TRUE)=TRUE AND "+conditions+" FOR UPDATE OF t,c,u",[candidate.id]);
    if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return false;}
    task=found.rows[0];
    const marked=await client.query("UPDATE case_tasks SET "+flag+"=NOW(),updated_at=NOW() WHERE id=$1 AND "+flag+" IS NULL RETURNING id",[task.id]);
@@ -75,8 +75,8 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  }
  async function processTaskReminders(){
   const [due,overdue]=await Promise.all([
-   pool.query("SELECT t.id FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND t.due_at>NOW() AND t.due_at<=NOW()+INTERVAL '24 hours' AND t.reminder_sent_at IS NULL AND u.active=TRUE ORDER BY t.due_at LIMIT 25"),
-   pool.query("SELECT t.id FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND t.due_at<NOW() AND t.overdue_notice_sent_at IS NULL AND u.active=TRUE ORDER BY t.due_at LIMIT 25")
+   pool.query("SELECT t.id FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND t.due_at>NOW() AND t.due_at<=NOW()+INTERVAL '24 hours' AND t.reminder_sent_at IS NULL AND u.active=TRUE AND COALESCE((u.preferences->>'email_notifications')::boolean,TRUE)=TRUE AND COALESCE((u.preferences->>'task_reminders')::boolean,TRUE)=TRUE ORDER BY t.due_at LIMIT 25"),
+   pool.query("SELECT t.id FROM case_tasks t JOIN cases c ON c.id=t.case_id JOIN staff_users u ON u.id=t.assigned_to WHERE t.status NOT IN ('Completed','Cancelled') AND c.status NOT IN ('Resolved','Closed','Withdrawn') AND t.due_at<NOW() AND t.overdue_notice_sent_at IS NULL AND u.active=TRUE AND COALESCE((u.preferences->>'email_notifications')::boolean,TRUE)=TRUE AND COALESCE((u.preferences->>'task_reminders')::boolean,TRUE)=TRUE ORDER BY t.due_at LIMIT 25")
   ]);
   for(const task of due.rows)await queueTaskReminder(task,'due');
   for(const task of overdue.rows)await queueTaskReminder(task,'overdue');
