@@ -35,6 +35,7 @@ CREATE INDEX IF NOT EXISTS cases_category_idx ON cases(category);
 CREATE TABLE IF NOT EXISTS case_tracking_otps (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  device_hash TEXT,
   otp_hash TEXT NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL,
   attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 6),
@@ -42,11 +43,18 @@ CREATE TABLE IF NOT EXISTS case_tracking_otps (
   invalidated_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE case_tracking_otps ADD COLUMN IF NOT EXISTS device_hash TEXT;
+-- Invalidate any pre-device OTPs; new verification codes are tied to one browser profile.
+UPDATE case_tracking_otps SET invalidated_at=NOW()
+WHERE device_hash IS NULL AND verified_at IS NULL AND invalidated_at IS NULL;
 CREATE INDEX IF NOT EXISTS case_tracking_otps_case_idx
   ON case_tracking_otps(case_id,created_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS case_tracking_otps_one_active_idx
-  ON case_tracking_otps(case_id)
-  WHERE verified_at IS NULL AND invalidated_at IS NULL;
+CREATE INDEX IF NOT EXISTS case_tracking_otps_device_idx
+  ON case_tracking_otps(case_id,device_hash,created_at DESC);
+DROP INDEX IF EXISTS case_tracking_otps_one_active_idx;
+CREATE UNIQUE INDEX IF NOT EXISTS case_tracking_otps_one_active_device_idx
+  ON case_tracking_otps(case_id,device_hash)
+  WHERE verified_at IS NULL AND invalidated_at IS NULL AND device_hash IS NOT NULL;
 
 
 -- Explicitly tag synthetic fixtures so a test batch can be audited and removed safely.
@@ -195,6 +203,17 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body_enc TEXT;
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS max_active_cases INTEGER NOT NULL DEFAULT 25;
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS speciality TEXT;
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '{"email_notifications":true,"task_reminders":true,"compact_layout":false}'::jsonb;
+CREATE TABLE IF NOT EXISTS staff_password_setup_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  staff_user_id UUID NOT NULL REFERENCES staff_users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS staff_password_setup_tokens_user_idx
+  ON staff_password_setup_tokens(staff_user_id,created_at DESC);
 -- Office structure and reporting lines. Roles continue to define permissions;
 -- office identifies the handling team and supervisor_id records line management.
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS office TEXT NOT NULL DEFAULT 'Review & Investigations';
