@@ -194,6 +194,7 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS body_enc TEXT;
 -- Structured case-processing workflow, auditable transitions and operational scoring.
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS max_active_cases INTEGER NOT NULL DEFAULT 25;
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS speciality TEXT;
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
 -- Office structure and reporting lines. Roles continue to define permissions;
 -- office identifies the handling team and supervisor_id records line management.
 ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS office TEXT NOT NULL DEFAULT 'Review & Investigations';

@@ -260,12 +260,13 @@ async function auth(req,res,next){
  try{payload=jwt.verify(token,process.env.JWT_SECRET);}catch{return res.status(401).json({error:'Authentication required or session expired.'});}
  if(payload.portal==='advocate'||!payload.id)return res.status(401).json({error:'Authentication required or session expired.'});
  try{
-  const result=await pool.query('SELECT id,email,full_name,role,active FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
+  const result=await pool.query('SELECT id,email,full_name,role,active,must_change_password FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
   if(!result.rowCount||!result.rows[0].active)return res.status(401).json({error:'This staff account is inactive or no longer exists.'});
-  const user=result.rows[0];
-  req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,portal:'staff'};
+  const user=result.rows[0],mustChangePassword=!!user.must_change_password;
+  req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,portal:'staff',must_change_password:mustChangePassword};
   req.staffAuthChecked=true;
   res.setHeader('Cache-Control','no-store, private');
+  if(mustChangePassword&&!(req.method==='POST'&&req.originalUrl.split('?')[0]==='/api/auth/change-password'))return res.status(428).json({error:'You must change your temporary password before using the staff workspace.',must_change_password:true});
   next();
  }catch(error){next(error);}
 }
@@ -603,7 +604,18 @@ app.post('/api/public/track/:reference/ai-progress',trackingAuth,trackingAiLimit
  }catch(error){console.error('[public AI progress]',error.message);res.status(error.name==='TimeoutError'?504:502).json({error:'The AI progress evaluation could not be completed. Please try again.'});}
 });
 
-app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(Buffer.byteLength(pw,'utf8')>72||!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name,portal:'staff'},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role}});});
+app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(Buffer.byteLength(pw,'utf8')>72||!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name,portal:'staff'},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role,must_change_password:!!u.must_change_password}});});
+app.post('/api/auth/change-password',auth,async(req,res)=>{
+ const currentPassword=String(req.body?.current_password||''),newPassword=String(req.body?.new_password||'');
+ if(Buffer.byteLength(currentPassword,'utf8')>72||Buffer.byteLength(newPassword,'utf8')<12||Buffer.byteLength(newPassword,'utf8')>72)return res.status(400).json({error:'Choose a new password of 12–72 UTF-8 bytes.'});
+ const found=await pool.query('SELECT password_hash FROM staff_users WHERE id=$1 AND active=TRUE',[req.user.id]);
+ if(!found.rowCount||!(await bcrypt.compare(currentPassword,found.rows[0].password_hash)))return res.status(400).json({error:'The current temporary password is incorrect.'});
+ if(await bcrypt.compare(newPassword,found.rows[0].password_hash))return res.status(400).json({error:'Your new password must be different from the temporary password.'});
+ const passwordHash=await bcrypt.hash(newPassword,12);
+ await pool.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE WHERE id=$1',[req.user.id,passwordHash]);
+ await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_changed','user',$2,$3,$4)",[req.user.id,String(req.user.id),req.ip,JSON.stringify({forced_first_login:true})]);
+ res.json({message:'Password changed successfully. Sign in with your new password.'});
+});
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:req.user}));
 app.get('/api/staff/overview',auth,roles('admin','reviewer'),async(req,res)=>{try{const [a,b,c,d,e]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active,COUNT(*) FILTER(WHERE status='Received')::int received,COUNT(*) FILTER(WHERE priority IN ('High','Urgent') AND status NOT IN ('Resolved','Closed','Withdrawn'))::int priority,COUNT(*) FILTER(WHERE status='Resolved')::int resolved FROM cases"),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '6 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*) >= 5 ORDER BY count DESC LIMIT 8'),pool.query('SELECT priority,COUNT(*)::int count FROM cases GROUP BY priority'),pool.query('SELECT c.reference,e.event_type,e.description,e.created_at FROM case_events e JOIN cases c ON c.id=e.case_id ORDER BY e.created_at DESC LIMIT 8')]);res.json({counts:a.rows[0],monthly:b.rows,categories:c.rows,priority:d.rows,activity:e.rows});}catch(error){console.error('[staff overview]',error.message);res.status(503).json({error:'Staff overview is temporarily unavailable.'});}});
 
@@ -939,12 +951,62 @@ app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{
  res.json({users:r.rows,offices:STAFF_OFFICES});
 });
 app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
- const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),p=String(req.body.password||''),role=req.body.role,office=staffOffice(req.body.office,role),supervisorId=clean(req.body.supervisor_id,50)||null;
- if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)||p.length<12||Buffer.byteLength(p,'utf8')>72||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Enter a valid email, name and role, plus a password of 12–72 UTF-8 bytes.'});
+ const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),role=req.body.role,office=staffOffice(req.body.office,role),supervisorId=clean(req.body.supervisor_id,50)||null;
+ if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Enter a valid name and email address, and choose a valid staff role.'});
  if(!STAFF_OFFICES.includes(office))return res.status(400).json({error:'Choose a valid office or division.'});
- if(supervisorId){if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});const supervisor=await pool.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer')",[supervisorId]);if(!supervisor.rowCount)return res.status(400).json({error:'Choose an active administrator or supervisor as the reporting officer.'});}
- try{const r=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(p,12),role,office,supervisorId]);await audit(req,'staff.create','user',r.rows[0].id,{office,supervisor_id:supervisorId});res.status(201).json({user:r.rows[0]});}
- catch(x){if(x.code==='23505')return res.status(409).json({error:'Email already exists.'});throw x;}
+ if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});
+ const temporaryPassword=crypto.randomBytes(24).toString('base64url');
+ const roleDetails={
+  admin:'You are responsible for authorised system administration, staff access and institutional configuration. Administrative access should be used only for approved duties.',
+  reviewer:'You provide supervisory review, quality assurance, case oversight and authorised workflow decisions.',
+  officer:'You review allocated complaints, maintain accurate case records, coordinate appropriate follow-up and keep case progress current.',
+  investigator:'You conduct impartial, evidence-based inquiries, assess material relevant to allocated matters and record investigative work for supervisory review.'
+ }[role];
+ const officeDetails={
+  'Registry & Intake':'Receives and registers complaints, checks filing completeness and routes matters to the appropriate handling team.',
+  'Review & Investigations':'Undertakes substantive complaint review, gathers relevant information and coordinates investigative casework.',
+  'IHADR':'Supports appropriate mediation, reconciliation and other alternative dispute-resolution processes.',
+  'Prosecution':'Coordinates preparation and handling of matters referred to the relevant disciplinary or prosecution process.',
+  'Commission':'Supports Commission-level consideration, decisions, directions and the recording or closure of matters.',
+  'Administration':'Supports institutional administration, authorised staff access and operational coordination.'
+ }[office];
+ const client=await pool.connect();let inTransaction=false;
+ try{
+  await client.query('BEGIN');inTransaction=true;
+  let supervisorName='Not assigned';
+  if(supervisorId){
+   const supervisor=await client.query("SELECT id,full_name FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer')",[supervisorId]);
+   if(!supervisor.rowCount)throw Object.assign(new Error('Choose an active administrator or supervisor as the reporting officer.'),{status:400});
+   supervisorName=supervisor.rows[0].full_name;
+  }
+  const created=await client.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id,must_change_password) VALUES($1,$2,$3,$4,$5,$6,TRUE) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(temporaryPassword,12),role,office,supervisorId]);
+  const user=created.rows[0],baseUrl=String(process.env.PUBLIC_APP_URL||req.get('origin')||(req.protocol+'://'+req.get('host'))).replace(/\/+$/,'');
+  const signInUrl=baseUrl+(['officer','investigator'].includes(role)?'/agent':'/staff');
+  const subject='Welcome to the Advocates Complaints Commission — your staff account';
+  const emailBody=[
+   'Dear '+n,'','Congratulations and welcome to the Advocates Complaints Commission staff workspace.',
+   'Your staff account has been created. Your role and office assignment are set out below.','',
+   'YOUR STAFF ASSIGNMENT','Role: '+({admin:'Platform administrator',reviewer:'Supervisor / reviewer',officer:'Case officer',investigator:'Investigator'}[role]),
+   'Office / division: '+office,'Reports to: '+supervisorName,'',
+   'ABOUT YOUR ROLE',roleDetails,'','ABOUT YOUR OFFICE',officeDetails,'',
+   'YOUR SIGN-IN DETAILS','Account email: '+e,'Temporary password: '+temporaryPassword,'Sign-in page: '+signInUrl,'',
+   'IMPORTANT — CHANGE YOUR PASSWORD IMMEDIATELY',
+   'This temporary password is for your first sign-in only. The system will require you to choose a new password before you can open any staff workspace or case information. Choose a strong, unique password of at least 12 characters and do not share it with anyone.','',
+   'Keep your account credentials confidential. Commission systems and case information are for authorised official use only.','',
+   'Congratulations once again, and welcome to the team.','Advocates Complaints Commission'
+  ].join('\n');
+  const queued=await queueEmailNotification(client,null,e,subject,emailBody);
+  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,\'staff.create\',\'user\',$2,$3,$4)',[req.user.id,String(user.id),req.ip,JSON.stringify({office,supervisor_id:supervisorId,temporary_password_emailed:true})]);
+  await client.query('COMMIT');inTransaction=false;
+  const notificationId=queued.rows[0].id;
+  setImmediate(()=>sendCaseEmail(null,e,subject,emailBody,notificationId).catch(error=>console.error('[staff welcome email]',error.message)));
+  res.status(201).json({user,email:{status:'queued',provider_configured:!!(process.env.RESEND_API_KEY&&process.env.RESEND_FROM_EMAIL)}});
+ }catch(error){
+  if(inTransaction){try{await client.query('ROLLBACK');}catch{}}
+  if(error.code==='23505')return res.status(409).json({error:'Email already exists.'});
+  if(error.status)return res.status(error.status).json({error:error.message});
+  throw error;
+ }finally{client.release();}
 });
 app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
  let client;
@@ -1036,7 +1098,7 @@ app.get('/api/public/statistics',async(req,res)=>{
   });
  }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
 });
-app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
+app.get('/password-change',(req,res)=>res.sendFile(path.join(__dirname,'password-change.html')));app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
  console.error('[request error]',err.message||err);
  const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
  for(const file of files){try{file.buffer?.fill(0);}catch{}}

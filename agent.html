@@ -168,7 +168,8 @@ function confirmDialog(message,title='Please confirm'){
 async function api(path,options={}){
  const response=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(options.headers||{})}});
  const data=await response.json().catch(()=>({}));
- if(response.status===401){logout();throw Error(data.error||'Your session has expired.');}
+ if(response.status===428&&data.must_change_password){location.replace('/password-change');throw Error(data.error||'Change your temporary password first.');}
+  if(response.status===401){logout();throw Error(data.error||'Your session has expired.');}
  if(!response.ok)throw Error(data.error||'The request could not be completed.');
  return data;
 }

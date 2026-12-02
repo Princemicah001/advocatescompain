@@ -377,7 +377,7 @@ body.embedded-operations .footer{padding-bottom:28px}
     <div class="section-intro"><div><h2>Staff & offices</h2><p>Organise Registry, Review & Investigations, IHADR, Prosecution and Commission teams.</p></div><button class="btn secondary" onclick="loadStaff()">Refresh directory</button></div>
     <div class="panel">
       <h2>Add a staff member</h2>
-      <p class="muted">Roles determine permissions. Office determines where the person works; reporting lines determine who supervises them.</p>
+      <p class="muted">Roles determine permissions. Office determines where the person works; reporting lines determine who supervises them. The system generates a temporary password and emails the welcome and assignment details directly to the new staff member.</p>
       <form id="staffForm" class="form-card">
         <div class="formgrid">
           <div class="field"><label>Full name</label><input name="name" required maxlength="150"></div>
@@ -389,7 +389,7 @@ body.embedded-operations .footer{padding-bottom:28px}
         </div>
         <div class="formgrid">
           <div class="field"><label>Reports to</label><select name="supervisor_id" id="newStaffSupervisor"><option value="">No supervisor selected</option></select></div>
-          <div class="field"><label>Initial password</label><input name="password" type="password" minlength="12" required autocomplete="new-password"></div>
+          <div class="field"><label>Initial access</label><p class="muted">A secure temporary password will be generated and emailed. The staff member must change it at first sign-in.</p></div>
         </div>
         <div class="actions"><button class="btn">Create staff account</button><span id="staffFormMessage" class="muted" role="status"></span></div>
       </form>
@@ -411,7 +411,7 @@ body.embedded-operations .footer{padding-bottom:28px}
 <script>
 let operationsRole=null,operationsUserId=null;
 const STAFF_OFFICES=['Registry & Intake','Review & Investigations','IHADR','Prosecution','Commission','Administration'];
-const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
+const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===428&&d.must_change_password){window.top.location.assign('/password-change');throw Error(d.error||'Change your temporary password first.');}if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
 const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary referral'}[s]||s);
 function notify(message,type='info'){
  let host=document.getElementById('accToastHost');if(!host){host=document.createElement('div');host.id='accToastHost';host.setAttribute('aria-live','polite');host.style.cssText='position:fixed;right:18px;bottom:18px;z-index:10050;display:grid;gap:8px;width:min(380px,calc(100vw - 28px));';document.body.appendChild(host);}
@@ -500,7 +500,7 @@ $('staffForm').addEventListener('submit',async e=>{
  e.preventDefault();const message=$('staffFormMessage'),payload=Object.fromEntries(new FormData(e.target));
  if(!payload.supervisor_id)delete payload.supervisor_id;
  message.textContent='Creating account…';
- try{const result=await api('/staff/users',{method:'POST',body:JSON.stringify(payload)});message.textContent='Created '+result.user.full_name+'.';e.target.reset();await loadStaff();await loadSupervisorOptions();}
+ try{const result=await api('/staff/users',{method:'POST',body:JSON.stringify(payload)});message.textContent='Created '+result.user.full_name+'. Welcome email '+(result.email?.provider_configured?'queued for':'is queued until email service is configured for')+' '+result.user.email+'. They must change the temporary password at first sign-in.';e.target.reset();await loadStaff();await loadSupervisorOptions();}
  catch(error){message.textContent=error.message;}
 });
 
