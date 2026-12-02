@@ -976,7 +976,21 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
    if(!Number.isInteger(cap)||cap<1||cap>200){await client.query('ROLLBACK');return res.status(400).json({error:'Case capacity must be a whole number from 1 to 200.'});}
    values.push(cap);fields.push('max_active_cases=$'+values.length);
   }
-  if(req.body.speciality!==undefined){values.push(clean(req.body.speciality,180)||null);fields.push('speciality=
+  if(req.body.speciality!==undefined){values.push(clean(req.body.speciality,180)||null);fields.push('speciality=$'+values.length);}
+  if(req.body.office!==undefined){
+   const office=staffOffice(req.body.office,current.role);
+   if(!STAFF_OFFICES.includes(office)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid office or division.'});}
+   values.push(office);fields.push('office=$'+values.length);
+  }
+  if(req.body.supervisor_id!==undefined){
+   const supervisorId=clean(req.body.supervisor_id,50)||null;
+   if(supervisorId===req.params.id){await client.query('ROLLBACK');return res.status(400).json({error:'A staff member cannot report to themselves.'});}
+   if(supervisorId){
+    const supervisor=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer') FOR SHARE",[supervisorId]);
+    if(!supervisor.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active administrator or supervisor.'});}
+   }
+   values.push(supervisorId);fields.push('supervisor_id=$'+values.length);
+  }
   if(!fields.length){await client.query('ROLLBACK');return res.status(400).json({error:'No valid staff account changes supplied.'});}
   const losesAdmin=current.active&&current.role==='admin'&&((req.body.role!==undefined&&req.body.role!=='admin')||(req.body.active===false));
   if(losesAdmin&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be demoted or deactivated. Create another active administrator first.'});}
