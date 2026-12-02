@@ -261,13 +261,26 @@ input{min-height:46px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+function getTrackingDeviceId(){
+ const key='acc_tracking_device_id';
+ try{
+  let value=localStorage.getItem(key)||'';
+  if(!/^[a-f0-9]{64}$/.test(value)){
+   const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
+   value=Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+   localStorage.setItem(key,value);
+  }
+  return value;
+ }catch{return'';}
+}
+const trackingDeviceId=getTrackingDeviceId();
 let trackingToken=sessionStorage.getItem('acc_tracking_token')||'',currentReference=trackingToken?sessionStorage.getItem('acc_tracking_token_reference')||'':'',currentCase=null;
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateTime=value=>value?new Date(value).toLocaleString():'Not recorded';
 const dateOnly=value=>value?new Date(value).toLocaleDateString():'Not recorded';
 const refPattern=/^(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})$/i;
 async function request(path,options={}){
- const headers={'Content-Type':'application/json',...(trackingToken?{Authorization:'Bearer '+trackingToken}:{}),...(options.headers||{})};
+ const headers={'Content-Type':'application/json','X-ACC-Tracking-Device':trackingDeviceId,...(trackingToken?{Authorization:'Bearer '+trackingToken}:{}),...(options.headers||{})};
  const response=await fetch(path,{...options,headers,cache:'no-store'});
  const data=await response.json().catch(()=>({}));
  if(!response.ok){const error=new Error(data.error||'The request could not be completed.');error.status=response.status;throw error;}
@@ -359,7 +372,7 @@ async function openCase(reference){
    $('otpForm').classList.remove('hidden');$('otpHelp').classList.remove('hidden');
    $('trackingOtp').value='';$('trackingOtp').focus();
    currentReference=ref;$('reference').value=ref;
-   setMessage('lookupMessage',issued.email_delivery==='sent'?'A six-digit verification code has been sent to the complainant email address on record.':'The six-digit verification code is queued for email delivery. It will work once it reaches the complainant inbox.','success');
+   setMessage('lookupMessage',issued.email_delivery==='sent'?'A six-digit verification code has been sent to the complainant email address on record. Enter it on this same browser/device within 24 hours.':'The six-digit verification code is queued for email delivery. Enter it on this same browser/device within 24 hours once it reaches the complainant inbox.','success');
    return;
   }
   const data=await request('/api/public/track/'+encodeURIComponent(ref));
