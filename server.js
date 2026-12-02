@@ -1002,7 +1002,7 @@ app.get('/api/staff/directory',auth,roles('admin','reviewer'),async(req,res)=>{
  res.setHeader('Cache-Control','no-store, private');res.json({users:r.rows,offices:STAFF_OFFICES});
 });
 app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{
- const r=await pool.query('SELECT u.id,u.full_name,u.email,u.role,u.active,u.office,u.supervisor_id,s.full_name supervisor_name,u.max_active_cases,u.speciality,u.created_at FROM staff_users u LEFT JOIN staff_users s ON s.id=u.supervisor_id ORDER BY u.office,u.full_name');
+ const r=await pool.query('SELECT u.id,u.full_name,u.email,u.role,u.active,u.must_change_password,u.office,u.supervisor_id,s.full_name supervisor_name,u.max_active_cases,u.speciality,u.created_at FROM staff_users u LEFT JOIN staff_users s ON s.id=u.supervisor_id ORDER BY u.office,u.full_name');
  res.json({users:r.rows,offices:STAFF_OFFICES});
 });
 app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
@@ -1064,6 +1064,43 @@ app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
   if(error.status)return res.status(error.status).json({error:error.message});
   throw error;
  }finally{client.release();}
+});
+app.post('/api/staff/users/:id/password-setup/resend',auth,roles('admin'),async(req,res)=>{
+ let client=null;
+ try{
+  client=await pool.connect();await client.query('BEGIN');
+  const found=await client.query('SELECT id,full_name,email,role,office,supervisor_id,active,must_change_password FROM staff_users WHERE id=$1 FOR UPDATE',[req.params.id]);
+  if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Staff account not found.'});}
+  const user=found.rows[0];
+  if(!user.active){await client.query('ROLLBACK');return res.status(409).json({error:'Reactivate this staff account before issuing a setup link.'});}
+  if(!user.must_change_password){await client.query('ROLLBACK');return res.status(409).json({error:'This account has already been activated. The staff member can change their password from their profile.'});}
+  const token=crypto.randomBytes(32).toString('base64url'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+  const baseUrl=String(process.env.PUBLIC_APP_URL||req.get('origin')||(req.protocol+'://'+req.get('host'))).replace(/\\/+$/,'');
+  const signInUrl=baseUrl+(['officer','investigator'].includes(user.role)?'/agent':'/staff');
+  const setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(token);
+  await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[user.id]);
+  await client.query("UPDATE staff_users SET password_hash=$2,must_change_password=TRUE WHERE id=$1",[user.id,await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12)]);
+  await client.query("INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[user.id,tokenHash]);
+  const subject='Your ACC staff account setup link has been reissued';
+  const body=[
+   'Dear '+user.full_name,'','Your Advocates Complaints Commission staff account setup link has been reissued by an administrator.',
+   'Account email: '+user.email,'Set your password using this secure one-time link: '+setupUrl,
+   'The link expires in 24 hours and can be used only once. Any earlier setup link has been invalidated.',
+   'After setting your password, sign in here: '+signInUrl,
+   'If you did not expect this email, contact your Commission administrator.','',
+   'Advocates Complaints Commission'
+  ].join('\\n');
+  const queued=await queueEmailNotification(client,null,user.email,subject,body);
+  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_setup_reissued','user',$2,$3,$4)",[req.user.id,String(user.id),req.ip,JSON.stringify({email:user.email})]);
+  await client.query('COMMIT');
+  const notificationId=queued.rows[0].id;
+  setImmediate(()=>sendCaseEmail(null,user.email,subject,body,notificationId).catch(error=>console.error('[staff setup reissue]',error.message)));
+  res.status(202).json({message:'A new one-time password setup link has been queued for '+user.email+'.'});
+ }catch(error){
+  if(client){try{await client.query('ROLLBACK');}catch{}}
+  console.error('[staff password setup reissue]',error.message);
+  res.status(503).json({error:'A new password setup link could not be issued.'});
+ }finally{if(client)client.release();}
 });
 app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
  let client;
