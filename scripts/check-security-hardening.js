@@ -39,7 +39,7 @@ assert.match(server, /if\(mustChangePassword&&!\(req\.method==='POST'&&req\.orig
   'Staff with temporary passwords must be blocked from all staff APIs except the password-change endpoint.');
 assert.match(server, /app\.post\('\/api\/auth\/change-password',auth,[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE/,
   'First-login password changes must verify the current password and clear the mandatory-change flag.');
-assert.match(server, /const setupToken=crypto\.randomBytes\(32\)\.toString\('base64url'\)[\s\S]*?INSERT INTO staff_password_setup_tokens\(staff_user_id,token_hash,expires_at\)[\s\S]*?YOUR ACCOUNT SETUP[\s\S]*?password_setup_link_emailed:true[\s\S]*?queueEmailNotification\(client,null,e,subject,emailBody\)/,
+assert.match(server, /const setupToken=crypto\.randomBytes\(32\)\.toString\('base64url'\)[\s\S]*?INSERT INTO staff_password_setup_tokens\(staff_user_id,token_hash,expires_at\)[\s\S]*?YOUR ACCOUNT SETUP[\s\S]*?queueEmailNotification\(client,null,e,subject,emailBody\)[\s\S]*?password_setup_link_emailed:true/,
   'New staff accounts must receive a single-use password setup link through the encrypted welcome email.');
 assert.doesNotMatch(server, /Temporary password: '\+temporaryPassword/,
   'Staff welcome emails must never contain a temporary password.');
