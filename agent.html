@@ -58,7 +58,7 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
 @media(min-width:640px){.wrap{padding:22px 20px 40px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:17px}.case-card{padding:15px}.ai-tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:960px){.wrap{padding:28px 26px 44px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.grid{grid-template-columns:1fr 1fr}.drawer-panel{padding:22px}.data-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
-</style>
+.profile-pref{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--ink);cursor:pointer}.profile-pref input{width:18px;height:18px;flex:0 0 auto;margin:2px 0 0;accent-color:var(--navy)}.profile-pref b,.profile-pref small{display:block}.profile-pref small{margin-top:3px;color:var(--muted);font-size:11px;font-weight:400}.profile-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.profile-detail{border:1px solid var(--line);padding:11px;border-radius:4px;min-width:0}.profile-detail small{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em}.profile-detail b{display:block;margin-top:4px;overflow-wrap:anywhere}body.compact-workspace .wrap{padding-top:10px;padding-bottom:20px}body.compact-workspace .panel{margin-top:10px}@media(max-width:600px){.profile-details{grid-template-columns:1fr}}</style>
 <link rel="icon" type="image/png" href="https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Coat_of_arms_of_Kenya_%28Official%29.svg/330px-Coat_of_arms_of_Kenya_%28Official%29.svg.png">
 </head>
 <body>
@@ -95,6 +95,7 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
     <button class="active" data-view="cases" onclick="showView('cases')">My cases</button>
     <button data-view="tasks" onclick="showView('tasks')">My tasks</button>
     <button data-view="assistant" onclick="showView('assistant')">AI work organiser</button>
+    <button data-view="profile" onclick="showView('profile')">My profile</button>
   </nav>
 
   <section id="view-cases" class="view">
@@ -105,6 +106,23 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
   <section id="view-tasks" class="view hidden">
     <div class="panel-head"><div><h2>My outstanding tasks</h2><p class="muted">Update task progress. Supervisors control reassignment and due dates.</p></div></div>
     <div id="taskList"><div class="empty">Loading tasks…</div></div>
+  </section>
+
+  <section id="view-profile" class="view hidden">
+    <div class="panel">
+      <div class="panel-head"><div><h2>My profile</h2><p class="muted">Your Commission account details and preferences.</p></div><button class="btn secondary" onclick="loadAgentProfile()">Refresh</button></div>
+      <div id="agentProfileDetails" style="padding:15px"><div class="empty">Loading profile…</div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div><h2>Preferences</h2><p class="muted">Control reminder emails and workspace display.</p></div></div>
+      <div style="padding:15px;display:grid;gap:15px">
+        <label class="profile-pref"><input id="agentEmailNotifications" type="checkbox"> <span><b>Email notifications</b><small>Allow task and overdue reminder emails. Essential account and security messages are always sent.</small></span></label>
+        <label class="profile-pref"><input id="agentTaskReminders" type="checkbox"> <span><b>Task reminders</b><small>Receive email reminders for tasks due soon and overdue tasks.</small></span></label>
+        <label class="profile-pref"><input id="agentCompactLayout" type="checkbox"> <span><b>Compact workspace</b><small>Use tighter spacing across your workspace.</small></span></label>
+        <div class="row"><button class="btn" onclick="saveAgentPreferences()">Save preferences</button><span id="agentProfileMessage" class="muted" role="status"></span></div>
+      </div>
+    </div>
+    <div class="panel"><div style="padding:15px"><h2>Account security</h2><p class="muted">Change your password using your current password.</p><a class="btn secondary" href="/password-change" style="display:inline-block;text-decoration:none">Change password</a></div></div>
   </section>
 
   <section id="view-assistant" class="view hidden">
@@ -187,6 +205,27 @@ $('loginForm').addEventListener('submit',async event=>{
 function showView(name){
  document.querySelectorAll('.switcher button').forEach(button=>button.classList.toggle('active',button.dataset.view===name));
  document.querySelectorAll('.view').forEach(section=>section.classList.toggle('hidden',section.id!=='view-'+name));
+ if(name==='profile')loadAgentProfile();
+}
+function applyAgentPreferences(preferences={}){document.body.classList.toggle('compact-workspace',!!preferences.compact_layout);}
+async function loadAgentProfile(){
+ $('agentProfileMessage').textContent='Loading…';
+ try{
+  const data=await api('/auth/profile'),p=data.profile||{},prefs={email_notifications:true,task_reminders:true,compact_layout:false,...(p.preferences||{})};
+  $('agentProfileDetails').innerHTML='<div class="profile-details">'+[
+   ['Full name',p.full_name],['Email address',p.email],['Role',String(p.role||'').replace(/_/g,' ')],['Office / division',p.office],['Reports to',p.supervisor_name||'Not assigned'],['Speciality',p.speciality||'Not specified'],['Active case capacity',p.max_active_cases??'Not set'],['Account created',p.created_at?new Date(p.created_at).toLocaleDateString('en-KE'):'Not recorded']
+  ].map(([label,value])=>'<div class="profile-detail"><small>'+esc(label)+'</small><b>'+esc(value??'Not recorded')+'</b></div>').join('')+'</div>';
+  $('agentEmailNotifications').checked=prefs.email_notifications!==false;
+  $('agentTaskReminders').checked=prefs.task_reminders!==false;
+  $('agentCompactLayout').checked=!!prefs.compact_layout;
+  applyAgentPreferences(prefs);$('agentProfileMessage').textContent='';
+ }catch(error){$('agentProfileDetails').textContent=error.message;$('agentProfileMessage').textContent='';}
+}
+async function saveAgentPreferences(){
+ const preferences={email_notifications:$('agentEmailNotifications').checked,task_reminders:$('agentTaskReminders').checked,compact_layout:$('agentCompactLayout').checked};
+ $('agentProfileMessage').textContent='Saving…';
+ try{const data=await api('/auth/profile/preferences',{method:'PATCH',body:JSON.stringify({preferences})});applyAgentPreferences(data.preferences||preferences);$('agentProfileMessage').textContent=data.message||'Preferences saved.';}
+ catch(error){$('agentProfileMessage').textContent=error.message;}
 }
 function fmtDate(value){if(!value)return'Not set';const date=new Date(value);return Number.isNaN(date.getTime())?'Not set':date.toLocaleString('en-KE',{dateStyle:'medium',timeStyle:'short'});}
 function priorityTag(value){const cls=['Urgent','High'].includes(value)?'urgent':value==='Normal'?'':' ';return '<span class="tag '+cls+'">'+esc(value||'Normal')+'</span>';}
