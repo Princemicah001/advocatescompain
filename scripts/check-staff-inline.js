@@ -69,6 +69,7 @@ assert.match(operationsHtml, /id="countyReportDetails" open/,
 assert.doesNotMatch(operationsHtml, /unpkg\.com\/leaflet|cdn\.jsdelivr\.net\/npm\/(topojson-client|d3-geo)/,
   'The operations map must not require third-party map CDNs.');
 const mapRenderer = read('public/kenya-county-map.js');
+new vm.Script(mapRenderer, { filename: 'public/kenya-county-map.js' });
 assert.match(mapRenderer, /function decodeArcs\(topology\)/,
   'The local map renderer must decode the stored TopoJSON boundaries.');
 assert.match(mapRenderer, /counties\.final[\s\S]*?geometries\.length!==47/,
