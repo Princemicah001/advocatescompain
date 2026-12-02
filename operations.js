@@ -130,7 +130,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    }
    if(supervisor&&requestedAssignee&&String(requestedAssignee)!==String(current.assigned_to||'')){await client.query('ROLLBACK');return res.status(400).json({error:'Assign this task to the current case handler, or change the case assignment first.'});}
    if(!supervisor&&requestedAssignee&&requestedAssignee!==req.user.id){await client.query('ROLLBACK');return res.status(403).json({error:'Agents may assign a task only to themselves.'});}
-   created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,$4,$5,'Open',$6,$7,$8,$9) RETURNING *",[current.id,title,description,type,workflowStage(current.status),priority,supervisor?requestedAssignee:(requestedAssignee||req.user.id),req.user.id,due]);
+   created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,$4,$5,'Open',$6,$7,$8,$9) RETURNING *",[current.id,title,description,type,workflowStage(current.status),priority,supervisor?(requestedAssignee||current.assigned_to||null):(requestedAssignee||req.user.id),req.user.id,due]);
    await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:current.id,assigned_to:supervisor?requestedAssignee:req.user.id})]);
    await client.query('COMMIT');
   }catch(error){
