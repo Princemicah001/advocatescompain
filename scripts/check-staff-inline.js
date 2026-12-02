@@ -57,6 +57,10 @@ assert.match(landing, /ACCCountyMap\.render\('publicCountyMap',countyRows/,
   'Public complaint totals must be rendered on the county map after statistics load.');
 assert.match(landing, /kenya-county-map\.js/,
   'The public map must load its first-party local renderer.');
+assert.doesNotMatch(landing, /unpkg\.com\/leaflet|cdn\.jsdelivr\.net\/npm\/(topojson-client|d3-geo)/,
+  'The public county map must not depend on third-party map CDNs.');
+assert.match(landing, /aliases:\{nairobicity:'nairobi'\}/,
+  'Nairobi City complaint totals must map to Nairobi county geometry.');
 const operationsHtml = read('operations.html');
 assert.match(operationsHtml, /ACCCountyMap\.render\('countyMap'/,
   'The operations map must use the same local county renderer.');
