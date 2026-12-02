@@ -33,10 +33,10 @@ const pageIds = new Set([...landing.matchAll(/\bid="([^"]+)"/g)].map(item => ite
 for (const target of expectedTargets) {
   assert.ok(pageIds.has(target), 'Navigation target #' + target + ' must exist on the page.');
 }
-assert.match(landing, /grid-template-columns:repeat\(6,minmax\(0,1fr\)\)!important/,
-  'Mobile navigation must allocate six equal-width cells.');
-assert.match(landing, /grid-auto-flow:column!important/,
-  'Mobile navigation must keep all six destinations in one horizontal row.');
+assert.match(landing, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)!important/,
+  'Mobile navigation must distribute the five visible destinations equally.');
+assert.match(landing, /a\[href="#complaint-scope"\][\s\S]*?display:none!important/,
+  'The What ACC handles link must be hidden on mobile while retaining its desktop destination.');
 
 // Public statistics must be aggregated, include tagged demo records, and use the same response shape as the page.
 const server = read('server.js');
