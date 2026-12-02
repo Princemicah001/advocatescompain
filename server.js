@@ -376,17 +376,28 @@ const trackingOtpRequestLimit=rateLimit({windowMs:60*60*1000,limit:5,standardHea
 const trackingOtpVerifyLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:true,legacyHeaders:false,message:{error:'Too many verification attempts. Try again later.'}});
 const TRACKING_OTP_TTL_HOURS=24;
 const TRACKING_OTP_MAX_ATTEMPTS=6;
+const staffPasswordSetupLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:true,legacyHeaders:false,message:{error:'Too many password setup attempts. Please try again later.'}});
 const PUBLIC_CASE_EVENTS=['Complaint received','Case assigned','Status changed','Public update','Advocate response','Commission response','Next steps','Public request submitted','Public response'];
 function trackingReference(value){const ref=clean(value,64).replace(/\s+/g,'').toUpperCase();return TRACKING_REFERENCE_PATTERN.test(ref)?ref:null;}
-function trackingOtpHash(caseId,reference,code){return crypto.createHmac('sha256',process.env.JWT_SECRET).update(caseId+':'+reference+':'+code).digest('hex');}
+function trackingDeviceHash(req){
+ const deviceId=String(req.get('X-ACC-Tracking-Device')||'').trim().toLowerCase();
+ if(!/^[a-f0-9]{64}$/.test(deviceId))return null;
+ return crypto.createHmac('sha256',process.env.JWT_SECRET).update('acc-tracking-device:'+deviceId).digest('hex');
+}
+function trackingOtpHash(caseId,reference,deviceHash,code){
+ return crypto.createHmac('sha256',process.env.JWT_SECRET).update(caseId+':'+reference+':'+deviceHash+':'+code).digest('hex');
+}
 function trackingAuth(req,res,next){
  const raw=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  if(!raw)return res.status(401).json({error:'Verify your email address before opening this complaint.'});
  let payload;
  try{payload=jwt.verify(raw,process.env.JWT_SECRET);}catch{return res.status(401).json({error:'Your tracking session has expired. Request a new verification code.'});}
- const reference=trackingReference(req.params.reference);
+ const reference=trackingReference(req.params.reference),deviceHash=trackingDeviceHash(req);
  if(payload.portal!=='tracking'||payload.purpose!=='case_tracking'||!payload.case_id||!reference||payload.reference!==reference)
   return res.status(403).json({error:'This verification session is not authorised for the requested complaint.'});
+ const expected=Buffer.from(String(payload.device_hash||''),'hex'),actual=Buffer.from(String(deviceHash||''),'hex');
+ if(!deviceHash||expected.length!==32||actual.length!==32||!crypto.timingSafeEqual(expected,actual))
+  return res.status(403).json({error:'This tracking session belongs to a different browser or device. Request a new code on this device.'});
  req.trackingCaseId=payload.case_id;
  next();
 }
@@ -395,30 +406,31 @@ function requestRecipientLabel(scope){return scope==='both'?'the Commission and 
 app.post('/api/public/track/:reference/otp/request',trackingOtpRequestLimit,async(req,res)=>{
  let client;
  try{
-  const reference=trackingReference(req.params.reference);
+  const reference=trackingReference(req.params.reference),deviceHash=trackingDeviceHash(req);
   if(!reference)return res.status(400).json({error:'Enter a valid tracking reference.'});
+  if(!deviceHash)return res.status(400).json({error:'This browser could not be identified securely. Enable site storage and try again.'});
   const found=await pool.query('SELECT id,reference,complaint_data_enc,is_demo_data FROM cases WHERE reference=$1',[reference]);
   if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
   const c=found.rows[0];
   if(c.is_demo_data)return res.status(403).json({error:'Synthetic demonstration cases do not have real complainant email accounts and cannot be opened through email verification.'});
   const form=dec(c.complaint_data_enc)||{},email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(409).json({error:'No valid complainant email address is recorded for this complaint. Contact the Commission using its published details.'});
-  const code=String(crypto.randomInt(100000,1000000)),otpHash=trackingOtpHash(c.id,c.reference,code);
+  const code=String(crypto.randomInt(100000,1000000)),otpHash=trackingOtpHash(c.id,c.reference,deviceHash,code);
   client=await pool.connect();await client.query('BEGIN');
   const locked=await client.query('SELECT id FROM cases WHERE id=$1 FOR UPDATE',[c.id]);
   if(!locked.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'No case was found for that tracking reference.'});}
-  const recent=await client.query("SELECT COUNT(*)::int count,MAX(created_at) latest FROM case_tracking_otps WHERE case_id=$1 AND created_at>NOW()-INTERVAL '1 hour'",[c.id]);
+  const recent=await client.query("SELECT COUNT(*)::int count,MAX(created_at) latest FROM case_tracking_otps WHERE case_id=$1 AND device_hash=$2 AND created_at>NOW()-INTERVAL '1 hour'",[c.id,deviceHash]);
   if(Number(recent.rows[0].count)>=5){await client.query('ROLLBACK');client.release();client=null;return res.status(429).json({error:'The maximum number of verification codes has been requested for this complaint. Try again later.'});}
   if(recent.rows[0].latest&&Date.now()-new Date(recent.rows[0].latest).getTime()<60000){await client.query('ROLLBACK');client.release();client=null;return res.status(429).json({error:'Please wait one minute before requesting another verification code.'});}
-  await client.query('UPDATE case_tracking_otps SET invalidated_at=NOW() WHERE case_id=$1 AND verified_at IS NULL AND invalidated_at IS NULL',[c.id]);
-  await client.query("INSERT INTO case_tracking_otps(case_id,otp_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[c.id,otpHash]);
-  const body='Your Advocates Complaints Commission case-tracking verification code is: '+code+'\n\nThis six-digit code expires in 24 hours and can be used once. Do not share it with anyone, including anyone claiming to be Commission staff. If you did not request this code, ignore this email.\n\nComplaint reference: '+reference;
+  await client.query('UPDATE case_tracking_otps SET invalidated_at=NOW() WHERE case_id=$1 AND device_hash=$2 AND verified_at IS NULL AND invalidated_at IS NULL',[c.id,deviceHash]);
+  await client.query("INSERT INTO case_tracking_otps(case_id,device_hash,otp_hash,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '24 hours')",[c.id,deviceHash,otpHash]);
+  const body='Your Advocates Complaints Commission case-tracking verification code is: '+code+'\n\nThis six-digit code expires in 24 hours, is valid only on the browser/device that requested it, and can be used once. Open the tracking page and enter the code on that same browser/device. If you need to use another device, request a new code from that device. Do not share this code. If you did not request it, ignore this email.\n\nComplaint reference: '+reference;
   const queued=await queueEmailNotification(client,c.id,email,'Your case-tracking verification code — '+reference,body);
   await client.query('COMMIT');client.release();client=null;
   let delivery={sent:false,queued:true};
   try{delivery=await sendCaseEmail(c.id,email,'Your case-tracking verification code — '+reference,'',queued.rows[0].id);}catch(error){console.error('[tracking OTP email]',error.message);}
   res.setHeader('Cache-Control','no-store, private');
-  res.status(202).json({message:'A verification code has been queued for the complainant email address recorded on this complaint. The code expires in 24 hours.',expires_in_hours:TRACKING_OTP_TTL_HOURS,email_delivery:delivery.sent?'sent':'queued'});
+  res.status(202).json({message:'A verification code has been queued for the complainant email address recorded on this complaint. It expires in 24 hours and is valid only on this browser/device.',expires_in_hours:TRACKING_OTP_TTL_HOURS,device_bound:true,email_delivery:delivery.sent?'sent':'queued'});
  }catch(error){
   if(client){try{await client.query('ROLLBACK');}catch{}client.release();}
   console.error('[tracking OTP request]',error.message);
@@ -429,15 +441,16 @@ app.post('/api/public/track/:reference/otp/request',trackingOtpRequestLimit,asyn
 app.post('/api/public/track/:reference/otp/verify',trackingOtpVerifyLimit,async(req,res)=>{
  let client;
  try{
-  const reference=trackingReference(req.params.reference),code=String(req.body?.code||'').trim();
+  const reference=trackingReference(req.params.reference),code=String(req.body?.code||'').trim(),deviceHash=trackingDeviceHash(req);
   if(!reference)return res.status(400).json({error:'Enter a valid tracking reference.'});
+  if(!deviceHash)return res.status(400).json({error:'This browser could not be identified securely. Enable site storage and try again.'});
   if(!/^\d{6}$/.test(code))return res.status(400).json({error:'Enter the six-digit verification code.'});
   client=await pool.connect();await client.query('BEGIN');
   const found=await client.query('SELECT id,reference,is_demo_data FROM cases WHERE reference=$1 FOR UPDATE',[reference]);
   if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'No case was found for that tracking reference.'});}
   const c=found.rows[0];
   if(c.is_demo_data){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Synthetic demonstration cases cannot be accessed through complainant email verification.'});}
-  const stored=await client.query("SELECT id,otp_hash,expires_at,attempt_count FROM case_tracking_otps WHERE case_id=$1 AND verified_at IS NULL AND invalidated_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[c.id]);
+  const stored=await client.query("SELECT id,otp_hash,expires_at,attempt_count FROM case_tracking_otps WHERE case_id=$1 AND device_hash=$2 AND verified_at IS NULL AND invalidated_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[c.id,deviceHash]);
   if(!stored.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(410).json({error:'No active verification code exists. Request a new code.'});}
   const otp=stored.rows[0];
   if(new Date(otp.expires_at).getTime()<=Date.now()||Number(otp.attempt_count)>=TRACKING_OTP_MAX_ATTEMPTS){
@@ -445,7 +458,7 @@ app.post('/api/public/track/:reference/otp/verify',trackingOtpVerifyLimit,async(
    await client.query('COMMIT');client.release();client=null;
    return res.status(410).json({error:'This verification code has expired or reached its attempt limit. Request a new code.'});
   }
-  const candidate=Buffer.from(trackingOtpHash(c.id,c.reference,code),'hex'),expected=Buffer.from(otp.otp_hash,'hex');
+  const candidate=Buffer.from(trackingOtpHash(c.id,c.reference,deviceHash,code),'hex'),expected=Buffer.from(otp.otp_hash,'hex');
   const matches=candidate.length===expected.length&&crypto.timingSafeEqual(candidate,expected);
   if(!matches){
    const attempts=Number(otp.attempt_count)+1;
@@ -455,9 +468,9 @@ app.post('/api/public/track/:reference/otp/verify',trackingOtpVerifyLimit,async(
   }
   await client.query('UPDATE case_tracking_otps SET verified_at=NOW() WHERE id=$1',[otp.id]);
   await client.query('COMMIT');client.release();client=null;
-  const token=jwt.sign({portal:'tracking',purpose:'case_tracking',case_id:c.id,reference:c.reference},process.env.JWT_SECRET,{expiresIn:'12h'});
+  const token=jwt.sign({portal:'tracking',purpose:'case_tracking',case_id:c.id,reference:c.reference,device_hash:deviceHash},process.env.JWT_SECRET,{expiresIn:TRACKING_OTP_TTL_HOURS+'h'});
   res.setHeader('Cache-Control','no-store, private');
-  res.json({token,expires_in_seconds:43200,reference:c.reference});
+  res.json({token,expires_in_seconds:TRACKING_OTP_TTL_HOURS*3600,reference:c.reference,device_bound:true});
  }catch(error){
   if(client){try{await client.query('ROLLBACK');}catch{}client.release();}
   console.error('[tracking OTP verify]',error.message);
@@ -604,7 +617,27 @@ app.post('/api/public/track/:reference/ai-progress',trackingAuth,trackingAiLimit
  }catch(error){console.error('[public AI progress]',error.message);res.status(error.name==='TimeoutError'?504:502).json({error:'The AI progress evaluation could not be completed. Please try again.'});}
 });
 
-app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(Buffer.byteLength(pw,'utf8')>72||!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name,portal:'staff'},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role,must_change_password:!!u.must_change_password}});});
+app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(Buffer.byteLength(pw,'utf8')>72||!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});if(u.must_change_password){const pending=await pool.query('SELECT 1 FROM staff_password_setup_tokens WHERE staff_user_id=$1 AND used_at IS NULL AND expires_at>NOW() LIMIT 1',[u.id]);if(pending.rowCount)return res.status(403).json({error:'Your account is not activated. Open the secure password-setup link sent to your email before signing in.'});}const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name,portal:'staff'},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role,must_change_password:!!u.must_change_password}});});
+app.post('/api/auth/password-setup',staffPasswordSetupLimit,async(req,res)=>{
+ const token=String(req.body?.token||'').trim(),newPassword=String(req.body?.new_password||'');
+ if(!/^[A-Za-z0-9_-]{40,64}$/.test(token))return res.status(400).json({error:'The password setup link is invalid or has expired. Request a new link from your administrator.'});
+ if(Buffer.byteLength(newPassword,'utf8')<12||Buffer.byteLength(newPassword,'utf8')>72)return res.status(400).json({error:'Choose a password of 12–72 UTF-8 bytes.'});
+ const tokenHash=crypto.createHash('sha256').update(token).digest('hex'),client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const pending=await client.query("SELECT t.id,t.staff_user_id,u.email,u.role,u.active FROM staff_password_setup_tokens t JOIN staff_users u ON u.id=t.staff_user_id WHERE t.token_hash=$1 AND t.used_at IS NULL AND t.expires_at>NOW() FOR UPDATE OF t,u",[tokenHash]);
+  if(!pending.rowCount||!pending.rows[0].active){await client.query('ROLLBACK');return res.status(410).json({error:'This password setup link has expired or has already been used. Contact your administrator for a new link.'});}
+  const account=pending.rows[0],passwordHash=await bcrypt.hash(newPassword,12);
+  await client.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE WHERE id=$1',[account.staff_user_id,passwordHash]);
+  await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[account.staff_user_id]);
+  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_setup_completed','user',$2,$3,$4)",[account.staff_user_id,String(account.staff_user_id),req.ip,JSON.stringify({one_time_link:true})]);
+  await client.query('COMMIT');
+  const signInUrl=['officer','investigator'].includes(account.role)?'/agent':'/staff';
+  res.setHeader('Cache-Control','no-store, private');
+  res.json({message:'Password created. You can now sign in with your new password.',sign_in_url:signInUrl});
+ }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[staff password setup]',error.message);res.status(503).json({error:'Your password could not be set. Please try again.'});}
+ finally{client.release();}
+});
 app.post('/api/auth/change-password',auth,async(req,res)=>{
  const currentPassword=String(req.body?.current_password||''),newPassword=String(req.body?.new_password||'');
  if(Buffer.byteLength(currentPassword,'utf8')>72||Buffer.byteLength(newPassword,'utf8')<12||Buffer.byteLength(newPassword,'utf8')>72)return res.status(400).json({error:'Choose a new password of 12–72 UTF-8 bytes.'});
@@ -617,6 +650,27 @@ app.post('/api/auth/change-password',auth,async(req,res)=>{
  res.json({message:'Password changed successfully. Sign in with your new password.'});
 });
 app.get('/api/auth/me',auth,(req,res)=>res.json({user:req.user}));
+app.get('/api/auth/profile',auth,async(req,res)=>{
+ try{
+  const result=await pool.query('SELECT u.id,u.full_name,u.email,u.role,u.office,u.speciality,u.max_active_cases,u.created_at,u.preferences,s.full_name supervisor_name FROM staff_users u LEFT JOIN staff_users s ON s.id=u.supervisor_id WHERE u.id=$1 AND u.active=TRUE',[req.user.id]);
+  if(!result.rowCount)return res.status(404).json({error:'Your staff profile could not be found.'});
+  res.setHeader('Cache-Control','no-store, private');
+  res.json({profile:result.rows[0]});
+ }catch(error){console.error('[staff profile]',error.message);res.status(503).json({error:'Your staff profile is temporarily unavailable.'});}
+});
+app.patch('/api/auth/profile/preferences',auth,async(req,res)=>{
+ const incoming=req.body?.preferences;
+ if(!incoming||typeof incoming!=='object'||Array.isArray(incoming))return res.status(400).json({error:'Provide valid profile preferences.'});
+ const allowed=['email_notifications','task_reminders','compact_layout'],updates={};
+ for(const key of allowed){if(Object.prototype.hasOwnProperty.call(incoming,key)){if(typeof incoming[key]!=='boolean')return res.status(400).json({error:'Profile preferences must be true or false.'});updates[key]=incoming[key];}}
+ if(!Object.keys(updates).length)return res.status(400).json({error:'No supported preference changes were supplied.'});
+ try{
+  const result=await pool.query("UPDATE staff_users SET preferences=COALESCE(preferences,'{}'::jsonb)||$2::jsonb WHERE id=$1 RETURNING preferences",[req.user.id,JSON.stringify(updates)]);
+  if(!result.rowCount)return res.status(404).json({error:'Your staff profile could not be found.'});
+  res.setHeader('Cache-Control','no-store, private');
+  res.json({preferences:result.rows[0].preferences,message:'Your preferences have been saved.'});
+ }catch(error){console.error('[staff profile preferences]',error.message);res.status(503).json({error:'Your preferences could not be saved.'});}
+});
 app.get('/api/staff/overview',auth,roles('admin','reviewer'),async(req,res)=>{try{const [a,b,c,d,e]=await Promise.all([pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active,COUNT(*) FILTER(WHERE status='Received')::int received,COUNT(*) FILTER(WHERE priority IN ('High','Urgent') AND status NOT IN ('Resolved','Closed','Withdrawn'))::int priority,COUNT(*) FILTER(WHERE status='Resolved')::int resolved FROM cases"),pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') AS \"month\",COUNT(*)::int count FROM cases WHERE received_at>=NOW()-INTERVAL '6 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*) >= 5 ORDER BY count DESC LIMIT 8'),pool.query('SELECT priority,COUNT(*)::int count FROM cases GROUP BY priority'),pool.query('SELECT c.reference,e.event_type,e.description,e.created_at FROM case_events e JOIN cases c ON c.id=e.case_id ORDER BY e.created_at DESC LIMIT 8')]);res.json({counts:a.rows[0],monthly:b.rows,categories:c.rows,priority:d.rows,activity:e.rows});}catch(error){console.error('[staff overview]',error.message);res.status(503).json({error:'Staff overview is temporarily unavailable.'});}});
 
 app.get('/api/staff/reports',auth,roles('admin','reviewer'),async(req,res)=>{try{const [byCounty,byStatus,aging,byCategory]=await Promise.all([pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') label,COUNT(*)::int count FROM cases GROUP BY 1 ORDER BY count DESC LIMIT 12"),pool.query('SELECT status label,COUNT(*)::int count FROM cases GROUP BY status ORDER BY count DESC'),pool.query("SELECT CASE WHEN NOW()-received_at<INTERVAL '7 days' THEN '0–6 days' WHEN NOW()-received_at<INTERVAL '30 days' THEN '7–29 days' WHEN NOW()-received_at<INTERVAL '90 days' THEN '30–89 days' ELSE '90+ days' END label,COUNT(*)::int count FROM cases WHERE status NOT IN ('Resolved','Closed','Withdrawn') GROUP BY 1 ORDER BY MIN(received_at)"),pool.query('SELECT category label,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC')]);res.json({byCounty:byCounty.rows,byStatus:byStatus.rows,openCaseAge:aging.rows,byCategory:byCategory.rows,disclaimer:'Operational grouping only. Triage scores are prioritisation aids, not findings of misconduct.'});}catch(e){console.error('[staff reports]',e.message);res.status(503).json({error:'Reports are temporarily unavailable.'});}});
@@ -955,7 +1009,8 @@ app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
  if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Enter a valid name and email address, and choose a valid staff role.'});
  if(!STAFF_OFFICES.includes(office))return res.status(400).json({error:'Choose a valid office or division.'});
  if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});
- const temporaryPassword=crypto.randomBytes(24).toString('base64url');
+ const setupToken=crypto.randomBytes(32).toString('base64url');
+ const unusablePassword=crypto.randomBytes(32).toString('hex');
  const roleDetails={
   admin:'You are responsible for authorised system administration, staff access and institutional configuration. Administrative access should be used only for approved duties.',
   reviewer:'You provide supervisory review, quality assurance, case oversight and authorised workflow decisions.',
@@ -979,9 +1034,10 @@ app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
    if(!supervisor.rowCount)throw Object.assign(new Error('Choose an active administrator or supervisor as the reporting officer.'),{status:400});
    supervisorName=supervisor.rows[0].full_name;
   }
-  const created=await client.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id,must_change_password) VALUES($1,$2,$3,$4,$5,$6,TRUE) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(temporaryPassword,12),role,office,supervisorId]);
+  const created=await client.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id,must_change_password) VALUES($1,$2,$3,$4,$5,$6,TRUE) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(unusablePassword,12),role,office,supervisorId]);
   const user=created.rows[0],baseUrl=String(process.env.PUBLIC_APP_URL||req.get('origin')||(req.protocol+'://'+req.get('host'))).replace(/\/+$/,'');
-  const signInUrl=baseUrl+(['officer','investigator'].includes(role)?'/agent':'/staff');
+  const signInUrl=baseUrl+(['officer','investigator'].includes(role)?'/agent':'/staff'),setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(setupToken);
+  await client.query('INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL \'24 hours\')',[user.id,crypto.createHash('sha256').update(setupToken).digest('hex')]);
   const subject='Welcome to the Advocates Complaints Commission — your staff account';
   const emailBody=[
    'Dear '+n,'','Congratulations and welcome to the Advocates Complaints Commission staff workspace.',
@@ -989,14 +1045,14 @@ app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
    'YOUR STAFF ASSIGNMENT','Role: '+({admin:'Platform administrator',reviewer:'Supervisor / reviewer',officer:'Case officer',investigator:'Investigator'}[role]),
    'Office / division: '+office,'Reports to: '+supervisorName,'',
    'ABOUT YOUR ROLE',roleDetails,'','ABOUT YOUR OFFICE',officeDetails,'',
-   'YOUR SIGN-IN DETAILS','Account email: '+e,'Temporary password: '+temporaryPassword,'Sign-in page: '+signInUrl,'',
-   'IMPORTANT — CHANGE YOUR PASSWORD IMMEDIATELY',
-   'This temporary password is for your first sign-in only. The system will require you to choose a new password before you can open any staff workspace or case information. Choose a strong, unique password of at least 12 characters and do not share it with anyone.','',
+   'YOUR ACCOUNT SETUP','Account email: '+e,'Set your password using this secure link: '+setupUrl,'Sign-in page after setup: '+signInUrl,'',
+   'IMPORTANT — COMPLETE YOUR ACCOUNT SETUP',
+   'Open the secure link above and create a strong, unique password of at least 12 characters before signing in. The link can be used once and expires 24 hours after this email is issued. Do not forward it or share it with anyone. If it expires, contact your administrator for a new setup link.','',
    'Keep your account credentials confidential. Commission systems and case information are for authorised official use only.','',
    'Congratulations once again, and welcome to the team.','Advocates Complaints Commission'
   ].join('\n');
   const queued=await queueEmailNotification(client,null,e,subject,emailBody);
-  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,\'staff.create\',\'user\',$2,$3,$4)',[req.user.id,String(user.id),req.ip,JSON.stringify({office,supervisor_id:supervisorId,temporary_password_emailed:true})]);
+  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,\'staff.create\',\'user\',$2,$3,$4)',[req.user.id,String(user.id),req.ip,JSON.stringify({office,supervisor_id:supervisorId,password_setup_link_emailed:true})]);
   await client.query('COMMIT');inTransaction=false;
   const notificationId=queued.rows[0].id;
   setImmediate(()=>sendCaseEmail(null,e,subject,emailBody,notificationId).catch(error=>console.error('[staff welcome email]',error.message)));
@@ -1098,7 +1154,7 @@ app.get('/api/public/statistics',async(req,res)=>{
   });
  }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
 });
-app.get('/password-change',(req,res)=>res.sendFile(path.join(__dirname,'password-change.html')));app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
+app.get('/password-setup',(req,res)=>{res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');res.sendFile(path.join(__dirname,'password-setup.html'));});app.get('/password-change',(req,res)=>res.sendFile(path.join(__dirname,'password-change.html')));app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
  console.error('[request error]',err.message||err);
  const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
  for(const file of files){try{file.buffer?.fill(0);}catch{}}
