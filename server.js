@@ -954,6 +954,10 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
   const target=await client.query('SELECT id,role,active FROM staff_users WHERE id=$1 FOR UPDATE',[req.params.id]);
   if(!target.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Staff account not found.'});}
   const current=target.rows[0],fields=[],values=[];
+  if((req.body.role!==undefined&&!['admin','reviewer'].includes(req.body.role))||req.body.active===false){
+   const reports=await client.query('SELECT id FROM staff_users WHERE supervisor_id=$1 AND active=TRUE LIMIT 1',[req.params.id]);
+   if(reports.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Reassign this officer\'s direct reports before demoting or deactivating the supervisor.'});}
+  }
   if(req.body.role!==undefined){
    if(!['admin','officer','investigator','reviewer'].includes(req.body.role)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid staff role.'});}
    if(req.params.id===req.user.id&&req.body.role!=='admin'){await client.query('ROLLBACK');return res.status(409).json({error:'You cannot remove administrator privileges from your own active session.'});}
