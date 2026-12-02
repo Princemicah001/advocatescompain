@@ -51,9 +51,30 @@ assert.match(statsRoute, /COUNT\(\*\) FILTER\(WHERE is_demo_data=TRUE\)/,
 assert.match(statsRoute, /byCounty:/, 'Public statistics must expose county-level aggregate counts.');
 assert.match(landing, /fetch\('\/api\/public\/statistics'/, 'The public dashboard must load live aggregate statistics.');
 assert.match(landing, /publicCountyMap/, 'The public statistics area must contain the Kenya county map.');
-assert.match(landing, /topojson\.feature/, 'The public map must render actual county boundary geometry.');
-assert.match(landing, /d3\.geoCentroid/, 'Public county markers must use geographic centroids.');
-
+assert.match(landing, /ACCCountyMap\.render\('publicCountyMap'/,
+  'The public map must use the shared local county renderer.');
+assert.match(landing, /ACCCountyMap\.render\('publicCountyMap',countyRows/,
+  'Public complaint totals must be rendered on the county map after statistics load.');
+assert.match(landing, /kenya-county-map\.js/,
+  'The public map must load its first-party local renderer.');
+const operationsHtml = read('operations.html');
+assert.match(operationsHtml, /ACCCountyMap\.render\('countyMap'/,
+  'The operations map must use the same local county renderer.');
+assert.match(operationsHtml, /id="countyReportDetails" open/,
+  'The county map must be visible by default, not hidden in a closed details panel.');
+assert.doesNotMatch(operationsHtml, /unpkg\.com\/leaflet|cdn\.jsdelivr\.net\/npm\/(topojson-client|d3-geo)/,
+  'The operations map must not require third-party map CDNs.');
+const mapRenderer = read('public/kenya-county-map.js');
+assert.match(mapRenderer, /function decodeArcs\(topology\)/,
+  'The local map renderer must decode the stored TopoJSON boundaries.');
+assert.match(mapRenderer, /counties\.final[\s\S]*?geometries\.length!==47/,
+  'The local map renderer must validate the full 47-county boundary asset.');
+assert.match(mapRenderer, /class="acc-county-shape"/,
+  'The local map renderer must draw actual county boundary paths.');
+assert.match(mapRenderer, /class="acc-county-badge"/,
+  'The local map renderer must show numeric complaint labels on counties.');
+assert.match(mapRenderer, /querySelectorAll\('\[data-county-index\]'\)/,
+  'The local map renderer must allow selecting each county for its breakdown.');
 
 const topology = JSON.parse(read('public/kenya-counties.topojson'));
 assert.equal(topology.type, 'Topology', 'The Kenya boundary asset must be valid TopoJSON.');
