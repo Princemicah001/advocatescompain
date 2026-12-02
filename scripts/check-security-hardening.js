@@ -96,8 +96,10 @@ assert.match(server, /UPDATE case_tasks SET assigned_to=\$1,reminder_sent_at=NUL
   'Direct case edits must also transfer the previous handler’s open tasks.');
 assert.match(operations, /async function queueTaskReminder[\s\S]*?FOR UPDATE OF t,c,u[\s\S]*?INSERT INTO notifications\(case_id,recipient,subject,body,body_enc,channel,status\)[\s\S]*?COMMIT/,
   'Reminder state and the encrypted outbox entry must be committed together.');
-assert.match(server, /Buffer\.byteLength\(p,'utf8'\)>72/);
-assert.match(server, /Buffer\.byteLength\(pw,'utf8'\)>72/);
+assert.match(server, /Buffer\.byteLength\(pw,'utf8'\)>72/,
+  'Staff login must reject passwords exceeding bcrypt’s 72-byte input limit.');
+assert.match(server, /Buffer\.byteLength\(currentPassword,'utf8'\)>72\|\|Buffer\.byteLength\(newPassword,'utf8'\)<12\|\|Buffer\.byteLength\(newPassword,'utf8'\)>72/,
+  'Staff password changes must enforce bcrypt’s 72-byte limit for both passwords and a 12-byte minimum for the new password.');
 assert.match(advocate, /Buffer\.byteLength\(password,'utf8'\)>72/,
   'Passwords must respect bcrypt’s 72-byte input limit.');
 assert.match(advocate, /email_queued:emailQueued/,
