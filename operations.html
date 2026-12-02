@@ -227,11 +227,7 @@ body.embedded-operations .footer{padding-bottom:28px}
     <button class="tab active" data-tab="overview" onclick="showTab('overview')"><span class="nav-number">01</span><span>Dashboard</span></button>
     <button class="tab" data-tab="workflow" onclick="showTab('workflow')"><span class="nav-number">02</span><span>Tasks</span></button>
     <button class="tab" data-tab="assignment" onclick="showTab('assignment')"><span class="nav-number">03</span><span>Case support</span></button>
-    <button id="staffTabButton" class="tab hidden" data-tab="staff" onclick="showTab('staff')"><span class="nav-number">06</span><span>Staff accounts</span></button>
-    <div class="nav-divider"></div>
-    <div class="nav-label">RESOURCES</div>
-    <button class="tab" data-tab="legal" onclick="showTab('legal')"><span class="nav-number">04</span><span>Legal resources</span></button>
-    <button class="tab" data-tab="email" onclick="showTab('email')"><span class="nav-number">05</span><span>Email issues</span></button>
+    <button id="staffTabButton" class="tab hidden" data-tab="staff" onclick="showTab('staff')"><span class="nav-number">04</span><span>Staff & offices</span></button>
     <div class="sidebar-note"><strong>Administration</strong><span>Use the case workspace for reviewing and handling individual complaints.</span><a href="/staff" onclick="if(window.parent!==window){window.parent.postMessage({type:'acc-operations-show-cases'},location.origin);return false;}">Open case workspace →</a></div>
   </aside>
 
@@ -298,7 +294,7 @@ body.embedded-operations .footer{padding-bottom:28px}
     <details class="expandable">
       <summary><span><strong>Officer workload</strong><small>Active cases, open tasks and recorded capacity</small></span><span class="summary-arrow">+</span></summary>
       <div class="detail-content">
-        <div class="table-wrap"><table class="staff-table"><thead><tr><th>Officer</th><th>Role</th><th>Active cases</th><th>Open tasks</th><th>Capacity</th><th>Workload</th></tr></thead><tbody id="workload"></tbody></table></div>
+        <div class="table-wrap"><table class="staff-table"><thead><tr><th>Officer</th><th>Role</th><th>Office</th><th>Active cases</th><th>Open tasks</th><th>Capacity</th><th>Workload</th></tr></thead><tbody id="workload"></tbody></table></div>
       </div>
     </details>
 
@@ -377,86 +373,29 @@ body.embedded-operations .footer{padding-bottom:28px}
     <p class="notice">These tools provide administrative guidance only. Authorised staff remain responsible for decisions and assignments.</p>
   </section>
 
-  <section id="tab-legal" class="page-section hidden">
-    <div class="section-intro"><div><h2>Legal resources</h2><p>Use official Kenyan legal materials and keep the internal reference library reviewed.</p></div></div>
-    <div class="panel">
-      <h2>Official legal websites</h2>
-      <div class="resource-links">
-        <a href="https://new.kenyalaw.org/legislation/" target="_blank" rel="noopener noreferrer"><strong>Laws of Kenya</strong><span>Legislation and consolidated laws ↗</span></a>
-        <a href="https://new.kenyalaw.org/akn/ke/act/1989/18/eng@2022-12-31/publication" target="_blank" rel="noopener noreferrer"><strong>Advocates Act</strong><span>2022 consolidation; check later amendments ↗</span></a>
-        <a href="https://new.kenyalaw.org/" target="_blank" rel="noopener noreferrer"><strong>Kenya Law</strong><span>Judgments, legislation and gazettes ↗</span></a>
-      </div>
-      <p class="notice">Verify the current version, amendments and exact source text before relying on any material. The internal AI library only uses text entered and verified by an authorised reviewer.</p>
-    </div>
-    <div class="panel">
-      <div class="panel-heading"><div><h2>Legal source library</h2><p>Review the verification status of saved materials.</p></div><button class="btn secondary" onclick="loadSources()">Refresh list</button></div>
-      <div id="sources"></div>
-    </div>
-    <details class="expandable">
-      <summary><span><strong>Research a legal question</strong><small>Search the verified internal library with AI assistance</small></span><span class="summary-arrow">+</span></summary>
-      <div class="detail-content">
-        <form id="researchForm" class="form-card">
-          <div class="field"><label>Legal question</label><textarea name="query" required minlength="4" maxlength="500" placeholder="Enter the legal issue you need to research."></textarea></div>
-          <div class="field"><label>Link to complaint (optional)</label><input name="case_id" placeholder="Complaint reference"></div>
-          <label class="consent-line"><input type="checkbox" name="provider_consent" required> I am authorised to send this question and retrieved legal extracts to the configured AI provider.</label>
-          <button class="btn">Research verified sources</button>
-        </form>
-        <div id="researchResult"></div>
-      </div>
-    </details>
-    <details class="expandable">
-      <summary><span><strong>Add a legal source</strong><small>Save an official legal extract for review</small></span><span class="summary-arrow">+</span></summary>
-      <div class="detail-content">
-        <p class="muted">A reviewer must verify the citation, source, exact text and current version before AI can retrieve it.</p>
-        <form id="sourceForm" class="form-card">
-          <div class="field"><label>Title</label><input name="title" required></div>
-          <div class="field"><label>Legal citation</label><input name="citation" required placeholder="e.g. Act / case citation"></div>
-          <div class="formgrid">
-            <div class="field"><label>Source type</label><select name="source_type"><option>Constitution</option><option>Act</option><option>Regulation</option><option>Judgment</option><option>Practice direction</option><option>Other</option></select></div>
-            <div class="field"><label>Authority level</label><select name="authority_level"><option>Primary legislation</option><option>Secondary legislation</option><option>Binding</option><option>Persuasive</option><option>Reference</option></select></div>
-          </div>
-          <div class="field"><label>Court (if judgment)</label><input name="court"></div>
-          <div class="field"><label>Official source URL (HTTPS)</label><input name="source_url" type="url" required placeholder="https://new.kenyalaw.org/…"></div>
-          <div class="field"><label>Version / edition</label><input name="version_label"></div>
-          <div class="formgrid">
-            <div class="field"><label>Effective from</label><input name="effective_from" type="date"></div>
-            <div class="field"><label>Effective to (optional)</label><input name="effective_to" type="date"></div>
-          </div>
-          <div class="field"><label>Verified source text</label><textarea name="source_text" required minlength="80" maxlength="100000" placeholder="Paste the official text, preserving section and paragraph numbering."></textarea></div>
-          <div class="actions"><button class="btn">Save for verification</button><span id="sourceMessage" class="muted" role="status"></span></div>
-        </form>
-      </div>
-    </details>
-  </section>
-
-  <section id="tab-email" class="page-section hidden">
-    <div class="section-intro"><div><h2>Email issues</h2><p>Review messages that could not be delivered and retry them after fixing the cause.</p></div><button class="btn secondary" onclick="loadEmailQueue()">Refresh list</button></div>
-    <div class="panel">
-      <h2>Failed messages</h2>
-      <p class="muted">Check the sender setup and recipient address before retrying a message.</p>
-      <div id="emailQueue" class="muted">Loading messages…</div>
-    </div>
-  </section>
-
   <section id="tab-staff" class="page-section hidden">
-    <div class="section-intro"><div><h2>Staff accounts</h2><p>Create officer and investigator accounts, allocate capacity and manage access.</p></div><button class="btn secondary" onclick="loadStaff()">Refresh staff</button></div>
+    <div class="section-intro"><div><h2>Staff & offices</h2><p>Organise Registry, Review & Investigations, IHADR, Prosecution and Commission teams.</p></div><button class="btn secondary" onclick="loadStaff()">Refresh directory</button></div>
     <div class="panel">
-      <h2>Create a staff account</h2>
-      <p class="muted">Use a unique email address and a temporary password of at least 12 characters. Share credentials securely.</p>
+      <h2>Add a staff member</h2>
+      <p class="muted">Roles determine permissions. Office determines where the person works; reporting lines determine who supervises them.</p>
       <form id="staffForm" class="form-card">
         <div class="formgrid">
           <div class="field"><label>Full name</label><input name="name" required maxlength="150"></div>
           <div class="field"><label>Email address</label><input name="email" type="email" required maxlength="180"></div>
         </div>
         <div class="formgrid">
-          <div class="field"><label>Role</label><select name="role"><option value="officer">Case officer</option><option value="investigator">Investigator</option><option value="reviewer">Reviewer / supervisor</option><option value="admin">Administrator</option></select></div>
+          <div class="field"><label>Role</label><select name="role"><option value="officer">Case officer</option><option value="investigator">Investigator</option><option value="reviewer">Supervisor / reviewer</option><option value="admin">Platform administrator</option></select></div>
+          <div class="field"><label>Office / division</label><select name="office"><option>Registry &amp; Intake</option><option selected>Review &amp; Investigations</option><option>IHADR</option><option>Prosecution</option><option>Commission</option><option>Administration</option></select></div>
+        </div>
+        <div class="formgrid">
+          <div class="field"><label>Reports to</label><select name="supervisor_id" id="newStaffSupervisor"><option value="">No supervisor selected</option></select></div>
           <div class="field"><label>Initial password</label><input name="password" type="password" minlength="12" required autocomplete="new-password"></div>
         </div>
         <div class="actions"><button class="btn">Create staff account</button><span id="staffFormMessage" class="muted" role="status"></span></div>
       </form>
     </div>
     <div class="panel">
-      <div class="panel-heading"><div><h2>Staff directory</h2><p>Manage roles, workload capacity and account access.</p></div></div>
+      <div class="panel-heading"><div><h2>People and reporting lines</h2><p>One directory for office, supervisor, workload and account access.</p></div></div>
       <div id="staffDirectory" class="staff-directory"><p class="muted">Loading staff accounts…</p></div>
     </div>
   </section>
@@ -471,6 +410,7 @@ body.embedded-operations .footer{padding-bottom:28px}
 <script src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
 <script>
 let operationsRole=null,operationsUserId=null;
+const STAFF_OFFICES=['Registry & Intake','Review & Investigations','IHADR','Prosecution','Commission','Administration'];
 const tokenKey='lis_staff_token',token=localStorage.getItem(tokenKey),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),api=async(path,opts={})=>{const r=await fetch('/api'+path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}}),d=await r.json().catch(()=>({}));if(r.status===401){logout();throw Error('Your staff session has expired.');}if(!r.ok){const error=Error(d.error||'Request failed');error.status=r.status;error.data=d;throw error;}return d;};
 const stageLabel=s=>({'ADR review':'IHADR / reconciliation','Tribunal referral':'Prosecution / Disciplinary referral'}[s]||s);
 function notify(message,type='info'){
@@ -487,7 +427,7 @@ function confirmDialog(message,title='Please confirm'){
  });
 }
 const embeddedOperations=new URLSearchParams(location.search).get('embed')==='1';if(embeddedOperations)document.body.classList.add('embedded-operations');function logout(){if(window.parent!==window)window.parent.postMessage({type:'acc-operations-logout'},location.origin);localStorage.removeItem(tokenKey);location.href='/staff';}
-function showTab(name){if(name==='staff'&&operationsRole!=='admin')return showTab('overview');const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],legal:['Legal resources','Official legal sources and the reviewed internal reference library.'],email:['Email issues','Review and retry messages that could not be delivered.'],staff:['Staff accounts','Manage Commission personnel and their access.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','legal','email','staff'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='legal')loadSources();if(name==='email')loadEmailQueue();if(name==='staff')loadStaff();}
+function showTab(name){if(name==='staff'&&operationsRole!=='admin')return showTab('overview');const pages={overview:['Dashboard','A clear view of current work and what needs attention.'],workflow:['Tasks','Review assignments and follow-ups in one place.'],assignment:['Case support','Supervisor tools for allocating work and prioritising attention.'],staff:['Staff & offices','Manage personnel, office placement and reporting lines.']};document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['overview','workflow','assignment','staff'].forEach(x=>$('tab-'+x).classList.toggle('hidden',x!==name));if(pages[name]){$('pageTitle').textContent=pages[name][0];$('pageDescription').textContent=pages[name][1];}if(name==='workflow')loadTasks();if(name==='staff')loadStaff();}
 function barRows(items,label='label',value='count'){const max=Math.max(1,...items.map(x=>Number(x[value]||0)));return items.length?items.map(x=>'<div class="bar"><span>'+esc(x[label])+'</span><div class="rail"><i style="width:'+Math.round(Number(x[value]||0)/max*100)+'%"></i></div><b>'+Number(x[value]||0)+'</b></div>').join(''):'<p class="muted">No records available.</p>';}
 let countyMapInstance=null,countyMapLayer=null;
 $('countyReportDetails').addEventListener('toggle',()=>{if($('countyReportDetails').open&&countyMapInstance)setTimeout(()=>{countyMapInstance.invalidateSize();if(countyMapLayer)countyMapInstance.fitBounds(countyMapLayer.getBounds(),{padding:[10,10]});},160);});
@@ -530,33 +470,46 @@ async function retryEmail(id){const button=$('retry-'+id);if(button){button.disa
 
 
 async function checkAdminFeatures(){
- try{const me=await api('/auth/me');operationsRole=me.user.role;operationsUserId=me.user.id;if(operationsRole==='admin')$('staffTabButton').classList.remove('hidden');}
+ try{const me=await api('/auth/me');operationsRole=me.user.role;operationsUserId=me.user.id;if(operationsRole==='admin'){$('staffTabButton').classList.remove('hidden');loadSupervisorOptions();}}
  catch(e){operationsRole=null;}
 }
 async function loadStaff(){
  if(operationsRole!=='admin')return;
- $('staffDirectory').innerHTML='<p class="muted">Loading staff accounts…</p>';
+ $('staffDirectory').innerHTML='<p class="muted">Loading staff and office directory…</p>';
  try{
-  const d=await api('/staff/users');
-  $('staffDirectory').innerHTML=(d.users||[]).length?d.users.map(u=>'<article class="staff-card"><div class="staff-card-head"><div><strong>'+esc(u.full_name)+'</strong><small>'+esc(u.email)+'</small></div><span class="pill '+(u.active?'ok':'overdue')+'">'+(u.active?'Active':'Inactive')+'</span></div><div class="staff-card-controls"><div class="field"><label>Role</label><select id="staff-role-'+esc(u.id)+'">'+[['officer','Case officer'],['investigator','Investigator'],['reviewer','Reviewer / supervisor'],['admin','Administrator']].map(([v,t])=>'<option value="'+v+'" '+(u.role===v?'selected':'')+'>'+t+'</option>').join('')+'</select></div><div class="field"><label>Maximum active cases</label><input id="staff-capacity-'+esc(u.id)+'" type="number" min="1" max="200" value="'+Number(u.max_active_cases||25)+'"></div><div class="field" style="grid-column:1/-1"><label>Speciality / experience (optional)</label><input id="staff-speciality-'+esc(u.id)+'" maxlength="180" value="'+esc(u.speciality||'')+'" placeholder="e.g. Conveyancing, client funds, litigation"></div></div><div class="staff-card-actions"><button class="btn secondary" onclick="saveStaff(\''+esc(u.id)+'\')">Save account settings</button>'+(u.id===operationsUserId?'<span class="muted">Current account</span>':'<button class="btn '+(u.active?'red':'secondary')+'" onclick="setStaffActive(\''+esc(u.id)+'\','+(!u.active)+')">'+(u.active?'Deactivate':'Reactivate')+'</button>')+'</div></article>').join(''):'<p class="muted">No staff accounts found.</p>';
+  const d=await api('/staff/users'),users=d.users||[];
+  const offices=d.offices||STAFF_OFFICES;
+  const supervisors=users.filter(u=>u.active&&['admin','reviewer'].includes(u.role));
+  const officeOptions=selected=>offices.map(o=>'<option value="'+esc(o)+'" '+(o===(selected||'Review & Investigations')?'selected':'')+'>'+esc(o)+'</option>').join('');
+  const supervisorOptions=(selected,staffId)=>'<option value="">No supervisor selected</option>'+supervisors.filter(u=>u.id!==staffId).map(u=>'<option value="'+esc(u.id)+'" '+(u.id===selected?'selected':'')+'>'+esc(u.full_name)+' · '+esc(u.office||'')+'</option>').join('');
+  $('staffDirectory').innerHTML=users.length?users.map(u=>'<article class="staff-card"><div class="staff-card-head"><div><strong>'+esc(u.full_name)+'</strong><small>'+esc(u.email)+' · '+esc(u.office||'Office not set')+(u.supervisor_name?' · Reports to '+esc(u.supervisor_name):'')+'</small></div><span class="pill '+(u.active?'ok':'overdue')+'">'+(u.active?'Active':'Inactive')+'</span></div><div class="staff-card-controls"><div class="field"><label>Role</label><select id="staff-role-'+esc(u.id)+'">'+[['officer','Case officer'],['investigator','Investigator'],['reviewer','Supervisor / reviewer'],['admin','Platform administrator']].map(([v,t])=>'<option value="'+v+'" '+(u.role===v?'selected':'')+'>'+t+'</option>').join('')+'</select></div><div class="field"><label>Office / division</label><select id="staff-office-'+esc(u.id)+'">'+officeOptions(u.office)+'</select></div><div class="field"><label>Reports to</label><select id="staff-supervisor-'+esc(u.id)+'">'+supervisorOptions(u.supervisor_id,u.id)+'</select></div><div class="field"><label>Maximum active cases</label><input id="staff-capacity-'+esc(u.id)+'" type="number" min="1" max="200" value="'+Number(u.max_active_cases||25)+'"></div><div class="field" style="grid-column:1/-1"><label>Speciality / experience (optional)</label><input id="staff-speciality-'+esc(u.id)+'" maxlength="180" value="'+esc(u.speciality||'')+'" placeholder="e.g. Client accounts, litigation, conveyancing"></div></div><div class="staff-card-actions"><button class="btn secondary" onclick="saveStaff(\''+esc(u.id)+'\')">Save changes</button>'+(u.id===operationsUserId?'<span class="muted">Current account</span>':'<button class="btn '+(u.active?'red':'secondary')+'" onclick="setStaffActive(\''+esc(u.id)+'\','+(!u.active)+')">'+(u.active?'Deactivate':'Reactivate')+'</button>')+'</div></article>').join(''):'<p class="muted">No staff accounts found.</p>';
+  await loadSupervisorOptions();
  }catch(e){$('staffDirectory').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
 async function saveStaff(id){
- const payload={role:$('staff-role-'+id).value,max_active_cases:Number($('staff-capacity-'+id).value),speciality:$('staff-speciality-'+id).value};
- try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)});await loadStaff();}
- catch(e){notify(e.message);}
+ const payload={role:$('staff-role-'+id).value,office:$('staff-office-'+id).value,supervisor_id:$('staff-supervisor-'+id).value||null,max_active_cases:Number($('staff-capacity-'+id).value),speciality:$('staff-speciality-'+id).value};
+ try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)});await loadStaff();notify('Staff profile updated.','success');}
+ catch(e){notify(e.message,'error');}
 }
 async function setStaffActive(id,active){
  if(!await confirmDialog((active?'Reactivate':'Deactivate')+' this staff account?'))return;
  try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({active})});await loadStaff();}
  catch(e){notify(e.message);}
 }
+async function loadSupervisorOptions(){
+ const host=$('newStaffSupervisor');if(!host)return;
+ try{const d=await api('/staff/users');const supervisors=(d.users||[]).filter(u=>u.active&&['admin','reviewer'].includes(u.role));
+  host.innerHTML='<option value="">No supervisor selected</option>'+supervisors.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.full_name)+' · '+esc(u.office||'')+'</option>').join('');
+ }catch(e){host.innerHTML='<option value="">Supervisor list unavailable</option>';}
+}
 $('staffForm').addEventListener('submit',async e=>{
  e.preventDefault();const message=$('staffFormMessage'),payload=Object.fromEntries(new FormData(e.target));
+ if(!payload.supervisor_id)delete payload.supervisor_id;
  message.textContent='Creating account…';
- try{const result=await api('/staff/users',{method:'POST',body:JSON.stringify(payload)});message.textContent='Created '+result.user.full_name+'.';e.target.reset();await loadStaff();}
+ try{const result=await api('/staff/users',{method:'POST',body:JSON.stringify(payload)});message.textContent='Created '+result.user.full_name+'.';e.target.reset();await loadStaff();await loadSupervisorOptions();}
  catch(error){message.textContent=error.message;}
 });
+
 
 $('managementForm').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.provider_consent=true;$('managementResult').innerHTML='<p class="load">Analysing aggregated operational data…</p>';try{const r=await api('/staff/management/ask',{method:'POST',body:JSON.stringify(d)});$('managementResult').innerHTML='<div class="result"><b>Analysis</b><p>'+esc(r.answer)+'</p>'+(r.key_findings||[]).map(x=>'<p>• '+esc(x)+'</p>').join('')+'<p class="muted">'+esc(r.limitations)+'</p></div>';}catch(x){$('managementResult').textContent=x.message;}});
 
