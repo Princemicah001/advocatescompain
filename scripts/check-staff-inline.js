@@ -104,12 +104,12 @@ assert.match(server, /crypto\.randomInt\(100000,1000000\)/,
 const staff = read('staff.html');
 const operations = read('operations.html');
 const operationsJs = read('operations.js');
-assert.match(operations, /L\.geoJSON\(features/,
-  'The operations dashboard must render actual county polygons.');
-assert.match(operations, /topojson\.feature/,
-  'The operations dashboard must load the 47-county boundary topology.');
-assert.match(operations, /d3\.geoCentroid/,
-  'The operations dashboard must place county markers at geographic centroids.');
+assert.match(operations, /ACCCountyMap\.render\('countyMap'/,
+  'The operations dashboard must render the shared local county map.');
+assert.match(operations, /id="countyReportDetails" open/,
+  'The operations county map must not be hidden by default.');
+assert.doesNotMatch(operations, /unpkg\.com\/leaflet|cdn\.jsdelivr\.net\/npm\/(topojson-client|d3-geo)/,
+  'The operations map must not rely on third-party map libraries.');
 
 assert.match(operationsJs, /complainant_notification/,
   'Workflow transitions must return complainant email delivery status.');
