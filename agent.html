@@ -192,7 +192,7 @@ async function api(path,options={}){
  return data;
 }
 function logout(){localStorage.removeItem(TOKEN_KEY);token=null;currentUser=null;$('app').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('loginView').classList.remove('hidden');}
-function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Officer');loadOverview();}
+function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Officer');loadOverview();loadAgentProfile();}
 $('loginForm').addEventListener('submit',async event=>{
  event.preventDefault();$('loginError').textContent='Signing in…';
  try{
