@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const read = path => fs.readFileSync(path, 'utf8');
 
-const files = ['index.html', 'staff.html', 'tracking.html', 'operations.html', 'agent.html', 'advocate.html', 'test.html'];
+const files = ['index.html', 'staff.html', 'tracking.html', 'operations.html', 'agent.html', 'advocate.html', 'test.html', 'password-setup.html'];
 let checked = 0;
 
 for (const file of files) {
@@ -40,6 +40,7 @@ assert.match(landing, /grid-auto-flow:column!important/,
 
 // Public statistics must be aggregated, include tagged demo records, and use the same response shape as the page.
 const server = read('server.js');
+const schema = read('schema.sql');
 const statsRoutes = [...server.matchAll(/app\.get\('\/api\/public\/statistics'/g)];
 assert.equal(statsRoutes.length, 1, 'There must be exactly one public statistics endpoint.');
 const statsRouteStart = statsRoutes[0].index;
@@ -66,6 +67,14 @@ assert.match(tracking, /Authorization:'Bearer '\+trackingToken/,
   'Private tracking requests must include the verified tracking token.');
 assert.match(server, /NOW\(\)\+INTERVAL '24 hours'/,
   'Tracking OTPs must expire after 24 hours.');
+assert.match(server, /function trackingDeviceHash\(req\)/);
+assert.match(server, /device_hash=\$2 AND verified_at IS NULL AND invalidated_at IS NULL/);
+assert.match(server, /trackingOtpHash\(c\.id,c\.reference,deviceHash,code\)/);
+assert.match(server, /device_hash:deviceHash[\s\S]*?expiresIn:TRACKING_OTP_TTL_HOURS\+'h'/);
+assert.match(server, /different browser or device/);
+assert.match(schema, /case_tracking_otps_one_active_device_idx/);
+assert.match(tracking, /X-ACC-Tracking-Device/);
+assert.match(tracking, /acc_tracking_device_id/);
 assert.match(server, /crypto\.timingSafeEqual/,
   'OTP comparisons must use a timing-safe comparison.');
 assert.match(server, /crypto\.randomInt\(100000,1000000\)/,
