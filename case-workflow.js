@@ -4,7 +4,7 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
  const CLOSED=['Resolved','Closed','Withdrawn'];
  const ALLOWED={
   'Received':['Under review'],
-  'Under review':['Awaiting response','Closed'],
+  'Under review':['Awaiting response','Investigation','Closed'],
   'Awaiting response':['Under review','Investigation','Closed'],
   'Investigation':['Awaiting response','ADR review','Tribunal referral','Closed'],
   'ADR review':['Tribunal referral','Resolved'],
@@ -34,7 +34,7 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
   if(user.role==='investigator')return current.handling_office==='Review & Investigations'&&current.status==='Investigation'?['Awaiting response']:[];
   const matrix={
    'Registry & Intake':{'Received':['Under review']},
-   'Review & Investigations':{'Under review':['Awaiting response'],'Awaiting response':['Under review','Investigation'],'Investigation':['Awaiting response']},
+   'Review & Investigations':{'Under review':['Awaiting response','Investigation'],'Awaiting response':['Under review','Investigation'],'Investigation':['Awaiting response']},
    'IHADR':{},'Prosecution':{},'Commission':{}
   };
   return (matrix[current.handling_office]?.[current.status]||[]).filter(x=>(ALLOWED[current.status]||[]).includes(x));

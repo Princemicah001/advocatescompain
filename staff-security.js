@@ -65,7 +65,21 @@ module.exports=function registerStaffSecurity({
   }catch(error){console.error('[public request division guard]',error.message);res.status(503).json({error:'Request access could not be verified.'});}
  });
 
- // Directory is case-aware. A supervisor opening a case only sees eligible handlers
+  // Validate the legacy case PATCH assignment field too. The dedicated /assign endpoint
+ // is the normal workflow, but this prevents an API caller bypassing division eligibility.
+ app.patch('/api/staff/cases/:id',secureAuth,roles('admin','reviewer'),async(req,res,next)=>{
+  try{
+   if(req.body?.assigned_to===undefined||req.body.assigned_to===null||req.body.assigned_to==='')return next();
+   const current=await pool.query('SELECT status,handling_office FROM cases WHERE id::text=$1 OR reference=$1',[clean(req.params.id,80)]);
+   if(!current.rowCount)return res.status(404).json({error:'Case not found.'});
+   if(['Resolved','Closed','Withdrawn'].includes(current.rows[0].status))return res.status(409).json({error:'A concluded complaint cannot be reassigned.'});
+   const eligible=await pool.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND office=$2 AND role IN ('officer','investigator') AND (role<>'investigator' OR office='Review & Investigations')",[req.body.assigned_to,current.rows[0].handling_office]);
+   if(!eligible.rowCount)return res.status(400).json({error:'Choose an active officer or investigator in this complaint’s current ACC division.'});
+   next();
+  }catch(error){console.error('[legacy case assignment guard]',error.message);res.status(503).json({error:'Case assignment permissions could not be verified.'});}
+ });
+ 
+// Directory is case-aware. A supervisor opening a case only sees eligible handlers
  // from that case's division, not administrators or staff in unrelated divisions.
  app.get('/api/staff/directory',secureAuth,roles('admin','reviewer'),async(req,res)=>{
   try{
