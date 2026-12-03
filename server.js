@@ -766,8 +766,9 @@ app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
   if(body.assigned_to!==undefined){
    if(!['admin','reviewer'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only a supervisor may assign a case.'});}
    if(body.assigned_to){
-    const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[body.assigned_to]);
-    if(!eligible.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Choose an active officer, investigator or reviewer.'});}
+    const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator') AND office=$2 AND (role<>'investigator' OR office='Review & Investigations') FOR SHARE",[body.assigned_to,current.handling_office]);
+    if(!eligible.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Choose an active officer in the complaint\'s current ACC division. Investigators are restricted to Review & Investigations.'});}
+    if(['Resolved','Closed','Withdrawn'].includes(current.status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'A concluded complaint cannot be reassigned.'});}
    }
   }
   const sets=[],values=[];
@@ -837,12 +838,13 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   if(!['Acknowledged','Under review','Action taken','Declined','Approved'].includes(status))return res.status(400).json({error:'Choose a valid request outcome.'});
   if(response.length<10)return res.status(400).json({error:'Provide a public response of at least 10 characters.'});
   client=await pool.connect();await client.query('BEGIN');
-  const found=await client.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc,c.assigned_to FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1 FOR UPDATE OF r,c',[req.params.id]);
+  const found=await client.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc,c.assigned_to,c.handling_office FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1 FOR UPDATE OF r,c',[req.params.id]);
   if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'Public request not found.'});}
   const row=found.rows[0],supervisor=['admin','reviewer'].includes(req.user.role);
   if(!supervisor&&!['officer','investigator'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Your account cannot respond to case follow-up requests.'});}
-  if(!supervisor&&String(row.assigned_to||'')!==String(req.user.id)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'This request belongs to a case not assigned to your account.'});}
+  if(!supervisor&&(String(row.assigned_to||'')!==String(req.user.id)||String(row.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'This request belongs to a case outside your current assignment or ACC division.'});}
   const withdrawal=row.request_type==='withdrawal';
+  if(withdrawal&&status==='Approved'&&!supervisor){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only an administrator or reviewer may approve a request to withdraw a complaint.'});}
   if(['Action taken','Declined','Approved'].includes(row.status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This request has already received a final outcome.'});}
   if(withdrawal&&status==='Approved'&&['Resolved','Closed','Withdrawn'].includes(row.case_status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This case is already concluded and cannot be changed to withdrawn.'});}
   if(status==='Approved'&&!withdrawal){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Only a withdrawal request can be approved.'});}
@@ -850,7 +852,9 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   const form=dec(row.complaint_data_enc)||{},complainantEmail=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   await client.query('UPDATE case_public_requests SET status=$2,response_enc=$3,responded_by=$4,updated_at=NOW(),resolved_at=CASE WHEN $2 = ANY($5::text[]) THEN NOW() ELSE NULL END WHERE id=$1',[row.id,status,enc({response}),req.user.id,['Action taken','Declined','Approved']]);
   if(withdrawal&&status==='Approved'){
-   await client.query("UPDATE cases SET status='Withdrawn',updated_at=NOW(),resolved_at=NOW() WHERE id=$1",[row.case_id]);
+   await client.query("UPDATE cases SET status='Withdrawn',handling_office='Commission',assigned_to=NULL,updated_at=NOW(),resolved_at=NOW() WHERE id=$1",[row.case_id]);
+   await client.query("UPDATE case_tasks SET status='Cancelled',completed_at=NOW(),updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled')",[row.case_id]);
+   await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[row.case_id]);
    await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,row.case_status,'Withdrawn','Withdrawal request approved by an authorised staff member.']);
    await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','The complaint was marked withdrawn following approval of the complainant request.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id})]);
   }
