@@ -1,7 +1,7 @@
 module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson,dec,sendCaseEmail}) {
 
   async function assignedCase(req,res){
-    const found=await pool.query("SELECT id,reference,category,status,priority,summary,complaint_data_enc,is_demo_data FROM cases WHERE (id::text=$1 OR reference=$1) AND assigned_to=$2 LIMIT 1",[req.params.id,req.user.id]);
+    const found=await pool.query("SELECT id,reference,category,status,priority,summary,complaint_data_enc,is_demo_data,handling_office FROM cases WHERE (id::text=$1 OR reference=$1) AND assigned_to=$2 AND handling_office=$3 LIMIT 1",[req.params.id,req.user.id,req.user.office]);
     if(!found.rowCount)return null;
     const row=found.rows[0];
     let form={};try{form=dec(row.complaint_data_enc)||{};}catch{}
@@ -9,11 +9,13 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
   }
   async function assessReconciliation(caseData){
     const {row,form}=caseData;
-    const hardStop=["Urgent","High"].includes(row.priority)||row.is_demo_data===true||["Resolved","Closed","Withdrawn","Tribunal referral"].includes(row.status);
-    if(hardStop)return {capable:false,confidence:1,complexity:"high_or_restricted",reasons:["The recorded priority, status or demo-data flag makes this matter unsuitable for AI-led reconciliation."],human_review:true};
-    const prompt={reference:row.reference,category:row.category,status:row.status,priority:row.priority,summary:clean(row.summary,900),complainant_narrative:clean(form.s5_complaint_details||form.s5_complaint||form.complaint,5000),matter_type:clean(form.s3_work_type,250),matter_status:clean(form.s3_work_status,180)};
+    const hardStop=row.status!=="ADR review"||row.handling_office!=="IHADR"||row.is_demo_data===true||row.priority!=="Low";
+    if(hardStop)return {capable:false,confidence:1,complexity:"restricted",reasons:["AI-assisted invitation drafting is available only for a low-priority, non-demo complaint already referred by an authorised supervisor to the IHADR Division."],human_review:true};
+    const approval=await pool.query("SELECT suitability_status FROM case_adr_assessments WHERE case_id=$1",[row.id]);
+    if(!approval.rowCount||approval.rows[0].suitability_status!=="approved")return {capable:false,confidence:1,complexity:"not_approved",reasons:["A supervisor-approved IHADR referral is required before AI assistance can be used."],human_review:true};
+    const prompt={reference:row.reference,category:row.category,status:row.status,priority:row.priority,summary:clean(row.summary,500),matter_type:clean(form.s3_work_type,120)};
     const raw=await askGroq([
-      {role:"system",content:"You are a cautious case-capacity assessor for a Kenyan public complaints commission. Decide only whether a narrowly-scoped, voluntary, preliminary administrative reconciliation invitation is suitable for AI assistance. Do not decide merits, credibility, liability, misconduct, legal rights or settlement terms. Treat allegations as unproven. Mark incapable if facts are disputed in a serious way, allegations involve fraud, theft, dishonesty, violence, sexual misconduct, safeguarding, substantial financial loss, complex legal issues, court/tribunal proceedings, urgent deadlines, vulnerable parties, coercion risk, missing essential facts, or anything requiring legal judgment. The AI must never conduct adjudication or negotiate binding terms. Return JSON: capable boolean, confidence number 0..1, complexity low|moderate|high, reasons string array, safeguards string array. Be conservative."},
+      {role:"system",content:"You are an administrative drafting assistant for the IHADR Division of the Advocates Complaints Commission. Do not decide whether a complaint is legally suitable for IHADR; that decision has already been made and approved by a human supervisor. Assess only whether the supplied minimal administrative summary is sufficient to draft a neutral invitation to an IHADR session. Never assess merits, credibility, liability, misconduct, rights, settlement terms or whether a party should accept an agreement. Do not negotiate or mediate. If the supplied summary is insufficient, return capable false. Return JSON: capable boolean, confidence number 0..1, complexity low|moderate|high, reasons string array, safeguards string array."},
       {role:"user",content:"Assess capacity for this case only. Matter data: "+JSON.stringify(prompt)}
     ],true,{maxTokens:700,timeoutMs:22000,temperature:.1});
     const value=parseModelJson(raw||"{}");
@@ -32,11 +34,10 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
       const assessment=await assessReconciliation(data);
       await audit(req,"agent.reconciliation.assess","case",row.id,{capable:assessment.capable,confidence:assessment.confidence,complexity:assessment.complexity,party});
       if(!assessment.capable)return res.json({assessment,draft:null,disclaimer:"This matter is outside the AI's permitted capacity. Refer it to a human officer; no communication has been prepared or sent."});
-      const narrative=clean(form.s5_complaint_details||form.s5_complaint||form.complaint,5000);
       const raw=await askGroq([
-        {role:"system",content:"Draft a short, neutral, voluntary invitation to participate in a preliminary reconciliation conversation for an Advocates Complaints Commission officer to review. Address only the selected party. Do not disclose the other party's private contact details, assert allegations as facts, pressure anyone, request admissions, promise an outcome, give legal advice, invent statutory deadlines, or negotiate/agree settlement terms. State participation is voluntary and the Commission retains human oversight. Do not claim the AI is a lawyer or officer. Return JSON with subject and body only."},
-        {role:"user",content:"Case reference: "+row.reference+". Selected recipient: "+party+". Category: "+clean(row.category,100)+". Allegations/narrative (unproven): "+narrative+". Prepare a first-contact invitation asking the party to indicate whether they are willing to take part in a human-supervised discussion. Do not disclose more detail than necessary."}
-      ],true,{maxTokens:900,timeoutMs:22000,temperature:.2});
+        {role:"system",content:"Draft a neutral administrative invitation for the IHADR Division's authorised officer to review. Do not disclose details of allegations or evidence, assert allegations as facts, pressure a party, request admissions, promise outcomes, give legal advice, invent deadlines, suggest settlement terms or imply participation has already been agreed. Refer the party to the official Commission communication for date, attendance arrangements and any required information. Return JSON with subject and body only."},
+        {role:"user",content:"Case reference: "+row.reference+". Selected recipient: "+party+". Complaint category: "+clean(row.category,100)+". Prepare a minimal administrative invitation to contact the IHADR officer about a proposed session. Do not include complaint narrative, evidence or personal details."}
+      ],true,{maxTokens:700,timeoutMs:22000,temperature:.1});
       const draft=parseModelJson(raw||"{}");
       const subject=clean(draft.subject||("Voluntary discussion invitation — "+row.reference),180);
       const body=clean(draft.body||"",5000);
@@ -59,6 +60,7 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
       const assessment=await assessReconciliation(data);
       if(!assessment.capable)return res.status(409).json({error:"The latest AI capacity check no longer permits this matter for AI-assisted reconciliation. Refer it to a human officer.",assessment});
       const result=await sendCaseEmail(row.id,recipient,subject,body);
+      await pool.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'IHADR invitation sent',$3,$4)",[row.id,req.user.id,"An officer-approved IHADR administrative invitation was sent to the selected party.",JSON.stringify({party,recipient,delivery:result.sent?"sent":result.queued?"queued":"not_sent",visibility:"internal"})]);
       await audit(req,"agent.reconciliation.send","case",row.id,{party,recipient,human_approved:true,capability_confidence:assessment.confidence,delivery:result.sent?"sent":result.queued?"queued":"not_sent"});
       res.status(202).json({sent:!!result.sent,queued:!!result.queued,delivery:result.sent?"sent":result.queued?"queued":"not_sent",message:result.sent?"The officer-approved message was sent.":result.queued?"The officer-approved message is queued; check the notification status.":(result.reason||"The message was not sent.")});
     }catch(error){console.error("[agent reconciliation send]",error.message);res.status(503).json({error:"The approved communication could not be sent."});}
@@ -67,8 +69,8 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
   app.get("/api/agent/overview",auth,roles("officer","investigator"),async(req,res)=>{
     try {
       const [cases,tasks]=await Promise.all([
-        pool.query("SELECT c.id,c.reference,c.category,c.status,c.priority,c.summary,c.received_at,c.updated_at,c.due_at,c.is_demo_data,COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) attention_score FROM cases c WHERE c.assigned_to=$1 AND c.status NOT IN ('Resolved','Closed','Withdrawn') ORDER BY CASE c.priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Normal' THEN 2 ELSE 3 END,c.due_at NULLS LAST,c.received_at ASC LIMIT 100",[req.user.id]),
-        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference,c.is_demo_data FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY CASE WHEN t.due_at<NOW() THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",[req.user.id])
+        pool.query("SELECT c.id,c.reference,c.category,c.status,c.priority,c.summary,c.received_at,c.updated_at,c.due_at,c.is_demo_data,c.handling_office,COALESCE(NULLIF(c.ai_analysis->>'triage_score','')::int,CASE c.priority WHEN 'Urgent' THEN 90 WHEN 'High' THEN 70 WHEN 'Normal' THEN 45 ELSE 25 END) attention_score FROM cases c WHERE c.assigned_to=$1 AND c.handling_office=$2 AND c.status NOT IN ('Resolved','Closed','Withdrawn') ORDER BY CASE c.priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Normal' THEN 2 ELSE 3 END,c.due_at NULLS LAST,c.received_at ASC LIMIT 100",[req.user.id,req.user.office]),
+        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference,c.is_demo_data FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND c.handling_office=$2 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY CASE WHEN t.due_at<NOW() THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",[req.user.id,req.user.office])
       ]);
       const active=cases.rows.length,overdueCases=cases.rows.filter(c=>c.due_at&&new Date(c.due_at)<new Date()).length;
       res.setHeader("Cache-Control","no-store, private");
@@ -81,8 +83,8 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
       if(req.body?.provider_consent!==true) return res.status(400).json({error:"Confirm authorisation before sending assigned case summaries and task metadata to the configured AI provider."});
       if(!process.env.GROQ_API_KEY) return res.status(503).json({error:"AI workload organisation is unavailable. Configure GROQ_API_KEY."});
       const [cases,tasks]=await Promise.all([
-        pool.query("SELECT id,reference,category,status,priority,summary,received_at,due_at FROM cases WHERE assigned_to=$1 AND status NOT IN ('Resolved','Closed','Withdrawn') ORDER BY received_at ASC LIMIT 60",[req.user.id]),
-        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference,c.is_demo_data FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY t.due_at NULLS LAST LIMIT 120",[req.user.id])
+        pool.query("SELECT id,reference,category,status,priority,summary,received_at,due_at FROM cases WHERE assigned_to=$1 AND handling_office=$2 AND status NOT IN ('Resolved','Closed','Withdrawn') ORDER BY received_at ASC LIMIT 60",[req.user.id,req.user.office]),
+        pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference,c.is_demo_data FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND c.handling_office=$2 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY t.due_at NULLS LAST LIMIT 120",[req.user.id,req.user.office])
       ]);
       const context={cases:cases.rows.map(c=>({reference:c.reference,category:c.category,status:c.status,recorded_priority:c.priority,summary:clean(c.summary,500),received_at:c.received_at,recorded_due_at:c.due_at})),tasks:tasks.rows.map(t=>({task_id:t.id,case_reference:t.reference,title:t.title,description:clean(t.description,300),status:t.status,priority:t.priority,recorded_due_at:t.due_at}))};
       const raw=await askGroq([
