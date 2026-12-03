@@ -315,6 +315,89 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   if(caseEmail){try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,emailSubject,'',notificationId);}catch(error){console.error('[workflow email]',error.message);}}
   res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,handoff_required:handoff,complainant_notification:complainantNotification});
  });
+ app.patch('/api/staff/cases/:id/adr',auth,roles('admin','reviewer','officer'),async(req,res)=>{
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   const found=await client.query('SELECT id,reference,status,priority,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
+   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
+   const row=found.rows[0],supervisor=isSupervisor(req.user);
+   if(row.status!=='ADR review'){await client.query('ROLLBACK');return res.status(409).json({error:'The IHADR register is available only while the case is in the IHADR stage.'});}
+   if(!supervisor&&(req.user.role!=='officer'||String(row.assigned_to||'')!==String(req.user.id)||row.handling_office!=='IHADR'||req.user.office!=='IHADR')){await client.query('ROLLBACK');return res.status(403).json({error:'Only the assigned IHADR officer or a supervisor may update this record.'});}
+   let current=await client.query('SELECT * FROM case_adr_assessments WHERE case_id=$1 FOR UPDATE',[row.id]);
+   let prior=current.rows[0];
+   const suitabilityReason=clean(req.body.suitability_reason,1800);
+   if(!prior){
+    if(!supervisor||req.body.suitability_approved!==true||suitabilityReason.length<20){await client.query('ROLLBACK');return res.status(409).json({error:'A reviewer must verify the existing IHADR referral and record the suitability reasons first.'});}
+    current=await client.query("INSERT INTO case_adr_assessments(case_id,suitability_status,suitability_reason_enc,suitability_approved_by,suitability_approved_at,updated_by) VALUES($1,'approved',$2,$3,NOW(),$3) RETURNING *",[row.id,enc({reason:suitabilityReason}),req.user.id]);
+    prior=current.rows[0];
+    await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'IHADR referral verified',$3,$4)",[row.id,req.user.id,'A supervisor verified the IHADR referral and recorded suitability reasons.',JSON.stringify({visibility:'internal'})]);
+   }else if(prior.suitability_status!=='approved'){
+    if(!supervisor||req.body.suitability_approved!==true||suitabilityReason.length<20){await client.query('ROLLBACK');return res.status(409).json({error:'A reviewer must approve the IHADR referral with written reasons before session management can proceed.'});}
+    prior.suitability_status='approved';prior.suitability_reason_enc=enc({reason:suitabilityReason});prior.suitability_approved_by=req.user.id;prior.suitability_approved_at=new Date();
+   }
+   const changes=[];
+   if(req.body.ai_drafting_approved!==undefined){
+    if(!supervisor||typeof req.body.ai_drafting_approved!=='boolean'){await client.query('ROLLBACK');return res.status(403).json({error:'Only an administrator or reviewer may enable limited AI-assisted IHADR drafting.'});}
+    if(req.body.ai_drafting_approved&&(row.priority!=='Low'||prior.suitability_status!=='approved')){await client.query('ROLLBACK');return res.status(409).json({error:'AI-assisted IHADR drafting requires an approved IHADR referral and Low operational priority.'});}
+    prior.ai_drafting_approved=req.body.ai_drafting_approved;prior.ai_drafting_approved_by=req.body.ai_drafting_approved?req.user.id:null;prior.ai_drafting_approved_at=req.body.ai_drafting_approved?new Date():null;changes.push('ai_drafting_approved');
+   }
+   for(const party of ['complainant','respondent']){
+    const consentKey=party+'_consent',noteKey=party+'_consent_note',stateKey=party+'_participation_status';
+    if(req.body[consentKey]!==undefined){
+     if(typeof req.body[consentKey]!=='boolean'){await client.query('ROLLBACK');return res.status(400).json({error:'Party consent must be recorded as yes or no.'});}
+     const note=clean(req.body[noteKey],1200);
+     if(req.body[consentKey]&&note.length<12){await client.query('ROLLBACK');return res.status(400).json({error:'Record how and when the party voluntarily gave consent.'});}
+     if(req.body[consentKey]!==prior[consentKey])changes.push(consentKey);
+     prior[consentKey]=req.body[consentKey];
+     if(note)prior[party+'_consent_note_enc']=enc({note});
+     prior[party+'_consent_at']=req.body[consentKey]?new Date():null;
+    }
+    if(req.body[stateKey]!==undefined){
+     const state=clean(req.body[stateKey],20),allowed=['pending','invited','accepted','declined','attended','absent'];
+     if(!allowed.includes(state)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid party participation state.'});}
+     if(!supervisor&&req.user.role!=='officer'){await client.query('ROLLBACK');return res.status(403).json({error:'Only the assigned IHADR officer or supervisor may record participation.'});}
+     if(state==='attended'&&!prior.session_at&&!req.body.session_at){await client.query('ROLLBACK');return res.status(409).json({error:'Record the session date before recording attendance.'});}
+     if(state!==prior[stateKey])changes.push(stateKey);prior[stateKey]=state;
+    }
+   }
+   if(req.body.session_at!==undefined){
+    const session=req.body.session_at?new Date(req.body.session_at):null;
+    if(session&&Number.isNaN(session.getTime())){await client.query('ROLLBACK');return res.status(400).json({error:'Enter a valid IHADR session date.'});}
+    prior.session_at=session;changes.push('session_at');
+   }
+   if(req.body.agreement_status!==undefined){
+    const next=clean(req.body.agreement_status,40),transitions={
+     not_started:['scheduled','unsuccessful'],scheduled:['agreement_recorded','unsuccessful'],
+     agreement_recorded:['compliance_pending','unsuccessful'],compliance_pending:['complied','defaulted'],
+     complied:[],defaulted:[],unsuccessful:[]
+    };
+    if(next!==prior.agreement_status&&!transitions[prior.agreement_status]?.includes(next)){await client.query('ROLLBACK');return res.status(409).json({error:'That IHADR step is not permitted from the current step.'});}
+    const summary=clean(req.body.agreement_summary,1800),compliance=clean(req.body.compliance_note,1800);
+    const due=req.body.compliance_due_at?new Date(req.body.compliance_due_at):null;
+    if(due&&Number.isNaN(due.getTime())){await client.query('ROLLBACK');return res.status(400).json({error:'Enter a valid settlement compliance date.'});}
+    if(next==='scheduled'&&(!prior.complainant_consent||!prior.respondent_consent||!['invited','accepted'].includes(prior.complainant_participation_status)||!['invited','accepted'].includes(prior.respondent_participation_status))){await client.query('ROLLBACK');return res.status(409).json({error:'Both parties must have voluntarily consented and been invited before the IHADR session can be marked scheduled.'});}
+    if(next==='agreement_recorded'&&(!prior.session_at||prior.complainant_participation_status!=='attended'||prior.respondent_participation_status!=='attended'||summary.length<20)){await client.query('ROLLBACK');return res.status(409).json({error:'Record the session date, attendance of both parties and the executed agreement before saving this step.'});}
+    if(next==='compliance_pending'&&(!summary.length||summary.length<20||!due)){await client.query('ROLLBACK');return res.status(400).json({error:'Record the settlement compliance arrangement and its agreed due date.'});}
+    if(['complied','defaulted','unsuccessful'].includes(next)&&compliance.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the verified compliance result or reason IHADR was unsuccessful.'});}
+    if(['complied','defaulted'].includes(next)&&req.body.human_confirmation!==true){await client.query('ROLLBACK');return res.status(400).json({error:'A human officer must confirm the compliance or default evidence.'});}
+    if(next==='defaulted'&&(!prior.compliance_due_at||new Date(prior.compliance_due_at).getTime()>Date.now())){await client.query('ROLLBACK');return res.status(409).json({error:'A settlement default cannot be recorded before its compliance date has passed.'});}
+    if(next!==prior.agreement_status){prior.agreement_status=next;changes.push('agreement_status');}
+    if(summary)prior.agreement_summary_enc=enc({summary});
+    if(compliance)prior.compliance_note_enc=enc({note:compliance});
+    if(due)prior.compliance_due_at=due;
+   }
+   if(!changes.length&&req.body.agreement_summary===undefined&&req.body.compliance_note===undefined){await client.query('ROLLBACK');return res.status(400).json({error:'No IHADR changes were supplied.'});}
+   const saved=await client.query("UPDATE case_adr_assessments SET suitability_status=$2,suitability_reason_enc=$3,suitability_approved_by=$4,suitability_approved_at=$5,complainant_consent=$6,respondent_consent=$7,complainant_consent_note_enc=$8,respondent_consent_note_enc=$9,complainant_consent_at=$10,respondent_consent_at=$11,complainant_participation_status=$12,respondent_participation_status=$13,session_at=$14,agreement_status=$15,agreement_summary_enc=$16,compliance_due_at=$17,compliance_note_enc=$18,ai_drafting_approved=$19,ai_drafting_approved_by=$20,ai_drafting_approved_at=$21,updated_by=$22,updated_at=NOW() WHERE case_id=$1 RETURNING case_id,suitability_status,complainant_consent,respondent_consent,complainant_participation_status,respondent_participation_status,session_at,agreement_status,compliance_due_at,ai_drafting_approved,updated_at",
+    [row.id,prior.suitability_status,prior.suitability_reason_enc,prior.suitability_approved_by,prior.suitability_approved_at,prior.complainant_consent,prior.respondent_consent,prior.complainant_consent_note_enc,prior.respondent_consent_note_enc,prior.complainant_consent_at,prior.respondent_consent_at,prior.complainant_participation_status,prior.respondent_participation_status,prior.session_at,prior.agreement_status,prior.agreement_summary_enc,prior.compliance_due_at,prior.compliance_note_enc,prior.ai_drafting_approved,prior.ai_drafting_approved_by,prior.ai_drafting_approved_at,req.user.id]);
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'IHADR record updated',$3,$4)",[row.id,req.user.id,'IHADR participation, session or agreement progress was updated.',JSON.stringify({visibility:'internal',fields:changes,agreement_status:prior.agreement_status,ai_drafting_approved:prior.ai_drafting_approved})]);
+   await audit(req,'case.adr.update','case',row.id,{fields:changes,agreement_status:prior.agreement_status,ai_drafting_approved:prior.ai_drafting_approved});
+   await client.query('COMMIT');
+   res.json({adr:saved.rows[0],message:'IHADR record saved.'});
+  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[IHADR update]',error.message);res.status(503).json({error:'The IHADR record could not be saved.'});}
+  finally{client.release();}
+ });
+
  app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
   try{
    const c=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
@@ -395,5 +478,5 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  });
 
  app.get('/api/staff/legal/research/history',auth,async(req,res)=>{const supervisor=['admin','reviewer'].includes(req.user.role),r=await pool.query('SELECT id,query,source_manifest,created_at FROM legal_research_runs '+(supervisor?'':'WHERE actor_id=$1 ')+'ORDER BY created_at DESC LIMIT 30',supervisor?[]:[req.user.id]);res.setHeader('Cache-Control','no-store, private');res.json({runs:r.rows});});
- return{ALLOWED_TRANSITIONS,ensureStageTasks,operationalScores,startTaskReminderWorker};
+ return{ALLOWED_TRANSITIONS,ensureStageTasks,operationalScores,startTaskReminderWorker,allowedTransitionsForUser,officeForWorkflowStage};
 };
