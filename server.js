@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express=require('express'),helmet=require('helmet'),compression=require('compression'),rateLimit=require('express-rate-limit'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),multer=require('multer'),{Pool}=require('pg'),crypto=require('crypto'),fs=require('fs'),path=require('path');
 const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:prod?{rejectUnauthorized:false}:undefined,max:10});
+const externalAiProcessingApproved=()=>!prod||process.env.AI_EXTERNAL_PROCESSING_APPROVED==='true';
 // Render runs behind a trusted reverse proxy; enable proxy-aware client IP handling for rate limits.
 app.set('trust proxy',1);
 app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
@@ -122,6 +123,7 @@ let tesseractWorkerPromise=null;
 let documentQueueRunning=false;
 
 async function groqVision(content,maxTokens=1200,timeoutMs=25000){
+ if(!externalAiProcessingApproved())throw Object.assign(new Error('External AI processing is disabled until the production DPIA, processor agreement, cross-border transfer assessment and institutional authorisation are complete.'),{status:503});
  if(!process.env.GROQ_API_KEY)throw Object.assign(new Error('Groq AI is not configured. Add GROQ_API_KEY in Render environment variables.'),{status:503});
  const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
   method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
@@ -202,12 +204,9 @@ async function extractDocumentText(document){
  const buffer=decryptFile(document);
  if(document.mime_type==='application/pdf')return extractPdfText(buffer,document.id);
  if(['image/jpeg','image/png','image/webp'].includes(document.mime_type)){
-  const dataUrl='data:'+document.mime_type+';base64,'+buffer.toString('base64');
-  const parsed=parseModelJson(await groqVision([
-   {type:'text',text:'Transcribe all readable text in this evidence image faithfully. Preserve reading order, headings, dates, names, reference numbers and paragraph breaks. Do not summarise or infer missing text. Return JSON with keys: text and document_type.'},
-   {type:'image_url',image_url:{url:dataUrl,detail:'high'}}
-  ],3500,30000));
-  return{text:clean(parsed.text,DOCUMENT_MAX_TEXT_CHARS),method:'Groq '+GROQ_VISION_MODEL,document_type:clean(parsed.document_type,100)};
+  // Run OCR locally. Evidence images are not sent to an external AI processor.
+  const worker=await getTesseractWorker(),recognition=await worker.recognize(buffer);
+  return{text:clean(recognition.data?.text||'',DOCUMENT_MAX_TEXT_CHARS),method:'Tesseract.js local OCR'};
  }
  if(document.mime_type==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'){
   const mammoth=require('mammoth'),result=await mammoth.extractRawText({buffer});
@@ -294,7 +293,7 @@ app.use('/api/staff/documents/:id',auth,async(req,res,next)=>{
  }catch(error){console.error('[document access guard]',error.message);res.status(503).json({error:'Document access could not be verified.'});}
 });
 async function audit(req,action,type,id,details={}){await pool.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user?.id||null,action,type,String(id||''),req.ip,JSON.stringify(details)]);}
-async function askGroq(messages,json=false,options={}){if(!process.env.GROQ_API_KEY)return null;const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.GROQ_MODEL||'openai/gpt-oss-120b',messages,temperature:options.temperature??.15,max_completion_tokens:options.maxTokens||1400,...(json?{response_format:{type:'json_object'}}:{})}),signal:AbortSignal.timeout(options.timeoutMs||9000)});if(!r.ok)throw Error('Groq API '+r.status+': '+(await r.text()).slice(0,300));return(await r.json()).choices?.[0]?.message?.content||'';}
+async function askGroq(messages,json=false,options={}){if(!process.env.GROQ_API_KEY||!externalAiProcessingApproved())return null;const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.GROQ_MODEL||'openai/gpt-oss-120b',messages,temperature:options.temperature??.15,max_completion_tokens:options.maxTokens||1400,...(json?{response_format:{type:'json_object'}}:{})}),signal:AbortSignal.timeout(options.timeoutMs||9000)});if(!r.ok)throw Error('Groq API '+r.status+': '+(await r.text()).slice(0,300));return(await r.json()).choices?.[0]?.message?.content||'';}
 function triageScore(d,priority){const base={Low:25,Normal:45,High:70,Urgent:90}[priority]||45,txt=JSON.stringify(d).toLowerCase(),extra=/(imminent|deadline|limitation|detained|eviction|custody|court date|execution)/.test(txt)?8:0;return Math.min(100,base+extra);}
 function fallback(d){const s=JSON.stringify(d).toLowerCase(),rules=[['Misappropriation of client funds',/money|funds|misappropriat|withheld|refund/],['Negligence / incompetence',/neglig|incompet|missed deadline|failed to file/],['Delay / failure to act',/delay|inaction|no response/],['Overcharging / fee dispute',/fee|bill|overcharg|invoice/],['Conflict of interest',/conflict of interest|acting against/],['Breach of undertaking',/undertaking|promise/],['Failure to communicate',/communicat|not informed/]],hit=rules.find(x=>x[1].test(s)),priority=/urgent|evict|custody|limitation|detained|deadline/.test(s)?'High':'Normal';return{category:hit?.[0]||'Other',priority,triage_score:triageScore(d,priority),summary:'Initial complaint received. Officer review required.',rationale:'Rule-based fallback; configure GROQ_API_KEY for Groq AI classification.',confidence:.3,recommended_department:'Complaints Intake',next_steps:['Check completeness','Review supporting evidence','Determine appropriate next action'],ai_available:false};}
 function redactForAI(value){return clean(value,6000).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email redacted]').replace(/\b(?:0[17]\d{8}|\+254[17]\d{8})\b/g,'[phone redacted]').replace(/\b\d{7,8}\b/g,'[identifier redacted]');}
@@ -307,7 +306,7 @@ const registerAgentPortal=require('./agent-portal');
 registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson,dec,sendCaseEmail});
 const registerTestGenerator=require('./test-generator');
 registerTestGenerator({app,pool,auth,roles,audit});
-async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));await migrateLegacyNotificationBodies();const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');if(Buffer.byteLength(pw,'utf8')>72)throw Error('ADMIN_PASSWORD must not exceed bcrypt’s 72-byte password limit.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,active) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(email) DO NOTHING RETURNING id',[name,email,passwordHash,'admin']);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
+async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));await migrateLegacyNotificationBodies();const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');if(Buffer.byteLength(pw,'utf8')>72)throw Error('ADMIN_PASSWORD must not exceed bcrypt’s 72-byte password limit.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query("INSERT INTO staff_users(full_name,email,password_hash,role,office,active) VALUES($1,$2,$3,'admin','Administration',TRUE) ON CONFLICT(email) DO NOTHING RETURNING id",[name,email,passwordHash]);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
 app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({status:'ok',database:'connected',ai:!!process.env.GROQ_API_KEY});}catch{s.status(503).json({status:'degraded',database:'unavailable',ai:!!process.env.GROQ_API_KEY});}});
 app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),validateUploads,async(req,res)=>{
  const files=req.files||{},front=files.front&&files.front[0],back=files.back&&files.back[0];
@@ -588,7 +587,8 @@ app.post('/api/public/track/:reference/ai-progress',trackingAuth,trackingAiLimit
   const ref=trackingReference(req.params.reference);
   if(!ref)return res.status(400).json({error:'Enter a valid tracking reference.'});
   if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that you consent to an AI progress evaluation.'});
-  if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI progress evaluation is not configured at the moment.'});
+  if(!externalAiProcessingApproved())return res.status(503).json({error:'AI progress evaluation is unavailable until external AI processing is approved for this deployment.'});
+   if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI progress evaluation is not configured at the moment.'});
   const found=await pool.query('SELECT id,reference,status,category,summary,received_at,updated_at,assigned_to,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
   if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
   const c=found.rows[0],form=dec(c.complaint_data_enc)||{};
@@ -893,7 +893,7 @@ const CASE_AI_MODES={
 };
 app.post('/api/staff/cases/:id/ai-assistant',auth,rateLimit({windowMs:60000,limit:12,standardHeaders:true,legacyHeaders:false}),async(req,res)=>{
  try{
-  if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI casework is unavailable. Configure GROQ_API_KEY in Render.'});
+  if(!externalAiProcessingApproved())return res.status(503).json({error:'External AI case processing is disabled until the production DPIA, processor agreement, transfer safeguards and institutional approval are complete.'});if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI casework is unavailable. Configure GROQ_API_KEY in Render.'});
   if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that you are authorised to submit this case and available evidence to the configured AI provider.'});
   const mode=clean(req.body.mode||'ask',32),config=CASE_AI_MODES[mode];
   if(!config)return res.status(400).json({error:'Unsupported AI casework operation.'});
