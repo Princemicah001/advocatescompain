@@ -2,12 +2,12 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  const PRIORITIES=['Low','Normal','High','Urgent'];
  const ALLOWED_TRANSITIONS={
   'Received':['Under review'],
-  'Under review':['Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],
-  'Awaiting response':['Under review','Investigation','ADR review','Tribunal referral','Resolved','Closed'],
-  'Investigation':['Under review','Awaiting response','ADR review','Tribunal referral','Resolved','Closed'],
-  'ADR review':['Under review','Investigation','Tribunal referral','Resolved','Closed'],
-  'Tribunal referral':['Investigation','Resolved','Closed'],
-  'Resolved':['Closed'],'Closed':[]
+  'Under review':['Awaiting response','Closed'],
+  'Awaiting response':['Under review','Investigation','Closed'],
+  'Investigation':['Awaiting response','ADR review','Tribunal referral','Closed'],
+  'ADR review':['Tribunal referral','Resolved'],
+  'Tribunal referral':['Resolved'],
+  'Resolved':['Closed'],'Closed':[],'Withdrawn':[]
  };
  const WORKFLOW_TASKS={
   'Received':[
@@ -23,6 +23,20 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  };
  function workflowStage(status){return status==='Received'?'Intake':status==='Under review'?'Preliminary review':status==='Awaiting response'?'Response':status==='Investigation'?'Investigation':status==='ADR review'?'ADR':status==='Tribunal referral'?'Tribunal':status;}
  function officeForWorkflowStage(status){return status==='Received'?'Registry & Intake':status==='ADR review'?'IHADR':status==='Tribunal referral'?'Prosecution':['Resolved','Closed','Withdrawn'].includes(status)?'Commission':'Review & Investigations';}
+ function isSupervisor(user){return ['admin','reviewer'].includes(user?.role);}
+ function allowedTransitionsForUser(current,user){
+  if(!current||!user)return [];
+  const legal=ALLOWED_TRANSITIONS[current.status]||[];
+  if(isSupervisor(user))return legal;
+  if(!['officer','investigator'].includes(user.role)||String(current.assigned_to||'')!==String(user.id)||String(current.handling_office||'')!==String(user.office||''))return [];
+  if(user.role==='investigator')return current.handling_office==='Review & Investigations'&&current.status==='Investigation'?['Awaiting response']:[];
+  const matrix={
+   'Registry & Intake':{'Received':['Under review']},
+   'Review & Investigations':{'Under review':['Awaiting response'],'Awaiting response':['Under review','Investigation'],'Investigation':['Awaiting response']},
+   'IHADR':{},'Prosecution':{},'Commission':{}
+  };
+  return (matrix[current.handling_office]?.[current.status]||[]).filter(status=>legal.includes(status));
+ }
  async function ensureStageTasks(caseId,status,actorId=null,db=pool){
   for(const [title,description,type] of (WORKFLOW_TASKS[status]||[])){
    await db.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[caseId,title,description,type,workflowStage(status),actorId]);
