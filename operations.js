@@ -2,12 +2,12 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  const PRIORITIES=['Low','Normal','High','Urgent'];
  const ALLOWED_TRANSITIONS={
   'Received':['Under review'],
-  'Under review':['Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],
-  'Awaiting response':['Under review','Investigation','ADR review','Tribunal referral','Resolved','Closed'],
-  'Investigation':['Under review','Awaiting response','ADR review','Tribunal referral','Resolved','Closed'],
-  'ADR review':['Under review','Investigation','Tribunal referral','Resolved','Closed'],
-  'Tribunal referral':['Investigation','Resolved','Closed'],
-  'Resolved':['Closed'],'Closed':[]
+  'Under review':['Awaiting response','Closed'],
+  'Awaiting response':['Under review','Investigation','Closed'],
+  'Investigation':['Awaiting response','ADR review','Tribunal referral','Closed'],
+  'ADR review':['Tribunal referral','Resolved'],
+  'Tribunal referral':['Resolved'],
+  'Resolved':['Closed'],'Closed':[],'Withdrawn':[]
  };
  const WORKFLOW_TASKS={
   'Received':[
@@ -23,6 +23,22 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  };
  function workflowStage(status){return status==='Received'?'Intake':status==='Under review'?'Preliminary review':status==='Awaiting response'?'Response':status==='Investigation'?'Investigation':status==='ADR review'?'ADR':status==='Tribunal referral'?'Tribunal':status;}
  function officeForWorkflowStage(status){return status==='Received'?'Registry & Intake':status==='ADR review'?'IHADR':status==='Tribunal referral'?'Prosecution':['Resolved','Closed','Withdrawn'].includes(status)?'Commission':'Review & Investigations';}
+ function isSupervisor(user){return ['admin','reviewer'].includes(user?.role);}
+ function allowedTransitionsForUser(current,user){
+  if(!current||!user)return [];
+  const legal=ALLOWED_TRANSITIONS[current.status]||[];
+  if(isSupervisor(user))return legal;
+  if(!['officer','investigator'].includes(user.role)||String(current.assigned_to||'')!==String(user.id)||String(current.handling_office||'')!==String(user.office||''))return [];
+  if(user.role==='investigator')return current.handling_office==='Review & Investigations'&&current.status==='Investigation'?['Awaiting response']:[];
+  const matrix={
+   'Registry & Intake':{'Received':['Under review']},
+   'Review & Investigations':{'Under review':['Awaiting response'],'Awaiting response':['Under review','Investigation'],'Investigation':['Awaiting response']},
+   'IHADR':{'ADR review':['Resolved','Tribunal referral']},
+   'Prosecution':{'Tribunal referral':['Resolved']},
+   'Commission':{'Resolved':['Closed']}
+  };
+  return (matrix[current.handling_office]?.[current.status]||[]).filter(status=>legal.includes(status));
+ }
  async function ensureStageTasks(caseId,status,actorId=null,db=pool){
   for(const [title,description,type] of (WORKFLOW_TASKS[status]||[])){
    await db.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[caseId,title,description,type,workflowStage(status),actorId]);
@@ -192,7 +208,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  app.get('/api/staff/assignment/recommendations',auth,roles('admin','reviewer'),async(req,res)=>{
   const caseId=clean(req.query.case_id,80),c=await pool.query('SELECT id,category,county,priority,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1',[caseId]);
   if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
-  const users=await pool.query("SELECT u.id,u.full_name,u.role,u.office,u.speciality,u.max_active_cases,COUNT(DISTINCT ca.id) FILTER(WHERE ca.status NOT IN ('Resolved','Closed','Withdrawn'))::int active_cases,COUNT(DISTINCT t.id) FILTER(WHERE t.status NOT IN ('Completed','Cancelled'))::int open_tasks FROM staff_users u LEFT JOIN cases ca ON ca.assigned_to=u.id LEFT JOIN case_tasks t ON t.assigned_to=u.id WHERE u.active=TRUE AND u.role IN ('officer','investigator','reviewer') GROUP BY u.id ORDER BY u.full_name");
+  const users=await pool.query("SELECT u.id,u.full_name,u.role,u.office,u.speciality,u.max_active_cases,COUNT(DISTINCT ca.id) FILTER(WHERE ca.status NOT IN ('Resolved','Closed','Withdrawn'))::int active_cases,COUNT(DISTINCT t.id) FILTER(WHERE t.status NOT IN ('Completed','Cancelled'))::int open_tasks FROM staff_users u LEFT JOIN cases ca ON ca.assigned_to=u.id LEFT JOIN case_tasks t ON t.assigned_to=u.id WHERE u.active=TRUE AND u.office=$1 AND u.role IN ('officer','investigator') AND (u.role<>'investigator' OR u.office='Review & Investigations') GROUP BY u.id ORDER BY u.full_name",[c.rows[0].handling_office]);
   const ranked=users.rows.map(u=>{const cap=Math.max(1,Number(u.max_active_cases)||25),ratio=Number(u.active_cases)/cap,officeMatch=String(u.office||'')===String(c.rows[0].handling_office||'')?25:0,specialityMatch=String(u.speciality||'').toLowerCase().includes(String(c.rows[0].category||'').toLowerCase())?12:0,loadPenalty=Math.min(100,ratio*100),taskPenalty=Math.min(25,Number(u.open_tasks)*2),score=Math.max(0,Math.min(100,Math.round(100-loadPenalty-taskPenalty+officeMatch+specialityMatch)));return{...u,workload_percent:Math.min(100,Math.round(ratio*100)),office_match:officeMatch>0,speciality_match:specialityMatch>0,recommendation_score:score,explanation:u.office+' office; '+u.active_cases+' active cases against capacity '+cap+'; '+u.open_tasks+' open tasks'+(officeMatch?'; matches the case office':'; different office')+(specialityMatch?'; speciality match':'')+'.'};}).sort((a,b)=>b.recommendation_score-a.recommendation_score);
   res.json({case:{id:c.rows[0].id,reference:caseId,category:c.rows[0].category,county:c.rows[0].county,priority:c.rows[0].priority,handling_office:c.rows[0].handling_office},recommendations:ranked,disclaimer:'Recommendations use recorded active-case counts, task load and declared speciality only. A supervisor must approve assignment.'});
  });
@@ -206,8 +222,9 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
    caseRow=found.rows[0];
-   const user=await client.query("SELECT id,full_name,email,office FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[assignee]);
-   if(!user.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active officer, investigator or reviewer.'});}
+   const user=await client.query("SELECT id,full_name,email,office,role FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator') AND office=$2 AND (role<>'investigator' OR office='Review & Investigations') FOR SHARE",[assignee,caseRow.handling_office||'Registry & Intake']);
+   if(!user.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active case handler in the case\'s current ACC division. Investigators may only be assigned within Review & Investigations.'});}
+   if(['Resolved','Closed','Withdrawn'].includes(caseRow.status)){await client.query('ROLLBACK');return res.status(409).json({error:'A concluded complaint cannot be reassigned.'});}
    assigned=user.rows[0];
    await client.query('UPDATE cases SET assigned_to=$1,handling_office=$2,updated_at=NOW() WHERE id=$3',[assignee,assigned.office,caseRow.id]);
    if(String(assignee)!==String(caseRow.assigned_to||'')){
@@ -228,7 +245,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   catch(error){console.error('[case assignment email]',error.message);}
   res.json({assigned_to:assigned,email:mail});
  });
- app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer'),async(req,res)=>{
+ app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
   const to=clean(req.body.to_status,40),reason=clean(req.body.reason,1200);
   if(reason.length<10)return res.status(400).json({error:'Record a reason of at least ten characters for the stage transition.'});
   const client=await pool.connect();let committed=false,caseEmail=null,notificationId=null,emailSubject=null,emailBody=null,reference=null,from=null,updated=null,isDemoCase=false;
@@ -237,16 +254,49 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
    const current=found.rows[0];from=current.status;isDemoCase=!!current.is_demo_data;
-   if(!ALLOWED_TRANSITIONS[from]?.includes(to)){await client.query('ROLLBACK');return res.status(409).json({error:'This case-stage transition is not permitted. Current stage: '+from+'.'});}
-   const changed=await client.query("UPDATE cases SET status=$1,handling_office=$2,updated_at=NOW(),resolved_at=CASE WHEN $1 IN ('Resolved','Closed','Withdrawn') THEN NOW() ELSE NULL END WHERE id=$3 AND status=$4 RETURNING id,reference,status,handling_office,updated_at,resolved_at",[to,officeForWorkflowStage(to),current.id,from]);
+   const permitted=allowedTransitionsForUser(current,req.user);
+   if(!permitted.includes(to)){await client.query('ROLLBACK');return res.status(403).json({error:'This action is not available to your role, assigned case or ACC division. The next steps must follow the recorded ACC workflow.'});}
+   let adrRow=null;
+   if(to==='ADR review'){
+    const adrReason=clean(req.body.adr_suitability_reason,1800);
+    if(!isSupervisor(req.user)||req.body.adr_suitability_approved!==true||adrReason.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'A supervisor must record and approve the reasons for referring the complaint to IHADR.'});}
+    await client.query("INSERT INTO case_adr_assessments(case_id,suitability_status,suitability_reason_enc,suitability_approved_by,suitability_approved_at,updated_by) VALUES($1,'approved',$2,$3,NOW(),$3) ON CONFLICT(case_id) DO UPDATE SET suitability_status='approved',suitability_reason_enc=EXCLUDED.suitability_reason_enc,suitability_approved_by=EXCLUDED.suitability_approved_by,suitability_approved_at=NOW(),updated_by=EXCLUDED.updated_by,updated_at=NOW()",[current.id,enc({reason:adrReason}),req.user.id]);
+   }
+   let outcomeType=clean(req.body.outcome_type,60),outcomeNote=clean(req.body.outcome_note,2200);
+   if(to==='Resolved'){
+    const expected=from==='ADR review'?'amicable_settlement_complied':from==='Tribunal referral'?'tribunal_outcome_recorded':'';
+    if(!expected||outcomeType!==expected||outcomeNote.length<20){await client.query('ROLLBACK');return res.status(400).json({error:from==='ADR review'?'Record the completed settlement and verified compliance before resolving the complaint.':'Record the actual Tribunal outcome before resolving the complaint.'});}
+    if(from==='ADR review'){
+     const adr=await client.query("SELECT agreement_status FROM case_adr_assessments WHERE case_id=$1 FOR UPDATE",[current.id]);
+     if(!adr.rowCount||adr.rows[0].agreement_status!=='complied'){await client.query('ROLLBACK');return res.status(409).json({error:'IHADR resolution is unavailable until human-verified settlement compliance has been recorded.'});}
+    }
+   }
+   if(to==='Closed'&&from!=='Resolved'){
+    const allowedOutcomes=['rejected_no_substance','outside_acc_mandate','no_misconduct_established','other_authorised_outcome'];
+    if(!allowedOutcomes.includes(outcomeType)||outcomeNote.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the authorised closure outcome and reasons. Allegations must not be treated as findings.'});}
+   }
+   if(to==='Closed'&&from==='Resolved'){
+    const prior=await client.query('SELECT id FROM case_outcomes WHERE case_id=$1 ORDER BY created_at DESC LIMIT 1',[current.id]);
+    if(!prior.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Record and verify the substantive outcome before closing this complaint.'});}
+   }
+   if(to==='Resolved'||(to==='Closed'&&from!=='Resolved')){
+    await client.query('INSERT INTO case_outcomes(case_id,outcome_type,outcome_note_enc,recorded_by) VALUES($1,$2,$3,$4)',[current.id,outcomeType,enc({note:outcomeNote}),req.user.id]);
+   }
+   const nextOffice=officeForWorkflowStage(to),handoff=nextOffice!==String(current.handling_office||'');
+   const changed=await client.query("UPDATE cases SET status=$1,handling_office=$2,assigned_to=CASE WHEN $5 THEN NULL ELSE assigned_to END,updated_at=NOW(),resolved_at=CASE WHEN $1 IN ('Resolved','Closed','Withdrawn') THEN NOW() ELSE NULL END WHERE id=$3 AND status=$4 RETURNING id,reference,status,handling_office,assigned_to,updated_at,resolved_at",[to,nextOffice,current.id,from,handoff]);
    if(!changed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'The case stage changed before this update could be saved. Refresh and review the current record.'});}
    updated=changed.rows[0];reference=current.reference;
    await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[current.id,req.user.id,from,to,reason]);
    await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Status changed',$3,$4)",[current.id,req.user.id,'Stage changed from '+from+' to '+to+'. '+reason,JSON.stringify({from,to,reason})]);
+   if(handoff){
+    if(current.assigned_to)await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND recipient=(SELECT email FROM staff_users WHERE id=$2) AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[current.id,current.assigned_to]);
+    await client.query("UPDATE case_tasks SET assigned_to=NULL,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled')",[current.id]);
+    await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Division handoff',$3,$4)",[current.id,req.user.id,'The complaint moved to '+nextOffice+' and is awaiting assignment by an authorised supervisor.',JSON.stringify({from_office:current.handling_office,to_office:nextOffice,from_assigned_to:current.assigned_to||null})]);
+   }
    for(const [title,description,type] of (WORKFLOW_TASKS[to]||[])){
     await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[current.id,title,description,type,workflowStage(to),req.user.id]);
    }
-   const auditDetails=JSON.stringify({from,to});
+   const auditDetails=JSON.stringify({from,to,from_office:current.handling_office,to_office:nextOffice,handoff,assigned_to:handoff?null:current.assigned_to||null,outcome_type:outcomeType||null});
    await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.workflow.transition','case',String(current.id),req.ip,auditDetails]);
    try{
     const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
@@ -268,11 +318,78 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,emailSubject,'',notificationId);}
    catch(error){console.error('[workflow email]',error.message);complainantNotification={sent:false,queued:true,reason:'The status change was saved. Email delivery is pending retry; check the email queue.'};}
   }
-  res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,complainant_notification:complainantNotification});
+  res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,handoff_required:!updated.assigned_to&&['Review & Investigations','IHADR','Prosecution','Commission'].includes(updated.handling_office),complainant_notification:complainantNotification});
  });
+ 
+ app.patch('/api/staff/cases/:id/adr',auth,roles('admin','reviewer','officer'),async(req,res)=>{
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   const found=await client.query('SELECT id,reference,status,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
+   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
+   const c=found.rows[0],supervisor=isSupervisor(req.user);
+   if(c.status!=='ADR review'){await client.query('ROLLBACK');return res.status(409).json({error:'IHADR records can only be updated while the complaint is in the IHADR stage.'});}
+   if(!supervisor&&(req.user.role!=='officer'||String(c.assigned_to||'')!==String(req.user.id)||c.handling_office!=='IHADR'||req.user.office!=='IHADR')){await client.query('ROLLBACK');return res.status(403).json({error:'Only the assigned IHADR officer or a supervisor may update this record.'});}
+   const current=await client.query('SELECT * FROM case_adr_assessments WHERE case_id=$1 FOR UPDATE',[c.id]);
+   if(!current.rowCount||current.rows[0].suitability_status!=='approved'){await client.query('ROLLBACK');return res.status(409).json({error:'A supervisor-approved IHADR referral is required first.'});}
+   const prior=current.rows[0],changes=[];
+   for(const party of ['complainant','respondent']){
+    const key=party+'_consent',noteKey=party+'_consent_note';
+    if(req.body[key]!==undefined){
+     if(typeof req.body[key]!=='boolean'){await client.query('ROLLBACK');return res.status(400).json({error:'Party consent must be recorded as true or false.'});}
+     const note=clean(req.body[noteKey],1200);
+     if(req.body[key]&&note.length<12){await client.query('ROLLBACK');return res.status(400).json({error:'Record how and when the party voluntarily gave consent.'});}
+     if(req.body[key]&&!supervisor&&String(c.assigned_to||'')!==String(req.user.id)){await client.query('ROLLBACK');return res.status(403).json({error:'Only the assigned IHADR officer may record party consent.'});}
+     if(req.body[key]!==prior[key])changes.push(party+'_consent');
+     prior[key]=req.body[key];
+     if(note)prior[party+'_consent_note_enc']=enc({note});
+     prior[party+'_consent_at']=req.body[key]?new Date():null;
+    }
+   }
+   if(req.body.session_at!==undefined){
+    const date=req.body.session_at?new Date(req.body.session_at):null;
+    if(date&&Number.isNaN(date.getTime())){await client.query('ROLLBACK');return res.status(400).json({error:'Enter a valid IHADR session date.'});}
+    prior.session_at=date;
+    changes.push('session_at');
+   }
+   if(req.body.agreement_status!==undefined){
+    const next=clean(req.body.agreement_status,40),allowed={
+     not_started:['scheduled','unsuccessful'],
+     scheduled:['agreement_recorded','unsuccessful'],
+     agreement_recorded:['compliance_pending','unsuccessful'],
+     compliance_pending:['complied','defaulted'],
+     complied:[],defaulted:[],unsuccessful:[]
+    };
+    if(!allowed[prior.agreement_status]?.includes(next)){await client.query('ROLLBACK');return res.status(409).json({error:'That IHADR agreement step is not permitted from the current step.'});}
+    const summary=clean(req.body.agreement_summary,1800),compliance=clean(req.body.compliance_note,1800);
+    if(['agreement_recorded','compliance_pending'].includes(next)&&summary.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the agreement or compliance arrangement in sufficient detail.'});}
+    if(['complied','defaulted','unsuccessful'].includes(next)&&compliance.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the verified compliance result or reason the process did not succeed.'});}
+    if(['complied','defaulted'].includes(next)&&req.body.human_confirmation!==true){await client.query('ROLLBACK');return res.status(400).json({error:'A human officer must confirm the compliance or default evidence.'});}
+    if(summary)prior.agreement_summary_enc=enc({summary});
+    if(compliance)prior.compliance_note_enc=enc({note:compliance});
+    prior.agreement_status=next;
+    changes.push('agreement_status');
+   }
+   if(req.body.compliance_due_at!==undefined){
+    const date=req.body.compliance_due_at?new Date(req.body.compliance_due_at):null;
+    if(date&&Number.isNaN(date.getTime())){await client.query('ROLLBACK');return res.status(400).json({error:'Enter a valid compliance date.'});}
+    prior.compliance_due_at=date;changes.push('compliance_due_at');
+   }
+   if(!changes.length){await client.query('ROLLBACK');return res.status(400).json({error:'No IHADR updates were supplied.'});}
+   const saved=await client.query("UPDATE case_adr_assessments SET complainant_consent=$2,respondent_consent=$3,complainant_consent_note_enc=$4,respondent_consent_note_enc=$5,complainant_consent_at=$6,respondent_consent_at=$7,session_at=$8,agreement_status=$9,agreement_summary_enc=$10,compliance_due_at=$11,compliance_note_enc=$12,updated_by=$13,updated_at=NOW() WHERE case_id=$1 RETURNING case_id,suitability_status,complainant_consent,respondent_consent,complainant_consent_at,respondent_consent_at,session_at,agreement_status,compliance_due_at,updated_at",
+    [c.id,prior.complainant_consent,prior.respondent_consent,prior.complainant_consent_note_enc,prior.respondent_consent_note_enc,prior.complainant_consent_at,prior.respondent_consent_at,prior.session_at,prior.agreement_status,prior.agreement_summary_enc,prior.compliance_due_at,prior.compliance_note_enc,req.user.id]);
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'IHADR record updated',$3,$4)",[c.id,req.user.id,'IHADR consent, scheduling or agreement progress was updated.',JSON.stringify({fields:changes,agreement_status:prior.agreement_status,party_consent:{complainant:prior.complainant_consent,respondent:prior.respondent_consent}})]);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.adr.update','case',String(c.id),req.ip,JSON.stringify({fields:changes,agreement_status:prior.agreement_status})]);
+   await client.query('COMMIT');
+   res.json({adr:saved.rows[0],message:'IHADR progress saved. The record does not itself constitute a settlement or legal determination.'});
+  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[IHADR update]',error.message);res.status(503).json({error:'The IHADR record could not be updated.'});}
+  finally{client.release();}
+ });
+
  app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
   try{
    const c=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
+   if(!isSupervisor(req.user)&&String(c.rows[0].assigned_to||'')!==String(req.user.id))return res.status(403).json({error:'You may score only cases assigned to your account.'});
    const docs=await pool.query('SELECT extraction_status FROM case_documents WHERE case_id=$1',[c.rows[0].id]),score=operationalScores(c.rows[0],dec(c.rows[0].complaint_data_enc),docs.rows);
    const saved=await pool.query('INSERT INTO case_scores(case_id,urgency_score,complexity_score,completeness_score,evidence_readiness_score,processing_risk_score,overall_score,rationale,calculated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',[c.rows[0].id,score.urgency_score,score.complexity_score,score.completeness_score,score.evidence_readiness_score,score.processing_risk_score,score.overall_score,JSON.stringify(score.rationale),req.user.id]);
    await audit(req,'case.operational_score','case',c.rows[0].id,{overall_score:score.overall_score});res.json({score:saved.rows[0],disclaimer:'Operational prioritisation aid only. It is not a credibility, liability or misconduct score.'});
@@ -350,5 +467,5 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
  });
 
  app.get('/api/staff/legal/research/history',auth,async(req,res)=>{const supervisor=['admin','reviewer'].includes(req.user.role),r=await pool.query('SELECT id,query,source_manifest,created_at FROM legal_research_runs '+(supervisor?'':'WHERE actor_id=$1 ')+'ORDER BY created_at DESC LIMIT 30',supervisor?[]:[req.user.id]);res.setHeader('Cache-Control','no-store, private');res.json({runs:r.rows});});
- return{ALLOWED_TRANSITIONS,ensureStageTasks,operationalScores,startTaskReminderWorker};
+ return{ALLOWED_TRANSITIONS,ensureStageTasks,operationalScores,startTaskReminderWorker,allowedTransitionsForUser,officeForWorkflowStage};
 };
