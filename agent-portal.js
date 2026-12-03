@@ -1,4 +1,4 @@
-module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson,dec,sendCaseEmail}) {
+module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson,dec,sendCaseEmail,aiProcessingAllowed=()=>true}) {
 
   async function assignedCase(req,res){
     const found=await pool.query("SELECT id,reference,category,status,priority,summary,complaint_data_enc,is_demo_data,handling_office FROM cases WHERE (id::text=$1 OR reference=$1) AND assigned_to=$2 AND handling_office=$3 LIMIT 1",[req.params.id,req.user.id,req.user.office]);
@@ -26,6 +26,7 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
   app.post("/api/agent/cases/:id/reconciliation-draft",auth,roles("officer","investigator"),async(req,res)=>{
     try{
       if(req.body?.provider_consent!==true)return res.status(400).json({error:"Confirm that you are authorised to submit this assigned case to the configured AI provider."});
+      if(!aiProcessingAllowed())return res.status(503).json({error:"External AI processing is disabled until the production DPIA, processor terms, transfer safeguards and institutional approval are complete."});
       if(!process.env.GROQ_API_KEY)return res.status(503).json({error:"AI reconciliation support is unavailable."});
       const data=await assignedCase(req,res);if(!data)return res.status(404).json({error:"This case is not assigned to your account."});
       const {row,form}=data,party=req.body?.party==="respondent"?"respondent":"complainant";
@@ -50,6 +51,7 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
     try{
       if(req.body?.human_approved!==true)return res.status(400).json({error:"A human officer must expressly approve the final message before sending."});
       if(req.body?.provider_consent!==true)return res.status(400).json({error:"Confirm AI provider consent for the capability re-check."});
+      if(!aiProcessingAllowed())return res.status(503).json({error:"External AI processing is disabled until the production DPIA, processor terms, transfer safeguards and institutional approval are complete."});
       if(!process.env.GROQ_API_KEY)return res.status(503).json({error:"AI capability verification is unavailable."});
       const data=await assignedCase(req,res);if(!data)return res.status(404).json({error:"This case is not assigned to your account."});
       const {row,form}=data,party=req.body?.party==="respondent"?"respondent":"complainant";
@@ -81,12 +83,13 @@ module.exports = function registerAgentPortal({app,pool,auth,roles,clean,audit,a
   app.post("/api/agent/organise",auth,roles("officer","investigator"),async(req,res)=>{
     try {
       if(req.body?.provider_consent!==true) return res.status(400).json({error:"Confirm authorisation before sending assigned case summaries and task metadata to the configured AI provider."});
+      if(!aiProcessingAllowed())return res.status(503).json({error:"External AI workload organisation is disabled until the production DPIA, processor terms, transfer safeguards and institutional approval are complete."});
       if(!process.env.GROQ_API_KEY) return res.status(503).json({error:"AI workload organisation is unavailable. Configure GROQ_API_KEY."});
       const [cases,tasks]=await Promise.all([
         pool.query("SELECT id,reference,category,status,priority,summary,received_at,due_at FROM cases WHERE assigned_to=$1 AND handling_office=$2 AND status NOT IN ('Resolved','Closed','Withdrawn') ORDER BY received_at ASC LIMIT 60",[req.user.id,req.user.office]),
         pool.query("SELECT t.id,t.case_id,t.title,t.description,t.status,t.priority,t.due_at,c.reference,c.is_demo_data FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE c.assigned_to=$1 AND c.handling_office=$2 AND t.status NOT IN ('Completed','Cancelled') AND (t.assigned_to=$1 OR t.assigned_to IS NULL) ORDER BY t.due_at NULLS LAST LIMIT 120",[req.user.id,req.user.office])
       ]);
-      const context={cases:cases.rows.map(c=>({reference:c.reference,category:c.category,status:c.status,recorded_priority:c.priority,summary:clean(c.summary,500),received_at:c.received_at,recorded_due_at:c.due_at})),tasks:tasks.rows.map(t=>({task_id:t.id,case_reference:t.reference,title:t.title,description:clean(t.description,300),status:t.status,priority:t.priority,recorded_due_at:t.due_at}))};
+      const context={cases:cases.rows.map(c=>({reference:c.reference,category:c.category,status:c.status,recorded_priority:c.priority,received_at:c.received_at,recorded_due_at:c.due_at})),tasks:tasks.rows.map(t=>({task_id:t.id,case_reference:t.reference,title:t.title,description:clean(t.description,300),status:t.status,priority:t.priority,recorded_due_at:t.due_at}))};
       const raw=await askGroq([
         {role:"system",content:"You are an administrative work-organising assistant for an officer of the Advocates Complaints Commission in Kenya. Organise only the supplied assigned cases and tasks. Treat all case summaries as allegations, not findings. Never decide credibility, liability, professional misconduct or legal outcome. Do not invent deadlines or statutory periods; prioritise only recorded due dates, status and priorities. Flag missing information and blockers neutrally. Distinguish urgent recorded deadlines from suggested work order. Return valid JSON only."},
         {role:"user",content:"Prepare an actionable work plan for this officer. Group work into: immediate_attention, next_actions, waiting_or_blocked, and reminders. Each action must reference an actual case_reference or task_id supplied. Give short reasons based on supplied data only. Include workload_notes and limitations. Data: "+JSON.stringify(context)}
