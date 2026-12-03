@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express=require('express'),helmet=require('helmet'),compression=require('compression'),rateLimit=require('express-rate-limit'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),multer=require('multer'),{Pool}=require('pg'),crypto=require('crypto'),fs=require('fs'),path=require('path');
 const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:prod?{rejectUnauthorized:false}:undefined,max:10});
+const externalAiProcessingApproved=()=>!prod||process.env.AI_EXTERNAL_PROCESSING_APPROVED==='true';
 // Render runs behind a trusted reverse proxy; enable proxy-aware client IP handling for rate limits.
 app.set('trust proxy',1);
 app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
@@ -122,6 +123,7 @@ let tesseractWorkerPromise=null;
 let documentQueueRunning=false;
 
 async function groqVision(content,maxTokens=1200,timeoutMs=25000){
+ if(!externalAiProcessingApproved())throw Object.assign(new Error('External AI processing is disabled until the production DPIA, processor terms, transfer safeguards and institutional authorisation are complete.'),{status:503});
  if(!process.env.GROQ_API_KEY)throw Object.assign(new Error('Groq AI is not configured. Add GROQ_API_KEY in Render environment variables.'),{status:503});
  const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
   method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
@@ -260,10 +262,11 @@ async function auth(req,res,next){
  try{payload=jwt.verify(token,process.env.JWT_SECRET);}catch{return res.status(401).json({error:'Authentication required or session expired.'});}
  if(payload.portal==='advocate'||!payload.id)return res.status(401).json({error:'Authentication required or session expired.'});
  try{
-  const result=await pool.query('SELECT id,email,full_name,role,active,must_change_password FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
+  const result=await pool.query('SELECT id,email,full_name,role,active,must_change_password,office,session_version FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
   if(!result.rowCount||!result.rows[0].active)return res.status(401).json({error:'This staff account is inactive or no longer exists.'});
   const user=result.rows[0],mustChangePassword=!!user.must_change_password;
-  req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,portal:'staff',must_change_password:mustChangePassword};
+  if(Number(payload.sv||0)!==Number(user.session_version||1))return res.status(401).json({error:'Your staff permissions or credentials have changed. Sign in again.'});
+  req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,office:user.office||'Review & Investigations',session_version:user.session_version,portal:'staff',must_change_password:mustChangePassword};
   req.staffAuthChecked=true;
   res.setHeader('Cache-Control','no-store, private');
   if(mustChangePassword&&!(req.method==='POST'&&req.originalUrl.split('?')[0]==='/api/auth/change-password'))return res.status(428).json({error:'You must change your temporary password before using the staff workspace.',must_change_password:true});
@@ -275,9 +278,9 @@ async function assignedCaseGuard(req,res,next){
  try{
   if(['admin','reviewer'].includes(req.user.role))return next();
   if(!['officer','investigator'].includes(req.user.role))return res.status(403).json({error:'You do not have access to officer casework.'});
-  const found=await pool.query('SELECT id,assigned_to FROM cases WHERE id::text=$1 OR reference=$1',[clean(req.params.id,80)]);
+  const found=await pool.query('SELECT id,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1',[clean(req.params.id,80)]);
   if(!found.rowCount)return res.status(404).json({error:'Case not found.'});
-  if(String(found.rows[0].assigned_to||'')!==String(req.user.id))return res.status(403).json({error:'This case is not assigned to your account.'});
+  if(String(found.rows[0].assigned_to||'')!==String(req.user.id)||String(found.rows[0].handling_office||'')!==String(req.user.office||''))return res.status(403).json({error:'This case is not assigned to your account in your current ACC division.'});
   req.assignedCase=found.rows[0];next();
  }catch(error){console.error('[case access guard]',error.message);res.status(503).json({error:'Case access could not be verified.'});}
 }
@@ -286,14 +289,14 @@ app.use('/api/staff/documents/:id',auth,async(req,res,next)=>{
  try{
   if(['admin','reviewer'].includes(req.user.role))return next();
   if(!['officer','investigator'].includes(req.user.role))return res.status(403).json({error:'You do not have access to staff documents.'});
-  const r=await pool.query('SELECT c.assigned_to FROM case_documents d JOIN cases c ON c.id=d.case_id WHERE d.id=$1',[req.params.id]);
+  const r=await pool.query('SELECT c.assigned_to,c.handling_office FROM case_documents d JOIN cases c ON c.id=d.case_id WHERE d.id=$1',[req.params.id]);
   if(!r.rowCount)return res.status(404).json({error:'Document not found.'});
-  if(String(r.rows[0].assigned_to||'')!==String(req.user.id))return res.status(403).json({error:'This document belongs to a case not assigned to your account.'});
+  if(String(r.rows[0].assigned_to||'')!==String(req.user.id)||String(r.rows[0].handling_office||'')!==String(req.user.office||''))return res.status(403).json({error:'This document belongs to a case outside your assignment or ACC division.'});
   next();
  }catch(error){console.error('[document access guard]',error.message);res.status(503).json({error:'Document access could not be verified.'});}
 });
 async function audit(req,action,type,id,details={}){await pool.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user?.id||null,action,type,String(id||''),req.ip,JSON.stringify(details)]);}
-async function askGroq(messages,json=false,options={}){if(!process.env.GROQ_API_KEY)return null;const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.GROQ_MODEL||'openai/gpt-oss-120b',messages,temperature:options.temperature??.15,max_completion_tokens:options.maxTokens||1400,...(json?{response_format:{type:'json_object'}}:{})}),signal:AbortSignal.timeout(options.timeoutMs||9000)});if(!r.ok)throw Error('Groq API '+r.status+': '+(await r.text()).slice(0,300));return(await r.json()).choices?.[0]?.message?.content||'';}
+async function askGroq(messages,json=false,options={}){if(!process.env.GROQ_API_KEY||!externalAiProcessingApproved())return null;const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:process.env.GROQ_MODEL||'openai/gpt-oss-120b',messages,temperature:options.temperature??.15,max_completion_tokens:options.maxTokens||1400,...(json?{response_format:{type:'json_object'}}:{})}),signal:AbortSignal.timeout(options.timeoutMs||9000)});if(!r.ok)throw Error('Groq API '+r.status+': '+(await r.text()).slice(0,300));return(await r.json()).choices?.[0]?.message?.content||'';}
 function triageScore(d,priority){const base={Low:25,Normal:45,High:70,Urgent:90}[priority]||45,txt=JSON.stringify(d).toLowerCase(),extra=/(imminent|deadline|limitation|detained|eviction|custody|court date|execution)/.test(txt)?8:0;return Math.min(100,base+extra);}
 function fallback(d){const s=JSON.stringify(d).toLowerCase(),rules=[['Misappropriation of client funds',/money|funds|misappropriat|withheld|refund/],['Negligence / incompetence',/neglig|incompet|missed deadline|failed to file/],['Delay / failure to act',/delay|inaction|no response/],['Overcharging / fee dispute',/fee|bill|overcharg|invoice/],['Conflict of interest',/conflict of interest|acting against/],['Breach of undertaking',/undertaking|promise/],['Failure to communicate',/communicat|not informed/]],hit=rules.find(x=>x[1].test(s)),priority=/urgent|evict|custody|limitation|detained|deadline/.test(s)?'High':'Normal';return{category:hit?.[0]||'Other',priority,triage_score:triageScore(d,priority),summary:'Initial complaint received. Officer review required.',rationale:'Rule-based fallback; configure GROQ_API_KEY for Groq AI classification.',confidence:.3,recommended_department:'Complaints Intake',next_steps:['Check completeness','Review supporting evidence','Determine appropriate next action'],ai_available:false};}
 function redactForAI(value){return clean(value,6000).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email redacted]').replace(/\b(?:0[17]\d{8}|\+254[17]\d{8})\b/g,'[phone redacted]').replace(/\b\d{7,8}\b/g,'[identifier redacted]');}
@@ -619,7 +622,7 @@ app.post('/api/public/track/:reference/ai-progress',trackingAuth,trackingAiLimit
  }catch(error){console.error('[public AI progress]',error.message);res.status(error.name==='TimeoutError'?504:502).json({error:'The AI progress evaluation could not be completed. Please try again.'});}
 });
 
-app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(Buffer.byteLength(pw,'utf8')>72||!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});if(u.must_change_password){const setup=await pool.query('SELECT expires_at,used_at FROM staff_password_setup_tokens WHERE staff_user_id=$1 ORDER BY created_at DESC LIMIT 1',[u.id]);if(setup.rowCount){const link=setup.rows[0],message=link.used_at?'Your staff account is still awaiting activation. Contact your administrator.':new Date(link.expires_at).getTime()<=Date.now()?'Your password setup link has expired. Contact your administrator for a fresh link.':'Your account is not activated. Open the secure password-setup link sent to your email before signing in.';return res.status(403).json({error:message});}}const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name,portal:'staff'},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role,must_change_password:!!u.must_change_password}});});
+app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(Buffer.byteLength(pw,'utf8')>72||!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});if(u.must_change_password){const setup=await pool.query('SELECT expires_at,used_at FROM staff_password_setup_tokens WHERE staff_user_id=$1 ORDER BY created_at DESC LIMIT 1',[u.id]);if(setup.rowCount){const link=setup.rows[0],message=link.used_at?'Your staff account is still awaiting activation. Contact your administrator.':new Date(link.expires_at).getTime()<=Date.now()?'Your password setup link has expired. Contact your administrator for a fresh link.':'Your account is not activated. Open the secure password-setup link sent to your email before signing in.';return res.status(403).json({error:message});}}await pool.query('UPDATE staff_users SET last_login_at=NOW() WHERE id=$1',[u.id]);const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name,portal:'staff',sv:Number(u.session_version||1)},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role,office:u.office,must_change_password:!!u.must_change_password}});});
 app.post('/api/auth/password-setup',staffPasswordSetupLimit,async(req,res)=>{
  const token=String(req.body?.token||'').trim(),newPassword=String(req.body?.new_password||'');
  if(!/^[A-Za-z0-9_-]{40,64}$/.test(token))return res.status(400).json({error:'The password setup link is invalid or has expired. Request a new link from your administrator.'});
@@ -631,7 +634,7 @@ app.post('/api/auth/password-setup',staffPasswordSetupLimit,async(req,res)=>{
   const pending=await client.query("SELECT t.id,t.staff_user_id,u.email,u.role,u.active FROM staff_password_setup_tokens t JOIN staff_users u ON u.id=t.staff_user_id WHERE t.token_hash=$1 AND t.used_at IS NULL AND t.expires_at>NOW() FOR UPDATE OF t,u",[tokenHash]);
   if(!pending.rowCount||!pending.rows[0].active){await client.query('ROLLBACK');return res.status(410).json({error:'This password setup link has expired or has already been used. Contact your administrator for a new link.'});}
   const account=pending.rows[0],passwordHash=await bcrypt.hash(newPassword,12);
-  await client.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE WHERE id=$1',[account.staff_user_id,passwordHash]);
+  await client.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE,session_version=session_version+1 WHERE id=$1',[account.staff_user_id,passwordHash]);
   await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[account.staff_user_id]);
   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_setup_completed','user',$2,$3,$4)",[account.staff_user_id,String(account.staff_user_id),req.ip,JSON.stringify({one_time_link:true})]);
   await client.query('COMMIT');
@@ -1105,7 +1108,7 @@ app.post('/api/staff/users/:id/password-setup/resend',auth,roles('admin'),async(
   const setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(token);
   await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE channel='email' AND LOWER(recipient)=LOWER($1) AND status IN ('queued','failed') AND subject IN ('Welcome to the Advocates Complaints Commission — your staff account','Your ACC staff account setup link has been reissued')",[user.email]);
   await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[user.id]);
-  await client.query("UPDATE staff_users SET password_hash=$2,must_change_password=TRUE WHERE id=$1",[user.id,await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12)]);
+  await client.query("UPDATE staff_users SET password_hash=$2,must_change_password=TRUE,session_version=session_version+1 WHERE id=$1",[user.id,await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12)]);
   await client.query("INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[user.id,tokenHash]);
   const subject='Your ACC staff account setup link has been reissued';
   const body=[
