@@ -648,7 +648,7 @@ app.post('/api/auth/change-password',auth,async(req,res)=>{
  if(!found.rowCount||!(await bcrypt.compare(currentPassword,found.rows[0].password_hash)))return res.status(400).json({error:'The current temporary password is incorrect.'});
  if(await bcrypt.compare(newPassword,found.rows[0].password_hash))return res.status(400).json({error:'Your new password must be different from the temporary password.'});
  const passwordHash=await bcrypt.hash(newPassword,12);
- await pool.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE WHERE id=$1',[req.user.id,passwordHash]);
+ await pool.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE,session_version=session_version+1 WHERE id=$1',[req.user.id,passwordHash]);
  await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_changed','user',$2,$3,$4)",[req.user.id,String(req.user.id),req.ip,JSON.stringify({forced_first_login:true})]);
  res.json({message:'Password changed successfully. Sign in with your new password.'});
 });
