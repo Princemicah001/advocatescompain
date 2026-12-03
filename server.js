@@ -204,12 +204,8 @@ async function extractDocumentText(document){
  const buffer=decryptFile(document);
  if(document.mime_type==='application/pdf')return extractPdfText(buffer,document.id);
  if(['image/jpeg','image/png','image/webp'].includes(document.mime_type)){
-  const dataUrl='data:'+document.mime_type+';base64,'+buffer.toString('base64');
-  const parsed=parseModelJson(await groqVision([
-   {type:'text',text:'Transcribe all readable text in this evidence image faithfully. Preserve reading order, headings, dates, names, reference numbers and paragraph breaks. Do not summarise or infer missing text. Return JSON with keys: text and document_type.'},
-   {type:'image_url',image_url:{url:dataUrl,detail:'high'}}
-  ],3500,30000));
-  return{text:clean(parsed.text,DOCUMENT_MAX_TEXT_CHARS),method:'Groq '+GROQ_VISION_MODEL,document_type:clean(parsed.document_type,100)};
+  const worker=await getTesseractWorker(),recognition=await worker.recognize(buffer);
+  return{text:clean(recognition.data?.text||'',DOCUMENT_MAX_TEXT_CHARS),method:'Tesseract.js local OCR'};
  }
  if(document.mime_type==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'){
   const mammoth=require('mammoth'),result=await mammoth.extractRawText({buffer});
@@ -304,14 +300,14 @@ async function classify(d){const narrative=redactForAI(d.s5_complaint_details||d
 const registerCaseWorkflow=require('./case-workflow');
 registerCaseWorkflow({app,pool,auth,roles,clean,audit,sendCaseEmail,enc,dec});
 const registerOperations=require('./operations');
-const operations=registerOperations({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson});
+const operations=registerOperations({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson,aiProcessingAllowed:externalAiProcessingApproved});
 const registerAdvocatePortal=require('./advocate-portal');
 registerAdvocatePortal({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,jwt,bcrypt,upload,validateUploads,encryptFile,decryptFile});
 const registerAgentPortal=require('./agent-portal');
-registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson,dec,sendCaseEmail});
+registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson,dec,sendCaseEmail,aiProcessingAllowed:externalAiProcessingApproved});
 const registerTestGenerator=require('./test-generator');
 registerTestGenerator({app,pool,auth,roles,audit});
-async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));await migrateLegacyNotificationBodies();const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');if(Buffer.byteLength(pw,'utf8')>72)throw Error('ADMIN_PASSWORD must not exceed bcrypt’s 72-byte password limit.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,active) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(email) DO NOTHING RETURNING id',[name,email,passwordHash,'admin']);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
+async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));await migrateLegacyNotificationBodies();const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');if(Buffer.byteLength(pw,'utf8')>72)throw Error('ADMIN_PASSWORD must not exceed bcrypt’s 72-byte password limit.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,active) VALUES($1,$2,$3,'admin','Administration',TRUE) ON CONFLICT(email) DO NOTHING RETURNING id',[name,email,passwordHash]);console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
 app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({status:'ok',database:'connected',ai:!!process.env.GROQ_API_KEY});}catch{s.status(503).json({status:'degraded',database:'unavailable',ai:!!process.env.GROQ_API_KEY});}});
 app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),validateUploads,async(req,res)=>{
  const files=req.files||{},front=files.front&&files.front[0],back=files.back&&files.back[0];
@@ -751,8 +747,9 @@ app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
   if(body.assigned_to!==undefined){
    if(!['admin','reviewer'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only a supervisor may assign a case.'});}
    if(body.assigned_to){
-    const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[body.assigned_to]);
-    if(!eligible.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Choose an active officer, investigator or reviewer.'});}
+    if(['Resolved','Closed','Withdrawn'].includes(current.status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'A concluded complaint cannot be reassigned.'});}
+    const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND office=$2 AND role IN ('officer','investigator') AND (role<>'investigator' OR office='Review & Investigations') FOR SHARE",[body.assigned_to,current.handling_office]);
+    if(!eligible.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Choose an active handler in the complaint’s current ACC division.'});}
    }
   }
   const sets=[],values=[];
@@ -822,11 +819,12 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   if(!['Acknowledged','Under review','Action taken','Declined','Approved'].includes(status))return res.status(400).json({error:'Choose a valid request outcome.'});
   if(response.length<10)return res.status(400).json({error:'Provide a public response of at least 10 characters.'});
   client=await pool.connect();await client.query('BEGIN');
-  const found=await client.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc,c.assigned_to FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1 FOR UPDATE OF r,c',[req.params.id]);
+  const found=await client.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc,c.assigned_to,c.handling_office FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1 FOR UPDATE OF r,c',[req.params.id]);
   if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'Public request not found.'});}
   const row=found.rows[0],supervisor=['admin','reviewer'].includes(req.user.role);
   if(!supervisor&&!['officer','investigator'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Your account cannot respond to case follow-up requests.'});}
-  if(!supervisor&&String(row.assigned_to||'')!==String(req.user.id)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'This request belongs to a case not assigned to your account.'});}
+  if(!supervisor&&(String(row.assigned_to||'')!==String(req.user.id)||String(row.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'This request belongs to a case outside your assignment or division.'});}
+  if(row.request_type==='withdrawal'&&status==='Approved'&&!supervisor){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only a supervisor may approve a withdrawal request.'});}
   const withdrawal=row.request_type==='withdrawal';
   if(['Action taken','Declined','Approved'].includes(row.status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This request has already received a final outcome.'});}
   if(withdrawal&&status==='Approved'&&['Resolved','Closed','Withdrawn'].includes(row.case_status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This case is already concluded and cannot be changed to withdrawn.'});}
@@ -835,7 +833,9 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   const form=dec(row.complaint_data_enc)||{},complainantEmail=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   await client.query('UPDATE case_public_requests SET status=$2,response_enc=$3,responded_by=$4,updated_at=NOW(),resolved_at=CASE WHEN $2 = ANY($5::text[]) THEN NOW() ELSE NULL END WHERE id=$1',[row.id,status,enc({response}),req.user.id,['Action taken','Declined','Approved']]);
   if(withdrawal&&status==='Approved'){
-   await client.query("UPDATE cases SET status='Withdrawn',updated_at=NOW(),resolved_at=NOW() WHERE id=$1",[row.case_id]);
+   await client.query("UPDATE cases SET status='Withdrawn',handling_office='Commission',assigned_to=NULL,updated_at=NOW(),resolved_at=NOW() WHERE id=$1",[row.case_id]);
+   await client.query("UPDATE case_tasks SET status='Cancelled',completed_at=NOW(),updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled')",[row.case_id]);
+   await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[row.case_id]);
    await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,row.case_status,'Withdrawn','Withdrawal request approved by an authorised staff member.']);
    await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','The complaint was marked withdrawn following approval of the complainant request.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id})]);
   }
@@ -1026,8 +1026,10 @@ function staffPasswordSetupBaseUrl(req){
 }
 function staffOffice(value,role){return clean(value,80)||(role==='admin'?'Administration':'Review & Investigations');}
 app.get('/api/staff/directory',auth,roles('admin','reviewer'),async(req,res)=>{
- const r=await pool.query("SELECT id,full_name,role,office,speciality,max_active_cases FROM staff_users WHERE active=TRUE AND role IN ('officer','investigator','reviewer') ORDER BY full_name");
- res.setHeader('Cache-Control','no-store, private');res.json({users:r.rows,offices:STAFF_OFFICES});
+ const caseRef=clean(req.query.case_id,80);let office=null;
+ if(caseRef){const found=await pool.query('SELECT handling_office FROM cases WHERE id::text=$1 OR reference=$1',[caseRef]);if(!found.rowCount)return res.status(404).json({error:'Case not found.'});office=found.rows[0].handling_office;}
+ const users=await pool.query("SELECT id,full_name,role,office,speciality,max_active_cases FROM staff_users WHERE active=TRUE AND role IN ('officer','investigator') AND ($1::text IS NULL OR office=$1) ORDER BY full_name",[office]);
+ res.setHeader('Cache-Control','no-store, private');res.json({users:users.rows,offices:STAFF_OFFICES,case_office:office});
 });
 app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{
  const r=await pool.query('SELECT u.id,u.full_name,u.email,u.role,u.active,u.must_change_password,u.office,u.supervisor_id,s.full_name supervisor_name,u.max_active_cases,u.speciality,u.created_at FROM staff_users u LEFT JOIN staff_users s ON s.id=u.supervisor_id ORDER BY u.office,u.full_name');
@@ -1036,7 +1038,7 @@ app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{
 app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
  const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),role=req.body.role,office=staffOffice(req.body.office,role),supervisorId=clean(req.body.supervisor_id,50)||null;
  if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Enter a valid name and email address, and choose a valid staff role.'});
- if(!STAFF_OFFICES.includes(office))return res.status(400).json({error:'Choose a valid office or division.'});
+ if(!STAFF_OFFICES.includes(office)||!((role==='admin'&&office==='Administration')||(role==='investigator'&&office==='Review & Investigations')||(role==='officer'&&['Registry & Intake','Review & Investigations','IHADR','Prosecution','Commission'].includes(office))||(role==='reviewer'&&['Review & Investigations','IHADR','Prosecution','Commission','Administration'].includes(office))))return res.status(400).json({error:'Choose an office appropriate to this staff role. Investigators are restricted to Review & Investigations.'});
  if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});
  const setupToken=crypto.randomBytes(32).toString('base64url');
  const unusablePassword=crypto.randomBytes(32).toString('hex');
@@ -1136,49 +1138,48 @@ app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
  try{
   client=await pool.connect();await client.query('BEGIN');
   const admins=await client.query("SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE");
-  const target=await client.query('SELECT id,role,active FROM staff_users WHERE id=$1 FOR UPDATE',[req.params.id]);
+  const target=await client.query('SELECT id,role,active,office FROM staff_users WHERE id=$1 FOR UPDATE',[req.params.id]);
   if(!target.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Staff account not found.'});}
   const current=target.rows[0],fields=[],values=[];
+  if(req.body.role!==undefined&&!['admin','officer','investigator','reviewer'].includes(req.body.role)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid staff role.'});}
+  if(req.body.role!==undefined&&req.params.id===req.user.id&&req.body.role!=='admin'){await client.query('ROLLBACK');return res.status(409).json({error:'You cannot demote your own administrator account.'});}
+  if(req.body.active!==undefined&&typeof req.body.active!=='boolean'){await client.query('ROLLBACK');return res.status(400).json({error:'Active must be true or false.'});}
+  if(req.body.active===false&&req.params.id===req.user.id){await client.query('ROLLBACK');return res.status(409).json({error:'You cannot deactivate your own administrator account.'});}
+  const nextRole=req.body.role||current.role,nextOffice=req.body.office!==undefined?staffOffice(req.body.office,nextRole):current.office;
+  const validPair=(nextRole==='admin'&&nextOffice==='Administration')||(nextRole==='investigator'&&nextOffice==='Review & Investigations')||(nextRole==='officer'&&['Registry & Intake','Review & Investigations','IHADR','Prosecution','Commission'].includes(nextOffice))||(nextRole==='reviewer'&&['Review & Investigations','IHADR','Prosecution','Commission','Administration'].includes(nextOffice));
+  if(!validPair){await client.query('ROLLBACK');return res.status(400).json({error:'The selected staff role and ACC division combination is not permitted.'});}
+  const accessChange=nextRole!==current.role||nextOffice!==current.office||req.body.active!==undefined;
+  if(accessChange){
+   const activeCases=await client.query("SELECT COUNT(*)::int count FROM cases WHERE assigned_to=$1 AND status NOT IN ('Resolved','Closed','Withdrawn')",[req.params.id]);
+   if(Number(activeCases.rows[0].count)>0){await client.query('ROLLBACK');return res.status(409).json({error:'Reassign this staff member’s active complaints before changing role, division or active status.'});}
+  }
   if((req.body.role!==undefined&&!['admin','reviewer'].includes(req.body.role))||req.body.active===false){
    const reports=await client.query('SELECT id FROM staff_users WHERE supervisor_id=$1 AND active=TRUE LIMIT 1',[req.params.id]);
-   if(reports.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Reassign this officer\'s direct reports before demoting or deactivating the supervisor.'});}
+   if(reports.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Reassign this supervisor’s direct reports before demotion or deactivation.'});}
   }
-  if(req.body.role!==undefined){
-   if(!['admin','officer','investigator','reviewer'].includes(req.body.role)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid staff role.'});}
-   if(req.params.id===req.user.id&&req.body.role!=='admin'){await client.query('ROLLBACK');return res.status(409).json({error:'You cannot remove administrator privileges from your own active session.'});}
-   values.push(req.body.role);fields.push('role=$'+values.length);
-  }
-  if(req.body.active!==undefined){
-   if(typeof req.body.active!=='boolean'){await client.query('ROLLBACK');return res.status(400).json({error:'Active must be true or false.'});}
-   if(req.params.id===req.user.id&&!req.body.active){await client.query('ROLLBACK');return res.status(409).json({error:'You cannot deactivate your own administrator account.'});}
-   values.push(req.body.active);fields.push('active=$'+values.length);
-  }
-  if(req.body.max_active_cases!==undefined){
-   const cap=Number(req.body.max_active_cases);
-   if(!Number.isInteger(cap)||cap<1||cap>200){await client.query('ROLLBACK');return res.status(400).json({error:'Case capacity must be a whole number from 1 to 200.'});}
-   values.push(cap);fields.push('max_active_cases=$'+values.length);
-  }
+  if(req.body.role!==undefined){values.push(req.body.role);fields.push('role=$'+values.length);}
+  if(req.body.active!==undefined){values.push(req.body.active);fields.push('active=$'+values.length);}
+  if(req.body.office!==undefined){values.push(nextOffice);fields.push('office=$'+values.length);}
+  if(req.body.max_active_cases!==undefined){const cap=Number(req.body.max_active_cases);if(!Number.isInteger(cap)||cap<1||cap>200){await client.query('ROLLBACK');return res.status(400).json({error:'Case capacity must be an integer from 1 to 200.'});}values.push(cap);fields.push('max_active_cases=$'+values.length);}
   if(req.body.speciality!==undefined){values.push(clean(req.body.speciality,180)||null);fields.push('speciality=$'+values.length);}
-  if(req.body.office!==undefined){const office=staffOffice(req.body.office,current.role);if(!STAFF_OFFICES.includes(office)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid office or division.'});}values.push(office);fields.push('office=$'+values.length);}
   if(req.body.supervisor_id!==undefined){
    const supervisorId=clean(req.body.supervisor_id,50)||null;
-   if(supervisorId===req.params.id){await client.query('ROLLBACK');return res.status(400).json({error:'A staff member cannot report to themselves.'});}
-   if(supervisorId){const supervisor=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer') FOR SHARE",[supervisorId]);if(!supervisor.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active administrator or supervisor.'});}}
+   if(supervisorId===req.params.id){await client.query('ROLLBACK');return res.status(400).json({error:'A staff member cannot supervise themselves.'});}
+   if(supervisorId){const sup=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer') FOR SHARE",[supervisorId]);if(!sup.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active administrator or reviewer.'});}
+    const cycle=await client.query("WITH RECURSIVE ancestors(id,supervisor_id) AS (SELECT id,supervisor_id FROM staff_users WHERE id=$1 UNION ALL SELECT u.id,u.supervisor_id FROM staff_users u JOIN ancestors a ON u.id=a.supervisor_id WHERE a.supervisor_id IS NOT NULL) SELECT 1 FROM ancestors WHERE id=$2 LIMIT 1",[supervisorId,req.params.id]);
+    if(cycle.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This reporting line would create a management cycle.'});}}
    values.push(supervisorId);fields.push('supervisor_id=$'+values.length);
   }
-  if(!fields.length){await client.query('ROLLBACK');return res.status(400).json({error:'No valid staff account changes supplied.'});}
-  const losesAdmin=current.active&&current.role==='admin'&&((req.body.role!==undefined&&req.body.role!=='admin')||(req.body.active===false));
-  if(losesAdmin&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be demoted or deactivated. Create another active administrator first.'});}
+  const losesAdmin=current.active&&current.role==='admin'&&((req.body.role!==undefined&&req.body.role!=='admin')||req.body.active===false);
+  if(losesAdmin&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be demoted or deactivated.'});}
+  if(!fields.length){await client.query('ROLLBACK');return res.status(400).json({error:'No staff account changes supplied.'});}
+  if(accessChange)fields.push('session_version=session_version+1');
   values.push(req.params.id);
-  const result=await client.query('UPDATE staff_users SET '+fields.join(',')+' WHERE id=$'+values.length+' RETURNING id,full_name,email,role,active,office,supervisor_id,max_active_cases,speciality',values);
-  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'staff.update','user',String(req.params.id),req.ip,JSON.stringify({before:current,after:result.rows[0],fields:Object.keys(req.body)})]);
-  await client.query('COMMIT');
-  res.json({user:result.rows[0]});
- }catch(error){
-  if(client){try{await client.query('ROLLBACK');}catch{}}
-  console.error('[staff account update]',error.message);
-  res.status(503).json({error:'The staff account could not be updated.'});
- }finally{if(client)client.release();}
+  const updated=await client.query('UPDATE staff_users SET '+fields.join(',')+' WHERE id=$'+values.length+' RETURNING id,full_name,email,role,active,office,supervisor_id,max_active_cases,speciality,session_version',values);
+  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'staff.update','user',String(req.params.id),req.ip,JSON.stringify({before:current,after:updated.rows[0],fields:Object.keys(req.body)})]);
+  await client.query('COMMIT');res.json({user:updated.rows[0]});
+ }catch(error){if(client){try{await client.query('ROLLBACK');}catch{}}console.error('[staff account update]',error.message);res.status(503).json({error:'The staff account could not be updated.'});}
+ finally{if(client)client.release();}
 });
 const PUBLIC_KENYA_COUNTIES = [
  'Mombasa','Kwale','Kilifi','Tana River','Lamu','Taita Taveta','Garissa','Wajir','Mandera','Marsabit',
