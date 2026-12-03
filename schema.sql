@@ -520,3 +520,53 @@ CREATE TABLE IF NOT EXISTS advocate_submission_documents (
 );
 CREATE INDEX IF NOT EXISTS advocate_submission_documents_idx
   ON advocate_submission_documents(submission_id,uploaded_at);
+
+-- Session revocation: every login token is bound to the live account version.
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+
+-- Human-governed IHADR workflow. AI may draft neutral administrative material only
+-- after the suitability decision and both parties' voluntary consent are recorded.
+CREATE TABLE IF NOT EXISTS case_adr_assessments (
+  case_id UUID PRIMARY KEY REFERENCES cases(id) ON DELETE CASCADE,
+  suitability_status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (suitability_status IN ('pending','approved','not_suitable')),
+  suitability_reason_enc TEXT,
+  suitability_approved_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  suitability_approved_at TIMESTAMPTZ,
+  complainant_consent BOOLEAN NOT NULL DEFAULT FALSE,
+  respondent_consent BOOLEAN NOT NULL DEFAULT FALSE,
+  complainant_consent_note_enc TEXT,
+  respondent_consent_note_enc TEXT,
+  complainant_consent_at TIMESTAMPTZ,
+  respondent_consent_at TIMESTAMPTZ,
+  session_at TIMESTAMPTZ,
+  agreement_status TEXT NOT NULL DEFAULT 'not_started'
+    CHECK (agreement_status IN ('not_started','scheduled','agreement_recorded','compliance_pending','complied','defaulted','unsuccessful')),
+  agreement_summary_enc TEXT,
+  compliance_due_at TIMESTAMPTZ,
+  compliance_note_enc TEXT,
+  updated_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_adr_status_idx ON case_adr_assessments(suitability_status,agreement_status,updated_at DESC);
+
+-- Final outcomes are recorded separately from workflow stage changes. AI cannot create
+-- or approve an outcome; a human decision-maker records the outcome and reasons.
+CREATE TABLE IF NOT EXISTS case_outcomes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  outcome_type TEXT NOT NULL CHECK (outcome_type IN (
+    'rejected_no_substance',
+    'outside_acc_mandate',
+    'no_misconduct_established',
+    'amicable_settlement_complied',
+    'tribunal_outcome_recorded',
+    'other_authorised_outcome'
+  )),
+  outcome_note_enc TEXT NOT NULL,
+  recorded_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_outcomes_case_idx ON case_outcomes(case_id,created_at DESC);
