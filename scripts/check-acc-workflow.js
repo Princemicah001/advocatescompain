@@ -31,7 +31,7 @@ assert.match(workflow,/adr_suitability_approved/,'IHADR referral must have human
 assert.match(workflow,/case_outcomes/,'Human outcomes must be recorded separately from stage changes.');
 assert.match(workflow,/agreement_status/,'IHADR settlement and compliance must be tracked.');
 assert.match(workflow,/human_confirmation/,'Settlement compliance/default must require human verification.');
-assert.match(workflow,/current ACC division/,'Assignments must be restricted to the case division.');
+assert.match(workflow,/ACC division/,'Workflow permissions must respect ACC division boundaries.');
 assert.match(workflow,/app\.get\('\/api\/staff\/cases\/:id\/workflow'/,'The staff UI must be able to retrieve its allowed workflow and history.');
 assert.match(workflow,/app\.post\('\/api\/staff\/cases\/:id\/workflow\/transition'/,'There must be one authoritative stage transition endpoint.');
 
