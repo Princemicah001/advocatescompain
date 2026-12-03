@@ -22,7 +22,7 @@ assert.match(security,/handling_office/,'Case access must be constrained by the 
 assert.match(security,/role IN \('officer','investigator'\)/,'Assignment must exclude administrator/reviewer accounts as case handlers.');
 assert.match(security,/active complaints before changing role, division or active status/,'Role/office/deactivation changes must be blocked while active cases are assigned.');
 assert.match(security,/last active administrator cannot be demoted or deactivated/,'The last active administrator must be protected.');
-assert.match(security,/management cycle/,'Supervisor reporting lines must not form cycles.');
+assert.match(security,/reporting line would create a cycle/,'Supervisor reporting lines must not form cycles.');
 
 assert.match(workflow,/const ALLOWED/,'Workflow stages must be explicitly enumerated.');
 assert.match(workflow,/function permitted/,'Allowed next steps must depend on role, case assignment and division.');
