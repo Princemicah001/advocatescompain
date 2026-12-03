@@ -589,6 +589,7 @@ app.post('/api/public/track/:reference/ai-progress',trackingAuth,trackingAiLimit
   const ref=trackingReference(req.params.reference);
   if(!ref)return res.status(400).json({error:'Enter a valid tracking reference.'});
   if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that you consent to an AI progress evaluation.'});
+  if(!externalAiProcessingApproved())return res.status(503).json({error:'AI progress evaluation is disabled until the controller approves the DPIA, processor arrangements, transfer safeguards and institutional use.'});
   if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI progress evaluation is not configured at the moment.'});
   const found=await pool.query('SELECT id,reference,status,category,summary,received_at,updated_at,assigned_to,complaint_data_enc FROM cases WHERE reference=$1',[ref]);
   if(!found.rowCount)return res.status(404).json({error:'No case was found for that tracking reference.'});
@@ -853,6 +854,7 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
 app.post('/api/staff/cases/:id/events',auth,async(req,res)=>{const c=await pool.query('SELECT id FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});const d=clean(req.body.description,1800);if(!d)return res.status(400).json({error:'Description required.'});const e=await pool.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5) RETURNING *',[c.rows[0].id,req.user.id,clean(req.body.event_type||'Officer note',80),d,JSON.stringify({visibility:'internal'})]);await audit(req,'case.event.create','case',c.rows[0].id);res.status(201).json({event:e.rows[0]});});
 app.post('/api/staff/cases/:id/ai-brief',auth,async(req,res)=>{
  if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that you are authorised to submit this case to the configured AI provider.'});
+ if(!externalAiProcessingApproved())return res.status(503).json({error:'External AI case processing is disabled until the production DPIA, processor agreement, transfer safeguards and institutional approval are complete.'});
  if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'Groq is not configured. Set GROQ_API_KEY in the server environment.'});
  const r=await pool.query('SELECT id,reference,category,complaint_data_enc FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);
  if(!r.rowCount)return res.status(404).json({error:'Case not found.'});
@@ -875,6 +877,7 @@ const CASE_AI_MODES={
 };
 app.post('/api/staff/cases/:id/ai-assistant',auth,rateLimit({windowMs:60000,limit:12,standardHeaders:true,legacyHeaders:false}),async(req,res)=>{
  try{
+  if(!externalAiProcessingApproved())return res.status(503).json({error:'External AI case processing is disabled until the production DPIA, processor agreement, transfer safeguards and institutional approval are complete.'});
   if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'AI casework is unavailable. Configure GROQ_API_KEY in Render.'});
   if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that you are authorised to submit this case and available evidence to the configured AI provider.'});
   const mode=clean(req.body.mode||'ask',32),config=CASE_AI_MODES[mode];
