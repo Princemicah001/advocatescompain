@@ -20,25 +20,27 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Public and staff reporting maps render all 47 Kenyan county boundaries from a locally served TopoJSON asset. County markers use geographic centroids and are sized by recorded complaint volume. Boundary source: DebunkTech Kenya Map (MIT licence).
 
 ### Case management
-- Staff authentication using bcrypt password hashes and signed JWTs.
-- Roles: admin, officer, investigator and reviewer.
+- Staff authentication using bcrypt password hashes and signed JWTs bound to a live session version. Role, office or account-state changes revoke existing staff tokens. Access is scoped to assigned cases in the user's current ACC division.
+- Roles: admin, reviewer, officer and investigator. Administrators manage accounts and configuration; reviewers supervise and approve routing/decisions; officers handle assigned division work; investigators conduct assigned investigative work. Advocate access remains a separate external portal identity, not a staff role.
 - Case register with search, status/priority filters, operational scoring, structured stage transitions, case tasks, due-date reminders, workload-based assignment recommendations and operational reports.
 - Unified Commission dashboard at `/staff`: case register and casework share one sign-in and navigation with operational KPIs, monthly trends, county/category analytics, case-stage distribution charts, officer workload, task queues, scoring, email retry, legal research and staff account management. Stage changes require an on-page reason and create a durable complainant email notification in the same database transaction. `/operations` redirects into the unified dashboard (the embedded operations view is internal).
 - Case detail view, encrypted complaint payload and encrypted evidence files, case history, assignment, internal notes, public progress updates and review of complainant follow-up / withdrawal requests.
-- ACC-oriented status progression: Received → Under review → Awaiting response → Investigation → IHADR / reconciliation or Prosecution / Disciplinary Committee referral → Resolved / Closed. The internal status values 'ADR review' and 'Tribunal referral' are retained for compatibility, while the interface explains the corresponding ACC division.
-- Audit log for sign-in, case views, updates and AI brief generation.
-- Admin API for creating staff users.
+- ACC-aligned division workflow: Registry receives and opens the file; Review & Investigations assesses the complaint, obtains the advocate's explanation where appropriate and completes the investigation; a human supervisor records whether the file is closed, referred to IHADR or referred to Prosecution; IHADR records invitations, attendance, executed agreement and compliance; an unsuccessful IHADR process or a verified default moves to Prosecution; the Tribunal outcome and final closure are separately recorded. IHADR is a conditional branch, never a compulsory stage for every complaint. Workflow steps are based on ACC's published process and still require institutional validation before production use.
+- Auditable stage history with actor, timestamp and reason; division hand-off clears the former assignment and requires a new supervisor-approved assignment in the destination division.
+- Separate IHADR participation, session, settlement and compliance records. A settlement is not treated as complied with until an authorised human officer records evidence; a failed process/default must be recorded before Prosecution referral.
+- Structured human-recorded outcomes and reasons; AI cannot make legal findings, determine misconduct, close complaints or approve a settlement.
+- Admin API for creating staff users using single-use password setup links, role/office validation, last-admin protection, supervisor-line cycle prevention and session revocation.
 
 ### Groq AI
-- Groq Chat Completions API for complaint category, priority and administrative triage recommendations.
-- Groq vision model `qwen/qwen3.8-27b` for ID and consented image-evidence OCR, using the existing `GROQ_API_KEY`.
+- Groq Chat Completions API for complaint category, priority and administrative triage recommendations. In production, all remote AI processing is blocked unless `AI_EXTERNAL_PROCESSING_APPROVED=true` is explicitly set after the controller has completed the DPIA, processor due diligence/contract, transfer assessment and institutional authorisation. The default is disabled.
+- Evidence image OCR uses local Tesseract.js. Optional remote ID image extraction uses Groq vision model `qwen/qwen3.8-27b` only when the complainant explicitly opts in and production external AI processing is approved.
 - Officer-facing AI case brief and casework assistant, including a Kenyan legal issue-analysis mode that retrieves only human-verified legal-source records and constrains citations to those supplied sources.
 - Case-grounded AI casework assistant with five workflows: ask questions about a case, build an administrative action plan, review extracted evidence, build an event chronology, and draft neutral correspondence for officer approval.
 - The assistant uses the encrypted complaint record, recorded case events and available extracted evidence. It redacts contact details and common identity-number patterns before sending context to Groq, labels source references, and says when the file does not contain an answer.
-- Each case-specific AI operation requires an explicit officer confirmation before material is sent to the configured Groq provider; the confirmation is recorded with the encrypted interaction. The existing AI brief action uses the same confirmation.
+- Each case-specific AI operation requires an officer to confirm authority to use the configured processor, and production processing is additionally blocked by the deployment-level approval gate above. The officer checkbox is an operational authorisation check, not a substitute for a lawful basis, a DPIA, a data-processing agreement or data-subject rights.
 - AI prompts and responses are encrypted at rest in `ai_case_interactions`; staff member, mode, timestamp and source manifest are available in the case's AI history and audit trail. AI does not change case status, assign officers or send correspondence automatically.
-- AI outputs are recommendations. The system does not determine liability, decide ADR suitability, issue sanctions or file tribunal charges.
-- If GROQ_API_KEY is absent, complaint intake uses a rules-based fallback and the AI brief endpoint returns 503.
+- AI outputs are recommendations. AI-assisted IHADR wording is limited to neutral administrative invitations for low-priority files only after a supervisor has approved the IHADR referral and separately enabled that limited feature. A human officer reviews and sends every draft. AI does not mediate, negotiate, propose settlement terms, decide ADR suitability, determine liability, issue sanctions or file tribunal charges.
+- If GROQ_API_KEY is absent or production external AI processing is not approved, complaint intake uses a rules-based fallback and remote case AI endpoints are disabled. Local document OCR remains available.
 
 ## Technology
 - Node.js 20+
@@ -60,8 +62,9 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
    - JWT_SECRET (at least 32 characters; use a cryptographically random value)
    - APP_ENCRYPTION_KEY (64 hexadecimal characters; generate with: openssl rand -hex 32)
    - ADMIN_EMAIL and a strong ADMIN_PASSWORD
-   - GROQ_API_KEY and optionally GROQ_MODEL
-   - `GROQ_API_KEY` and optionally `GROQ_VISION_MODEL=qwen/qwen3.8-27b` for image OCR
+   - GROQ_API_KEY and optionally GROQ_MODEL (optional for local/demo use)
+   - GROQ_VISION_MODEL only for optional remote ID image OCR
+   - Keep AI_EXTERNAL_PROCESSING_APPROVED=false unless the production DPIA, processor due diligence/contract, international-transfer safeguards and institutional authorisation have been approved
 7. Start with: npm start
 
 The server runs on port 3000 by default. The database schema is applied automatically at startup. The initial admin user is created once if the configured email does not already exist.
@@ -78,9 +81,9 @@ The server runs on port 3000 by default. The database schema is applied automati
 4. Build command: npm install
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
-7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD and GROQ_API_KEY. Optional vision/OCR settings: `GROQ_VISION_MODEL`, `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
+7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL and ADMIN_PASSWORD. Keep AI_EXTERNAL_PROCESSING_APPROVED=false until ACC/OAG has approved the DPIA, processor agreement, data-transfer safeguards and use of the selected AI provider. When approved, set it explicitly to true and configure GROQ_API_KEY. Optional vision/OCR settings: `GROQ_VISION_MODEL`, `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
 8. Add RESEND_API_KEY, RESEND_FROM_EMAIL, RESEND_FROM_NAME, PUBLIC_APP_URL and optionally COMMISSION_NOTIFICATION_EMAIL in Render. Set RESEND_FROM_EMAIL to a sender on the verified Resend domain, for example notifications@advocatescomplain.lexshub.xyz. Set COMMISSION_NOTIFICATION_EMAIL to the mailbox that should receive public escalations and withdrawal requests; when blank, ADMIN_EMAIL is used. The application calls Resend over HTTPS and does not use SMTP. Do not add a second SPF record; use the exact DNS records shown for the sending domain in Resend.
-9. Deploy and confirm /api/health returns database connected and AI enabled.
+9. Deploy and confirm /api/health returns database connected. AI may correctly report disabled while the production approval gate is false.
 
 Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
 
