@@ -243,47 +243,77 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   catch(error){console.error('[case assignment email]',error.message);}
   res.json({assigned_to:assigned,email:mail});
  });
- app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer'),async(req,res)=>{
+ app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
   const to=clean(req.body.to_status,40),reason=clean(req.body.reason,1200);
   if(reason.length<10)return res.status(400).json({error:'Record a reason of at least ten characters for the stage transition.'});
-  const client=await pool.connect();let committed=false,caseEmail=null,notificationId=null,emailSubject=null,emailBody=null,reference=null,from=null,updated=null,isDemoCase=false;
+  const client=await pool.connect();let caseEmail=null,notificationId=null,emailSubject=null,updated=null,from=null,reference=null,isDemoCase=false,handoff=false;
   try{
    await client.query('BEGIN');
    const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
-   const current=found.rows[0];from=current.status;isDemoCase=!!current.is_demo_data;
-   if(!ALLOWED_TRANSITIONS[from]?.includes(to)){await client.query('ROLLBACK');return res.status(409).json({error:'This case-stage transition is not permitted. Current stage: '+from+'.'});}
-   const changed=await client.query("UPDATE cases SET status=$1,handling_office=$2,updated_at=NOW(),resolved_at=CASE WHEN $1 IN ('Resolved','Closed','Withdrawn') THEN NOW() ELSE NULL END WHERE id=$3 AND status=$4 RETURNING id,reference,status,handling_office,updated_at,resolved_at",[to,officeForWorkflowStage(to),current.id,from]);
-   if(!changed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'The case stage changed before this update could be saved. Refresh and review the current record.'});}
-   updated=changed.rows[0];reference=current.reference;
+   const current=found.rows[0];from=current.status;reference=current.reference;isDemoCase=!!current.is_demo_data;
+   if(!allowedTransitionsForUser(current,req.user).includes(to)){await client.query('ROLLBACK');return res.status(403).json({error:'This next step is not permitted for your role, assignment or ACC division.'});}
+   const supervisor=isSupervisor(req.user);
+   if(to==='ADR review'){
+    const adrReason=clean(req.body.adr_suitability_reason,1800);
+    if(!supervisor||req.body.adr_suitability_approved!==true||adrReason.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'A reviewer must record and approve the reasons for referring the complaint to IHADR.'});}
+    await client.query("INSERT INTO case_adr_assessments(case_id,suitability_status,suitability_reason_enc,suitability_approved_by,suitability_approved_at,updated_by) VALUES($1,'approved',$2,$3,NOW(),$3) ON CONFLICT(case_id) DO UPDATE SET suitability_status='approved',suitability_reason_enc=EXCLUDED.suitability_reason_enc,suitability_approved_by=EXCLUDED.suitability_approved_by,suitability_approved_at=NOW(),updated_by=EXCLUDED.updated_by,updated_at=NOW()",[current.id,enc({reason:adrReason}),req.user.id]);
+   }
+   if(from==='ADR review'&&to==='Tribunal referral'){
+    const adr=await client.query("SELECT agreement_status FROM case_adr_assessments WHERE case_id=$1 FOR UPDATE",[current.id]);
+    if(!adr.rowCount||!['defaulted','unsuccessful'].includes(adr.rows[0].agreement_status)){await client.query('ROLLBACK');return res.status(409).json({error:'IHADR must record an unsuccessful process or verified settlement default before Prosecution referral.'});}
+   }
+   let outcomeType=clean(req.body.outcome_type,60),outcomeNote=clean(req.body.outcome_note,2200);
+   if(to==='Resolved'){
+    const expected=from==='ADR review'?'amicable_settlement_complied':from==='Tribunal referral'?'tribunal_outcome_recorded':'';
+    if(!expected||outcomeType!==expected||outcomeNote.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the applicable human-approved settlement or Tribunal outcome and reasons before resolving.'});}
+    if(from==='ADR review'){
+     const adr=await client.query("SELECT agreement_status FROM case_adr_assessments WHERE case_id=$1 FOR UPDATE",[current.id]);
+     if(!adr.rowCount||adr.rows[0].agreement_status!=='complied'){await client.query('ROLLBACK');return res.status(409).json({error:'IHADR can resolve a complaint only after settlement compliance has been verified and recorded.'});}
+    }
+   }
+   if(to==='Closed'&&from!=='Resolved'){
+    const allowedOutcomes=['rejected_no_substance','outside_acc_mandate','no_misconduct_established','other_authorised_outcome'];
+    if(!supervisor||!allowedOutcomes.includes(outcomeType)||outcomeNote.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'A reviewer must record an authorised closure outcome and written reasons.'});}
+   }
+   if(to==='Closed'&&from==='Resolved'){
+    const prior=await client.query('SELECT id FROM case_outcomes WHERE case_id=$1 ORDER BY created_at DESC LIMIT 1',[current.id]);
+    if(!prior.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'A substantive human-recorded outcome is required before final closure.'});}
+   }
+   if(to==='Resolved'||(to==='Closed'&&from!=='Resolved')){
+    await client.query('INSERT INTO case_outcomes(case_id,outcome_type,outcome_note_enc,recorded_by) VALUES($1,$2,$3,$4)',[current.id,outcomeType,enc({note:outcomeNote}),req.user.id]);
+   }
+   const nextOffice=officeForWorkflowStage(to);handoff=nextOffice!==String(current.handling_office||'');
+   const changed=await client.query("UPDATE cases SET status=$1,handling_office=$2,assigned_to=CASE WHEN $5 THEN NULL ELSE assigned_to END,updated_at=NOW(),resolved_at=CASE WHEN $1 IN ('Resolved','Closed','Withdrawn') THEN NOW() ELSE NULL END WHERE id=$3 AND status=$4 RETURNING id,reference,status,handling_office,assigned_to,updated_at,resolved_at",[to,nextOffice,current.id,from,handoff]);
+   if(!changed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'The case changed before this action could be saved. Refresh and review the record.'});}
+   updated=changed.rows[0];
    await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[current.id,req.user.id,from,to,reason]);
-   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Status changed',$3,$4)",[current.id,req.user.id,'Stage changed from '+from+' to '+to+'. '+reason,JSON.stringify({from,to,reason})]);
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Status changed',$3,$4)",[current.id,req.user.id,'Stage changed from '+from+' to '+to+'. '+reason,JSON.stringify({from,to,reason,visibility:'internal'})]);
+   if(handoff){
+    if(current.assigned_to)await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND recipient=(SELECT email FROM staff_users WHERE id=$2) AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[current.id,current.assigned_to]);
+    await client.query("UPDATE case_tasks SET assigned_to=NULL,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled')",[current.id]);
+    await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Division handoff',$3,$4)",[current.id,req.user.id,'Complaint routed to '+nextOffice+'. It is awaiting a new supervisor-approved assignment.',JSON.stringify({from_office:current.handling_office,to_office:nextOffice,from_assigned_to:current.assigned_to||null,visibility:'internal'})]);
+   }
    for(const [title,description,type] of (WORKFLOW_TASKS[to]||[])){
     await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[current.id,title,description,type,workflowStage(to),req.user.id]);
    }
-   const auditDetails=JSON.stringify({from,to});
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.workflow.transition','case',String(current.id),req.ip,auditDetails]);
-   try{
-    const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
-    if(!current.is_demo_data&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
-     caseEmail=email;emailSubject='Case stage update — '+reference;
-     emailBody='The recorded status of your complaint '+reference+' has changed from '+from+' to '+to+'.\n\nThis is an administrative status notification only and is not a determination on the merits. Sign in to the secure tracking portal with your reference and email verification code to view published updates.';
-     const queued=await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[current.id,caseEmail,emailSubject,enc({body:emailBody})]);
-     notificationId=queued.rows[0].id;
-    }
-   }catch(error){console.error('[workflow email recipient/outbox]',error.message);throw error;}
-   await client.query('COMMIT');committed=true;
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.workflow.transition','case',String(current.id),req.ip,JSON.stringify({from,to,from_office:current.handling_office,to_office:nextOffice,handoff,outcome_type:outcomeType||null})]);
+   const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
+   if(!isDemoCase&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    caseEmail=email;emailSubject='Case stage update — '+reference;
+    const emailBody='The recorded status of your complaint '+reference+' has changed from '+from+' to '+to+'.\n\nThis is an administrative status notification only, not a determination of the complaint. Use your case reference and email verification code to view published progress in the secure tracking portal.';
+    const queued=await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[current.id,email,emailSubject,enc({body:emailBody})]);
+    notificationId=queued.rows[0].id;
+   }
+   await client.query('COMMIT');
   }catch(error){
-   if(!committed){try{await client.query('ROLLBACK');}catch{}}
+   try{await client.query('ROLLBACK');}catch{}
    console.error('[workflow transition]',error.message);
-   return res.status(500).json({error:'The workflow transition could not be saved.'});
+   return res.status(503).json({error:'The workflow transition could not be saved.'});
   }finally{client.release();}
-  let complainantNotification={sent:false,queued:false,reason:isDemoCase?'Synthetic demonstration records do not receive outbound email.':caseEmail?'The notification could not be confirmed. Check the email queue.':'No valid complainant email address is recorded.'};
-  if(caseEmail){
-   try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,emailSubject,'',notificationId);}
-   catch(error){console.error('[workflow email]',error.message);complainantNotification={sent:false,queued:true,reason:'The status change was saved. Email delivery is pending retry; check the email queue.'};}
-  }
-  res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,complainant_notification:complainantNotification});
+  let complainantNotification={sent:false,queued:false,reason:isDemoCase?'Synthetic demonstration records do not receive outbound email.':caseEmail?'Email delivery is pending.':'No valid complainant email address is recorded.'};
+  if(caseEmail){try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,emailSubject,'',notificationId);}catch(error){console.error('[workflow email]',error.message);}}
+  res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,handoff_required:handoff,complainant_notification:complainantNotification});
  });
  app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
   try{
