@@ -262,6 +262,10 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
     if(!isSupervisor(req.user)||req.body.adr_suitability_approved!==true||adrReason.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'A supervisor must record and approve the reasons for referring the complaint to IHADR.'});}
     await client.query("INSERT INTO case_adr_assessments(case_id,suitability_status,suitability_reason_enc,suitability_approved_by,suitability_approved_at,updated_by) VALUES($1,'approved',$2,$3,NOW(),$3) ON CONFLICT(case_id) DO UPDATE SET suitability_status='approved',suitability_reason_enc=EXCLUDED.suitability_reason_enc,suitability_approved_by=EXCLUDED.suitability_approved_by,suitability_approved_at=NOW(),updated_by=EXCLUDED.updated_by,updated_at=NOW()",[current.id,enc({reason:adrReason}),req.user.id]);
    }
+   if(from==='ADR review'&&to==='Tribunal referral'){
+    const adr=await client.query("SELECT agreement_status FROM case_adr_assessments WHERE case_id=$1 FOR UPDATE",[current.id]);
+    if(!adr.rowCount||!['defaulted','unsuccessful'].includes(adr.rows[0].agreement_status)){await client.query('ROLLBACK');return res.status(409).json({error:'IHADR must record a failed process or a verified settlement default before referral to Prosecution.'});}
+   }
    let outcomeType=clean(req.body.outcome_type,60),outcomeNote=clean(req.body.outcome_note,2200);
    if(to==='Resolved'){
     const expected=from==='ADR review'?'amicable_settlement_complied':from==='Tribunal referral'?'tribunal_outcome_recorded':'';
@@ -333,6 +337,17 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const current=await client.query('SELECT * FROM case_adr_assessments WHERE case_id=$1 FOR UPDATE',[c.id]);
    if(!current.rowCount||current.rows[0].suitability_status!=='approved'){await client.query('ROLLBACK');return res.status(409).json({error:'A supervisor-approved IHADR referral is required first.'});}
    const prior=current.rows[0],changes=[];
+   const isSupervisorAccount=isSupervisor(req.user);
+   if(req.body.ai_drafting_approved!==undefined){
+    if(!isSupervisorAccount){await client.query('ROLLBACK');return res.status(403).json({error:'Only an administrator or reviewer may approve AI-assisted IHADR drafting.'});}
+    if(typeof req.body.ai_drafting_approved!=='boolean'){await client.query('ROLLBACK');return res.status(400).json({error:'AI drafting approval must be true or false.'});}
+    const casePriority=await client.query('SELECT priority FROM cases WHERE id=$1',[c.id]);
+    if(req.body.ai_drafting_approved&&(casePriority.rows[0]?.priority!=='Low'||prior.suitability_status!=='approved')){await client.query('ROLLBACK');return res.status(409).json({error:'AI drafting can only be enabled by a supervisor for an approved, low-priority IHADR matter.'});}
+    prior.ai_drafting_approved=req.body.ai_drafting_approved;
+    prior.ai_drafting_approved_by=req.body.ai_drafting_approved?req.user.id:null;
+    prior.ai_drafting_approved_at=req.body.ai_drafting_approved?new Date():null;
+    changes.push('ai_drafting_approved');
+   }
    for(const party of ['complainant','respondent']){
     const key=party+'_consent',noteKey=party+'_consent_note';
     if(req.body[key]!==undefined){
@@ -344,6 +359,17 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
      prior[key]=req.body[key];
      if(note)prior[party+'_consent_note_enc']=enc({note});
      prior[party+'_consent_at']=req.body[key]?new Date():null;
+    }
+   }
+   for(const party of ['complainant','respondent']){
+    const key=party+'_participation_status';
+    if(req.body[key]!==undefined){
+     const state=clean(req.body[key],20),allowed=['pending','invited','accepted','declined','attended','absent'];
+     if(!allowed.includes(state)){await client.query('ROLLBACK');return res.status(400).json({error:'Choose a valid party participation state.'});}
+     if(!isSupervisorAccount&&req.user.role!=='officer'){await client.query('ROLLBACK');return res.status(403).json({error:'Only the assigned IHADR officer or a supervisor may record party participation.'});}
+     if(state==='attended'&&!prior.session_at&&!req.body.session_at){await client.query('ROLLBACK');return res.status(409).json({error:'Record the IHADR session date before marking a party as attended.'});}
+     if(prior[key]!==state)changes.push(key);
+     prior[key]=state;
     }
    }
    if(req.body.session_at!==undefined){
@@ -362,9 +388,12 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
     };
     if(!allowed[prior.agreement_status]?.includes(next)){await client.query('ROLLBACK');return res.status(409).json({error:'That IHADR agreement step is not permitted from the current step.'});}
     const summary=clean(req.body.agreement_summary,1800),compliance=clean(req.body.compliance_note,1800);
-    if(['agreement_recorded','compliance_pending'].includes(next)&&summary.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the agreement or compliance arrangement in sufficient detail.'});}
-    if(['complied','defaulted','unsuccessful'].includes(next)&&compliance.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the verified compliance result or reason the process did not succeed.'});}
+    if(next==='scheduled'&&(!['invited','accepted'].includes(prior.complainant_participation_status)||!['invited','accepted'].includes(prior.respondent_participation_status))){await client.query('ROLLBACK');return res.status(409).json({error:'Record that both parties have been invited or have acknowledged the IHADR session before marking it scheduled.'});}
+    if(next==='agreement_recorded'&&(!prior.session_at||prior.complainant_participation_status!=='attended'||prior.respondent_participation_status!=='attended')){await client.query('ROLLBACK');return res.status(409).json({error:'Record the session date and the attendance of both parties before recording an agreement.'});}
+    if(['agreement_recorded','compliance_pending'].includes(next)&&summary.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the executed agreement or compliance arrangement in sufficient detail.'});}
+    if(['complied','defaulted','unsuccessful'].includes(next)&&compliance.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the verified compliance result or the reason IHADR was unsuccessful.'});}
     if(['complied','defaulted'].includes(next)&&req.body.human_confirmation!==true){await client.query('ROLLBACK');return res.status(400).json({error:'A human officer must confirm the compliance or default evidence.'});}
+    if(next==='defaulted'&&(!prior.compliance_due_at||new Date(prior.compliance_due_at).getTime()>Date.now())){await client.query('ROLLBACK');return res.status(409).json({error:'A settlement default cannot be recorded before the recorded compliance date has passed.'});}
     if(summary)prior.agreement_summary_enc=enc({summary});
     if(compliance)prior.compliance_note_enc=enc({note:compliance});
     prior.agreement_status=next;
@@ -376,10 +405,10 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
     prior.compliance_due_at=date;changes.push('compliance_due_at');
    }
    if(!changes.length){await client.query('ROLLBACK');return res.status(400).json({error:'No IHADR updates were supplied.'});}
-   const saved=await client.query("UPDATE case_adr_assessments SET complainant_consent=$2,respondent_consent=$3,complainant_consent_note_enc=$4,respondent_consent_note_enc=$5,complainant_consent_at=$6,respondent_consent_at=$7,session_at=$8,agreement_status=$9,agreement_summary_enc=$10,compliance_due_at=$11,compliance_note_enc=$12,updated_by=$13,updated_at=NOW() WHERE case_id=$1 RETURNING case_id,suitability_status,complainant_consent,respondent_consent,complainant_consent_at,respondent_consent_at,session_at,agreement_status,compliance_due_at,updated_at",
-    [c.id,prior.complainant_consent,prior.respondent_consent,prior.complainant_consent_note_enc,prior.respondent_consent_note_enc,prior.complainant_consent_at,prior.respondent_consent_at,prior.session_at,prior.agreement_status,prior.agreement_summary_enc,prior.compliance_due_at,prior.compliance_note_enc,req.user.id]);
-   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'IHADR record updated',$3,$4)",[c.id,req.user.id,'IHADR consent, scheduling or agreement progress was updated.',JSON.stringify({fields:changes,agreement_status:prior.agreement_status,party_consent:{complainant:prior.complainant_consent,respondent:prior.respondent_consent}})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.adr.update','case',String(c.id),req.ip,JSON.stringify({fields:changes,agreement_status:prior.agreement_status})]);
+   const saved=await client.query("UPDATE case_adr_assessments SET complainant_consent=$2,respondent_consent=$3,complainant_consent_note_enc=$4,respondent_consent_note_enc=$5,complainant_consent_at=$6,respondent_consent_at=$7,complainant_participation_status=$8,respondent_participation_status=$9,session_at=$10,agreement_status=$11,agreement_summary_enc=$12,compliance_due_at=$13,compliance_note_enc=$14,ai_drafting_approved=$15,ai_drafting_approved_by=$16,ai_drafting_approved_at=$17,updated_by=$18,updated_at=NOW() WHERE case_id=$1 RETURNING case_id,suitability_status,suitability_reason_enc,complainant_consent,respondent_consent,complainant_participation_status,respondent_participation_status,session_at,agreement_status,agreement_summary_enc,compliance_due_at,ai_drafting_approved,ai_drafting_approved_at,updated_at",
+    [c.id,prior.complainant_consent,prior.respondent_consent,prior.complainant_consent_note_enc,prior.respondent_consent_note_enc,prior.complainant_consent_at,prior.respondent_consent_at,prior.complainant_participation_status,prior.respondent_participation_status,prior.session_at,prior.agreement_status,prior.agreement_summary_enc,prior.compliance_due_at,prior.compliance_note_enc,prior.ai_drafting_approved,prior.ai_drafting_approved_by,prior.ai_drafting_approved_at,req.user.id]);
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'IHADR record updated',$3,$4)",[c.id,req.user.id,'IHADR participation, scheduling or agreement progress was updated.',JSON.stringify({fields:changes,agreement_status:prior.agreement_status,participation:{complainant:prior.complainant_participation_status,respondent:prior.respondent_participation_status},ai_drafting_approved:prior.ai_drafting_approved})]);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.adr.update','case',String(c.id),req.ip,JSON.stringify({fields:changes,agreement_status:prior.agreement_status,ai_drafting_approved:prior.ai_drafting_approved})]);
    await client.query('COMMIT');
    res.json({adr:saved.rows[0],message:'IHADR progress saved. The record does not itself constitute a settlement or legal determination.'});
   }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[IHADR update]',error.message);res.status(503).json({error:'The IHADR record could not be updated.'});}
