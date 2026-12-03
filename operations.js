@@ -386,18 +386,17 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
      compliance_pending:['complied','defaulted'],
      complied:[],defaulted:[],unsuccessful:[]
     };
-    if(!allowed[prior.agreement_status]?.includes(next)){await client.query('ROLLBACK');return res.status(409).json({error:'That IHADR agreement step is not permitted from the current step.'});}
     const summary=clean(req.body.agreement_summary,1800),compliance=clean(req.body.compliance_note,1800);
-    if(next==='scheduled'&&(!['invited','accepted'].includes(prior.complainant_participation_status)||!['invited','accepted'].includes(prior.respondent_participation_status))){await client.query('ROLLBACK');return res.status(409).json({error:'Record that both parties have been invited or have acknowledged the IHADR session before marking it scheduled.'});}
-    if(next==='agreement_recorded'&&(!prior.session_at||prior.complainant_participation_status!=='attended'||prior.respondent_participation_status!=='attended')){await client.query('ROLLBACK');return res.status(409).json({error:'Record the session date and the attendance of both parties before recording an agreement.'});}
-    if(['agreement_recorded','compliance_pending'].includes(next)&&summary.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the executed agreement or compliance arrangement in sufficient detail.'});}
-    if(['complied','defaulted','unsuccessful'].includes(next)&&compliance.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the verified compliance result or the reason IHADR was unsuccessful.'});}
-    if(['complied','defaulted'].includes(next)&&req.body.human_confirmation!==true){await client.query('ROLLBACK');return res.status(400).json({error:'A human officer must confirm the compliance or default evidence.'});}
-    if(next==='defaulted'&&(!prior.compliance_due_at||new Date(prior.compliance_due_at).getTime()>Date.now())){await client.query('ROLLBACK');return res.status(409).json({error:'A settlement default cannot be recorded before the recorded compliance date has passed.'});}
+    if(next!==prior.agreement_status&&!allowed[prior.agreement_status]?.includes(next)){await client.query('ROLLBACK');return res.status(409).json({error:'That IHADR agreement step is not permitted from the current step.'});}
+    if(next!==prior.agreement_status&&next==='scheduled'&&(!['invited','accepted'].includes(prior.complainant_participation_status)||!['invited','accepted'].includes(prior.respondent_participation_status))){await client.query('ROLLBACK');return res.status(409).json({error:'Record that both parties have been invited or have acknowledged the IHADR session before marking it scheduled.'});}
+    if(next!==prior.agreement_status&&next==='agreement_recorded'&&(!prior.session_at||prior.complainant_participation_status!=='attended'||prior.respondent_participation_status!=='attended')){await client.query('ROLLBACK');return res.status(409).json({error:'Record the session date and the attendance of both parties before recording an agreement.'});}
+    if(next!==prior.agreement_status&&['agreement_recorded','compliance_pending'].includes(next)&&summary.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the executed agreement or compliance arrangement in sufficient detail.'});}
+    if(next!==prior.agreement_status&&['complied','defaulted','unsuccessful'].includes(next)&&compliance.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the verified compliance result or the reason IHADR was unsuccessful.'});}
+    if(next!==prior.agreement_status&&['complied','defaulted'].includes(next)&&req.body.human_confirmation!==true){await client.query('ROLLBACK');return res.status(400).json({error:'A human officer must confirm the compliance or default evidence.'});}
+    if(next!==prior.agreement_status&&next==='defaulted'&&(!prior.compliance_due_at||new Date(prior.compliance_due_at).getTime()>Date.now())){await client.query('ROLLBACK');return res.status(409).json({error:'A settlement default cannot be recorded before the recorded compliance date has passed.'});}
     if(summary)prior.agreement_summary_enc=enc({summary});
     if(compliance)prior.compliance_note_enc=enc({note:compliance});
-    prior.agreement_status=next;
-    changes.push('agreement_status');
+    if(next!==prior.agreement_status){prior.agreement_status=next;changes.push('agreement_status');}
    }
    if(req.body.compliance_due_at!==undefined){
     const date=req.body.compliance_due_at?new Date(req.body.compliance_due_at):null;
