@@ -11,10 +11,12 @@ const schema=read('schema.sql');
 const staff=read('staff.html');
 
 assert.match(server,/registerStaffSecurity/,'Server must register staff security before protected routes.');
+assert.match(server,/payload\.sv[\s\S]*?user\.session_version/,'Every staff API must reject JWTs issued before a password or access change.');
 assert.match(server,/registerCaseWorkflow/,'Server must register the formal case workflow module.');
 assert.match(server,/AI_EXTERNAL_PROCESSING_APPROVED/,'Production external AI processing must be explicitly enabled.');
-assert.match(server,/portal:'staff',sv:Number\(u\.session_version\|\|1\)/,'Staff login tokens must carry the live session version.');
-assert.match(server,/must_change_password=FALSE,session_version=session_version\+1/,'Password setup/change must revoke old staff tokens.');
+assert.match(server,/const sessionVersion=Number\(user\.session_version\|\|1\)[\s\S]*?portal:'staff',sv:sessionVersion/,'Staff login tokens must carry the live session version loaded for that account.');
+assert.match(server,/must_change_password=FALSE,session_version=COALESCE\(session_version,1\)\+1[\s\S]*?password_reset_completed/,'Password reset must activate the account and revoke old staff tokens.');
+assert.match(server,/must_change_password=FALSE,session_version=session_version\+1/,'Authenticated password changes must revoke old staff tokens.');
 
 assert.match(security,/payload\.sv/,'Staff authorisation must check the session version.');
 assert.match(security,/current\.session_version/,'Staff authorisation must compare the live session version.');
