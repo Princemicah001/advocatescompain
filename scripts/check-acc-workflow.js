@@ -105,4 +105,28 @@ assert.doesNotMatch(operations,/SELECT u\.full_name,u\.role,u\.max_active_cases/
 assert.match(agent,/aiProcessingAllowed/,'Agent AI routes must respect the external processing gate.');
 assert.match(agent,/human_approved/,'AI-assisted IHADR correspondence must require human approval.');
 
+
+ // Digital office: milestone gates, physical work, intake, custody and task accountability.
+ assert.ok(workflow.includes("required=TRUE AND status NOT IN ('completed','not_applicable')"),'A stage cannot advance while required milestones are open.');
+ assert.ok(workflow.includes("case_handoffs"),'Division transitions and staff reassignment must create formal handover records.');
+ assert.ok(digitalOffice.includes("case_milestone_events"),'Milestone changes need a separate event ledger.');
+ assert.ok(digitalOffice.includes("case_manual_intakes"),'Registry must distinguish incoming submissions from complaint files.');
+ assert.ok(digitalOffice.includes("case_manual_intake_documents"),'Scanned incoming material must remain attached to its intake record until classification.');
+ assert.ok(digitalOffice.includes("attachIntakeDocuments"),'Registry scans must be linked to the one permanent complaint file after classification.');
+ assert.ok(digitalOffice.includes("case_file_movements"),'Physical file retrieval and custody must be traceable.');
+ assert.ok(digitalOffice.includes("case_evidence_items"),'Physical exhibits need an item-level register.');
+ assert.ok(digitalOffice.includes("case_evidence_transfers"),'Evidence custody transfer must require a separate outgoing release and incoming receipt.');
+ assert.ok(digitalOffice.includes("does not itself perform or replace the physical or official action"),'Digital records must not be represented as performing physical or official acts.');
+ assert.ok(digitalOffice.includes("Only the recorded physical custodian or a supervisor"),'Evidence events must be restricted to authorised custodians or supervisors.');
+ assert.ok(agentUi.includes("Handover queue") && agentUi.includes("Incoming register"),'Agents must have handover and Registry intake workspaces.');
+ assert.ok(agentUi.includes("Physical evidence register and chain of custody"),'Agents must record physical exhibits and custody.');
+ assert.ok(agentUi.includes("Submit proof for review"),'Agents must submit milestone evidence for separate supervisor review.');
+ assert.ok(staff.includes("verifyCaseMilestone") && staff.includes("returnMilestoneForCorrection"),'Supervisors must verify or return milestone evidence.');
+ assert.ok(workflow.includes("Submitted for review") && workflow.includes("case_task_events"),'Tasks must have an auditable submit/review/accept lifecycle.');
+ assert.ok(workflow.includes("Only a supervisor may accept or cancel a task"),'Officers cannot self-accept or self-cancel assigned tasks.');
+ assert.ok(server.includes("Case assignment must use the supervisor-approved assignment workflow"),'Generic case edits must not bypass assignment handovers.');
+ assert.ok(server.includes("Case stages can only change through the audited workflow transition"),'Generic case edits must not bypass stage milestone gates.');
+ assert.ok(workflow.includes("commission_final_closure_review"),'Resolved matters must be handed to Commission for final closure review.');
+ assert.ok(!operations.includes("/workflow/transition"),'There must be only one authoritative case transition route.');
+
 process.stdout.write('ACC workflow and security regression checks passed.\n');
