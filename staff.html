@@ -432,12 +432,28 @@ async function loadCases(){try{
 function debouncedSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{page=1;loadCases();},300)}function changePage(n){page=Math.min(pages,Math.max(1,page+n));loadCases();}
 function renderCaseTasks(tasks,caseId){
  const rows=Array.isArray(tasks)?tasks:[],complete=rows.filter(t=>t.status==='Completed').length,percent=rows.length?Math.round(complete/rows.length*100):0;
- return '<div class="section"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3>Work progress</h3><b>'+complete+'/'+rows.length+' completed</b></div><div style="height:7px;background:#e8ecec;border-radius:8px;overflow:hidden;margin:10px 0 14px"><div style="width:'+percent+'%;height:100%;background:#27634a"></div></div>'+(rows.length?rows.map(t=>'<article style="padding:10px 0;border-top:1px solid #e7e9e8;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center"><div><b style="font-size:13px">'+esc(t.title)+'</b><div class="sub">'+esc(t.assigned_name||'Unassigned')+' · '+(t.due_at?'Due '+new Date(t.due_at).toLocaleDateString():'No due date')+'</div></div><select aria-label="Update task status" onchange="updateCaseTask(\''+esc(t.id)+'\',this.value,\''+esc(caseId)+'\')">'+['Open','In progress','Blocked','Completed','Cancelled'].map(x=>'<option '+(x===t.status?'selected':'')+'>'+x+'</option>').join('')+'</select></article>').join(''):'<p class="sub">No tasks have been generated for this case yet.</p>')+'</div>';
+ const cards=rows.map(t=>{
+  const final=['Completed','Cancelled'].includes(t.status);
+  const options=t.status==='Submitted for review'?['Submitted for review','Completed','Blocked','Cancelled']:['Open','In progress','Blocked','Submitted for review','Cancelled'];
+  const history=(t.event_history||[]).slice(-4).reverse().map(e=>'<p class="sub">'+new Date(e.created_at).toLocaleString()+' · '+esc(e.actor_name||'Staff')+' · '+esc(e.event_type.replaceAll('_',' '))+' · '+esc((e.from_status||'—')+' → '+(e.to_status||'—'))+(e.details?' · '+esc(e.details):'')+'</p>').join('');
+  const controls=final?'<p class="sub">'+esc(t.status)+(t.verified_by_name?' · verified by '+esc(t.verified_by_name):'')+(t.verification_note?' · '+esc(t.verification_note):'')+'</p>':
+   '<label class="field"><span class="sub">Task action</span><select id="case-task-status-'+esc(t.id)+'">'+options.map(v=>'<option value="'+esc(v)+'" '+(v===t.status?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>'+
+   '<label class="field"><span class="sub">Work performed / supervisory review note</span><textarea id="case-task-note-'+esc(t.id)+'" maxlength="3000" placeholder="Record the work, supporting proof or reason for correction"></textarea></label>'+
+   '<label class="field"><span class="sub">Deliverable reference / physical locator</span><input id="case-task-ref-'+esc(t.id)+'" maxlength="240" placeholder="Report, minutes, official receipt or physical file location"></label>'+
+   '<label class="field"><span class="sub">Optional case document ID</span><input id="case-task-doc-'+esc(t.id)+'" maxlength="80" placeholder="ID of an attached document in this complaint"></label>'+
+   '<button class="btn secondary" onclick="updateCaseTask(\''+esc(t.id)+'\',\''+esc(caseId)+'\')">Save and record task decision</button>';
+  return '<article style="padding:12px 0;border-top:1px solid #e7e9e8"><div style="display:flex;justify-content:space-between;gap:10px"><div><b style="font-size:13px">'+esc(t.title)+'</b><div class="sub">'+esc(t.assigned_name||'Unassigned')+' · '+(t.due_at?'Due '+new Date(t.due_at).toLocaleDateString():'No due date')+'</div></div><span class="pill">'+esc(t.status)+'</span></div>'+(t.completion_note?'<p class="sub">Submitted work: '+esc(t.completion_note)+'</p>':'')+(t.deliverable_filename?'<p class="sub">Deliverable: '+esc(t.deliverable_filename)+'</p>':'')+controls+(history?'<div class="source"><b>Task audit history</b>'+history+'</div>':'')+'</article>';
+ }).join('');
+ return '<div class="section"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3>Work progress and verification</h3><b>'+complete+'/'+rows.length+' completed</b></div><div style="height:7px;background:#e8ecec;border-radius:8px;overflow:hidden;margin:10px 0 14px"><div style="width:'+percent+'%;height:100%;background:#27634a"></div></div>'+(rows.length?cards:'<p class="sub">No tasks have been generated for this case yet.</p>')+'</div>';
 }
-async function updateCaseTask(taskId,status,caseId){
- try{await api('/staff/tasks/'+encodeURIComponent(taskId),{method:'PATCH',body:JSON.stringify({status})});await openCase(caseId);await loadAll();toast('Task progress updated.','success');}
+async function updateCaseTask(taskId,caseId){
+ const status=$('case-task-status-'+taskId)?.value||'',note=$('case-task-note-'+taskId)?.value.trim()||'';
+ const payload={status,note,completion_reference:$('case-task-ref-'+taskId)?.value.trim()||'',deliverable_document_id:$('case-task-doc-'+taskId)?.value.trim()||null};
+ if(['Submitted for review','Completed','Blocked','Cancelled'].includes(status)&&note.length<12)return toast('Record a factual note or reason before saving.','error');
+ try{await api('/staff/tasks/'+encodeURIComponent(taskId),{method:'PATCH',body:JSON.stringify(payload)});await openCase(caseId);await loadAll();toast(status==='Completed'?'Task accepted and verified.':'Task decision recorded.','success');}
  catch(error){toast(error.message,'error');}
 }
+
 async function assignCaseFromDrawer(caseId){
  const select=$('assignOfficer');if(!select)return;
  const next=select.value,current=select.dataset.currentAssignee||'';
