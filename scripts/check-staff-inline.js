@@ -127,7 +127,7 @@ assert.match(server, /crypto\.randomInt\(100000,1000000\)/,
 
 const staff = read('staff.html');
 const operations = read('operations.html');
-const operationsJs = read('operations.js');
+const workflowJs = read('case-workflow.js');
 assert.match(operations, /ACCCountyMap\.render\('countyMap'/,
   'The operations dashboard must render the shared local county map.');
 assert.match(operations, /id="countyReportDetails" open/,
@@ -135,16 +135,16 @@ assert.match(operations, /id="countyReportDetails" open/,
 assert.doesNotMatch(operations, /unpkg\.com\/leaflet|cdn\.jsdelivr\.net\/npm\/(topojson-client|d3-geo)/,
   'The operations map must not rely on third-party map libraries.');
 
-assert.match(operationsJs, /complainant_notification/,
+assert.match(workflowJs, /complainant_notification/,
   'Workflow transitions must return complainant email delivery status.');
-assert.match(operationsJs, /Case stage update — /,
+assert.match(workflowJs, /Case stage update — /,
   'Every formal workflow transition must queue a complainant status email.');
-assert.match(operationsJs, /INSERT INTO notifications\(case_id,recipient,subject,body,body_enc,channel,status\)/,
+assert.match(workflowJs, /INSERT INTO notifications\\(case_id,recipient,subject,body,body_enc,channel,status\\)/,
   'The complainant email must be placed in the durable outbox in the same transaction as the stage change.');
-assert.match(operationsJs, /!current\.is_demo_data/,
+assert.match(workflowJs, /if\(!isDemo&&/,
   'Synthetic demonstration cases must never send email to fictional recipients.');
-const workflowStart = operationsJs.indexOf("app.post('/api/staff/cases/:id/workflow/transition'");
-assert.ok(operationsJs.indexOf('INSERT INTO notifications(case_id,recipient', workflowStart) < operationsJs.indexOf("await client.query('COMMIT')", workflowStart),
+const workflowStart = workflowJs.indexOf("app.post('/api/staff/cases/:id/workflow/transition'");
+assert.ok(workflowJs.indexOf('INSERT INTO notifications(case_id,recipient', workflowStart) < workflowJs.indexOf("await client.query('COMMIT')", workflowStart),
   'The complainant notification must be queued before the workflow transaction commits.');
 assert.match(landing, /id="publicDemoCases"/,
   'The public dashboard must disclose how many synthetic demo cases are included.');
