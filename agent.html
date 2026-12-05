@@ -387,7 +387,7 @@ function renderOfficeRegister(data,docs,caseId){
   const docOptions='<option value="">No scanned document selected</option>'+(docs||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.filename)+'</option>').join('');
   return '<article class="doc"><div class="row"><strong>'+esc(m.title)+'</strong><span class="tag '+(m.status==='completed'?'done':'')+'">'+esc(m.status.replaceAll('_',' '))+'</span></div><p class="muted">'+esc(m.division)+' · '+esc(m.stage)+' · '+esc(m.completion_mode.replaceAll('_',' '))+(m.required?' · Required':' · Optional')+'</p>'+(terminal?'<p class="muted">'+(m.verified_by_name?'Verified by '+esc(m.verified_by_name):'Supervisor decision recorded')+'</p>':
   '<div class="field"><label>What actually happened? (minimum 20 characters)</label><textarea id="ms-note-'+esc(m.id)+'" maxlength="3000" placeholder="Record the action taken and where its proof can be found."></textarea></div>'+
-  '<div class="field"><label>Actual date and time</label><input id="ms-date-'+esc(m.id)+'" type="datetime-local" value="'+localInputDate(m.occurred_at)+'"></div>'+
+  '<div class="field"><label>Actual date and time</label><input id="ms-date-'+esc(m.id)+'" type="datetime-local" value="'+(m.occurred_at?localInputDate(m.occurred_at):'')+'"></div>'+
   '<div class="field"><label>Physical location / venue</label><input id="ms-location-'+esc(m.id)+'" maxlength="240" value="'+esc(m.location||'')+'"></div>'+
   '<div class="field"><label>Official reference / filing number</label><input id="ms-ref-'+esc(m.id)+'" maxlength="180" value="'+esc(m.external_reference||'')+'"></div>'+
   '<div class="field"><label>Physical locator / original record location</label><input id="ms-locator-'+esc(m.id)+'" maxlength="240" value="'+esc(m.physical_locator||'')+'"></div>'+
@@ -395,7 +395,14 @@ function renderOfficeRegister(data,docs,caseId){
   '<div class="row"><button class="btn secondary" onclick="startMilestone(\''+esc(m.id)+'\')">Start / continue</button><button class="btn" onclick="submitMilestone(\''+esc(m.id)+'\')">Submit proof for review</button></div>')+'</article>';
  }).join(''):'<p class="muted">No stage milestones are configured.</p>';
  const recordHtml=records.length?records.map(r=>'<article class="event"><strong>'+esc(r.record_type.replaceAll('_',' '))+'</strong><p>'+esc(r.summary||'')+'</p><p>'+fmtDate(r.occurred_at)+' · '+esc(r.location||'No venue recorded')+' · '+esc(r.official_reference||'No external reference')+'</p></article>').join(''):'<p class="muted">No physical/manual office actions recorded yet.</p>';
- const movementHtml=moves.length?moves.map(m=>'<article class="doc"><strong>'+esc(m.movement_type.replaceAll('_',' '))+' · '+esc(m.status)+'</strong><p class="muted">'+esc(m.from_location||'Unknown')+' → '+esc(m.to_location||'Unknown')+' · '+fmtDate(m.occurred_at)+'</p></article>').join(''):'<p class="muted">No physical file movements recorded.</p>';
+ const movementHtml=moves.length?moves.map(m=>{
+  const controls=[];
+  if(m.status==='requested'&&(currentUser?.office==='Registry & Intake'||['admin','reviewer'].includes(currentUser?.role)))controls.push('<button class="btn secondary" onclick="updateFileMovement(\''+esc(m.id)+'\',\'released\')">Record Registry release</button>');
+  if(['released','in_transit'].includes(m.status))controls.push('<button class="btn" onclick="updateFileMovement(\''+esc(m.id)+'\',\'received\')">Confirm physical receipt</button>');
+  if(m.status==='released')controls.push('<button class="btn secondary" onclick="updateFileMovement(\''+esc(m.id)+'\',\'in_transit\')">Record in transit</button>');
+  if(m.status==='received')controls.push('<button class="btn secondary" onclick="updateFileMovement(\''+esc(m.id)+'\',\'returned\')">Record return</button><button class="btn secondary" onclick="updateFileMovement(\''+esc(m.id)+'\',\'shelved\')">Record shelving</button>');
+  return '<article class="doc"><strong>'+esc(m.movement_type.replaceAll('_',' '))+' · '+esc(m.status)+'</strong><p class="muted">'+esc(m.from_location||'Unknown')+' → '+esc(m.to_location||'Unknown')+' · '+fmtDate(m.occurred_at)+'</p>'+(controls.length?'<div class="field"><label>Actual receiving / return location (required when receiving, returning or shelving)</label><input id="movement-location-'+esc(m.id)+'" maxlength="240" placeholder="Desk, shelf, cabinet, officer or office"></div><div class="row">'+controls.join('')+'</div>':'')+'</article>';
+ }).join(''):'<p class="muted">No physical file movements recorded.</p>';
  const handoffHtml=handoffs.length?handoffs.map(h=>'<article class="doc"><strong>'+esc(h.from_office||'')+' → '+esc(h.to_office)+'</strong><p class="muted">'+esc(h.status.replaceAll('_',' '))+' · '+fmtDate(h.created_at)+'</p></article>').join(''):'<p class="muted">No formal handovers recorded.</p>';
  return '<section class="section"><h3>Milestones and mandatory human actions</h3><p class="muted">Milestones do not perform physical acts. Officers record what occurred; formal, in-person, external and filing milestones require supporting references and supervisory verification before they can be completed.</p>'+milestoneHtml+'</section>'+
  '<section class="section"><h3>Record an office action</h3><form onsubmit="recordOfficeAction(event,\''+esc(caseId)+'\')"><div class="field"><label>Action type</label><select id="officeRecordType"><option value="physical_meeting">Physical meeting</option><option value="interview">Interview</option><option value="witness_statement">Witness statement</option><option value="evidence_received">Evidence received</option><option value="evidence_inspection">Evidence inspection</option><option value="site_visit">Site visit</option><option value="adr_session">IHADR session</option><option value="conciliation_session">Conciliation session</option><option value="court_filing">Court / Tribunal filing</option><option value="tribunal_hearing">Tribunal hearing</option><option value="official_correspondence">Official correspondence</option><option value="manual_report">Manual report received</option><option value="telephone_call">Telephone call</option><option value="other">Other official action</option></select></div>'+
@@ -441,6 +448,12 @@ async function uploadCaseEvidence(id){
   const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'The files could not be uploaded.');
   host.textContent=(data.documents?.length||files.length)+' file(s) added to the digital case file.';await openCase(id);
  }catch(error){host.textContent=error.message;}
+}
+async function updateFileMovement(id,status){
+ const location=$('movement-location-'+id)?.value.trim()||'';
+ if(['received','returned','shelved'].includes(status)&&!location)return toast('Record the actual physical location before confirming receipt, return or shelving.');
+ try{await api('/staff/file-movements/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status,location})});toast('Physical file custody movement recorded.');await openCase(currentCase.id);}
+ catch(error){toast(error.message);}
 }
 async function requestFileMovement(id){
  const from=$('fileMoveFrom')?.value.trim()||'',to=$('fileMoveTo')?.value.trim()||'';
