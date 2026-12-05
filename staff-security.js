@@ -1,7 +1,7 @@
 'use strict';
 
 module.exports=function registerStaffSecurity({
- app,pool,auth,roles,clean,audit,queueEmailNotification,sendCaseEmail,bcrypt,crypto,staffPasswordSetupBaseUrl
+ app,pool,auth,roles,clean,audit,queueEmailNotification,sendCaseEmail,bcrypt,crypto,staffPasswordSetupBaseUrl,staffPasswordResetEmail
 }){
  const offices=['Registry & Intake','Review & Investigations','IHADR','Prosecution','Commission','Administration'];
  const validPair=(role,office)=>{
@@ -96,7 +96,7 @@ module.exports=function registerStaffSecurity({
   const name=clean(req.body?.name,150),email=clean(req.body?.email,180).toLowerCase(),role=clean(req.body?.role,20),office=clean(req.body?.office,80)||(role==='admin'?'Administration':'Review & Investigations'),supervisorId=clean(req.body?.supervisor_id,50)||null;
   if(!name||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!validPair(role,office))return res.status(400).json({error:'Enter a valid name and email, and choose a permitted role and ACC division.'});
   if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});
-  const client=await pool.connect();let notificationId=null,createdUser=null,subject='',body='';
+  const client=await pool.connect();let notificationId=null,createdUser=null,subject='',body='',html='';
   try{
    await client.query('BEGIN');
    let supervisorName='Not assigned';
@@ -106,16 +106,15 @@ module.exports=function registerStaffSecurity({
     supervisorName=sup.rows[0].full_name;
    }
    const token=crypto.randomBytes(32).toString('base64url'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');
-   const unusablePassword=crypto.randomBytes(32).toString('hex');
-   const inserted=await client.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id,must_change_password) VALUES($1,$2,$3,$4,$5,$6,TRUE) RETURNING id,full_name,email,role,active,office,supervisor_id',[name,email,await bcrypt.hash(unusablePassword,12),role,office,supervisorId]);
+   const initialRandomPassword=crypto.randomBytes(48).toString('base64url');
+   const inserted=await client.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id,must_change_password) VALUES($1,$2,$3,$4,$5,$6,TRUE) RETURNING id,full_name,email,role,active,office,supervisor_id',[name,email,await bcrypt.hash(initialRandomPassword,12),role,office,supervisorId]);
    createdUser=inserted.rows[0];
-   const base=staffPasswordSetupBaseUrl(req),setupUrl=base+'/password-setup?token='+encodeURIComponent(token),signIn=base+(['officer','investigator'].includes(role)?'/agent':'/staff');
+   const base=staffPasswordSetupBaseUrl(req),resetUrl=base+'/password-reset?token='+encodeURIComponent(token),signInUrl=base+(['officer','investigator'].includes(role)?'/agent':'/staff');
    await client.query("INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[createdUser.id,tokenHash]);
-   const roleLabel={admin:'Platform administrator',reviewer:'Supervisor / reviewer',officer:'Case officer',investigator:'Investigator'}[role];
-   subject='Welcome to the Advocates Complaints Commission — staff account setup';
-   body=['Dear '+name,'','Your staff account has been created.','Role: '+roleLabel,'ACC division: '+office,'Reports to: '+supervisorName,'','Create a strong unique password using this one-time link: '+setupUrl,'The link expires in 24 hours and can be used once. Do not share it.','Sign in after setting your password: '+signIn,'','Your role and division determine which complaints and tools you can access. Use Commission data only for authorised duties.','', 'Advocates Complaints Commission'].join('\n');
-   const queued=await queueEmailNotification(client,null,email,subject,body);notificationId=queued.rows[0].id;
-   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.create','user',$2,$3,$4)",[req.user.id,String(createdUser.id),req.ip,JSON.stringify({role,office,supervisor_id:supervisorId,setup_link_issued:true})]);
+   const mail=staffPasswordResetEmail({name,email,role,office,supervisorName,resetUrl,signInUrl,mode:'welcome'});
+   subject=mail.subject;body=mail.text;html=mail.html;
+   const queued=await queueEmailNotification(client,null,email,subject,body,html);notificationId=queued.rows[0].id;
+   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.create','user',$2,$3,$4)",[req.user.id,String(createdUser.id),req.ip,JSON.stringify({role,office,supervisor_id:supervisorId,password_reset_link_issued:true})]);
    await client.query('COMMIT');
    setImmediate(()=>sendCaseEmail(null,email,subject,body,notificationId).catch(e=>console.error('[staff welcome email]',e.message)));
    res.status(201).json({user:createdUser,email:{status:'queued',provider_configured:!!(process.env.RESEND_API_KEY&&process.env.RESEND_FROM_EMAIL)}});
@@ -179,5 +178,34 @@ module.exports=function registerStaffSecurity({
   }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[staff update]',error.message);res.status(503).json({error:'Staff account could not be updated.'});}
   finally{client.release();}
  });
+  app.delete('/api/staff/users/:id',secureAuth,roles('admin'),async(req,res)=>{
+   const targetId=clean(req.params.id,50);
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetId))return res.status(400).json({error:'A valid staff account ID is required.'});
+   if(String(targetId)===String(req.user.id))return res.status(409).json({error:'You cannot delete the administrator account currently in use.'});
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const admins=await client.query("SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE");
+    const found=await client.query('SELECT id,full_name,email,role,active,office,supervisor_id FROM staff_users WHERE id=$1 FOR UPDATE',[targetId]);
+    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Staff account not found.'});}
+    const target=found.rows[0];
+    if(target.active&&target.role==='admin'&&admins.rowCount<=1){await client.query('ROLLBACK');return res.status(409).json({error:'The last active administrator cannot be deleted. Create another active administrator first.'});}
+    const assigned=await client.query("SELECT COUNT(*)::int AS count FROM cases WHERE assigned_to=$1 AND status NOT IN ('Resolved','Closed','Withdrawn')",[targetId]);
+    if(Number(assigned.rows[0].count)>0){await client.query('ROLLBACK');return res.status(409).json({error:'Reassign this staff member’s active complaints before deleting the account.'});}
+    const reports=await client.query('SELECT COUNT(*)::int AS count FROM staff_users WHERE supervisor_id=$1',[targetId]);
+    if(Number(reports.rows[0].count)>0){await client.query('ROLLBACK');return res.status(409).json({error:'Reassign this staff member’s direct reports before deleting the account.'});}
+    await client.query("UPDATE case_tasks SET assigned_to=NULL,status='Cancelled',updated_at=NOW() WHERE assigned_to=$1 AND status NOT IN ('Completed','Cancelled')",[targetId]);
+    await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE channel='email' AND LOWER(recipient)=LOWER($1) AND status IN ('queued','failed') AND subject ILIKE '%password%'",[target.email]);
+    await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.delete','user',$2,$3,$4)",[req.user.id,String(targetId),req.ip,JSON.stringify({deleted_staff:{full_name:target.full_name,email:target.email,role:target.role,office:target.office,active:target.active}})]);
+    await client.query('DELETE FROM staff_users WHERE id=$1',[targetId]);
+    await client.query('COMMIT');
+    res.json({deleted:true,message:'Staff account permanently deleted. Historical case and audit records were retained where supported.'});
+   }catch(error){
+    try{await client.query('ROLLBACK');}catch{}
+    console.error('[staff delete]',error.message);
+    if(error.code==='23503')return res.status(409).json({error:'This account is still referenced by records that must be reassigned before deletion.'});
+    res.status(503).json({error:'The staff account could not be deleted.'});
+   }finally{client.release();}
+  });
  return secureAuth;
 };
