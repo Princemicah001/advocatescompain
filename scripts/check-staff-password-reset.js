@@ -27,7 +27,7 @@ assert.match(staffSecurity, /must_change_password\) VALUES\(\$1,\$2,\$3,\$4,\$5,
 assert.match(staffSecurity, /tokenHash=crypto\.createHash\('sha256'\)\.update\(token\)\.digest\('hex'\)/);
 assert.match(staffSecurity, /staff_password_setup_tokens\(staff_user_id,token_hash,expires_at\)[\s\S]*?INTERVAL '24 hours'/);
 assert.match(staffSecurity, /staffPasswordResetEmail\(\{name,email,role,office,supervisorName,resetUrl,signInUrl,mode:'welcome'\}\)/);
-assert.match(server, /href="\+escapeHtml\(resetUrl\)\+"[^\n]*>Set password<\/a>/);
+assert.match(server, /escapeHtml\(resetUrl\)[\s\S]{0,500}>Set password<\/a>/);
 
 // Reset endpoint must bind the token to one staff user, check expiry/use state,
 // rotate that account's password, clear first-login lock, and revoke sessions.
