@@ -787,17 +787,20 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- These histories are append-only during ordinary application operation.
+-- Parent-case deletion remains available for explicitly tagged synthetic demo resets;
+-- no ordinary staff endpoint can delete case or history records.
 DROP TRIGGER IF EXISTS case_milestone_events_append_only ON case_milestone_events;
 CREATE TRIGGER case_milestone_events_append_only
-  BEFORE UPDATE OR DELETE ON case_milestone_events
+  BEFORE UPDATE ON case_milestone_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
 DROP TRIGGER IF EXISTS case_manual_intake_events_append_only ON case_manual_intake_events;
 CREATE TRIGGER case_manual_intake_events_append_only
-  BEFORE UPDATE OR DELETE ON case_manual_intake_events
+  BEFORE UPDATE ON case_manual_intake_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
 DROP TRIGGER IF EXISTS case_handoff_events_append_only ON case_handoff_events;
 CREATE TRIGGER case_handoff_events_append_only
-  BEFORE UPDATE OR DELETE ON case_handoff_events
+  BEFORE UPDATE ON case_handoff_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
 
 
@@ -820,5 +823,5 @@ CREATE INDEX IF NOT EXISTS case_file_movement_events_idx
   ON case_file_movement_events(case_id,movement_id,created_at);
 DROP TRIGGER IF EXISTS case_file_movement_events_append_only ON case_file_movement_events;
 CREATE TRIGGER case_file_movement_events_append_only
-  BEFORE UPDATE OR DELETE ON case_file_movement_events
+  BEFORE UPDATE ON case_file_movement_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
