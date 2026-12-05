@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 
 const server = fs.readFileSync('server.js', 'utf8');
-const operations = fs.readFileSync('operations.js', 'utf8');
+const workflow = fs.readFileSync('case-workflow.js', 'utf8');
 const agent = fs.readFileSync('agent-portal.js', 'utf8');
 const advocate = fs.readFileSync('advocate-portal.js', 'utf8');
 
@@ -27,11 +27,14 @@ assert.match(server, /SELECT COUNT\(\*\)::int count FROM cases '\+where/);
 assert.match(agent, /roles\("officer","investigator"\)/);
 assert.match(agent, /WHERE c\.assigned_to=\$1/);
 
-// Task list, creation and updates must all enforce assignment ownership.
-assert.match(operations, /if\(!\['admin','reviewer'\]\.includes\(req\.user\.role\)\)\{vals\.push\(req\.user\.id\);where\.push\('c\.assigned_to=\$'\+vals\.length\);where\.push\('\(t\.assigned_to=\$'\+vals\.length\+' OR t\.assigned_to IS NULL\)'\);\}/);
-assert.match(operations, /JOIN cases c ON c\.id=t\.case_id[\s\S]*?\+\(where\.length\?'WHERE '\+where\.join\(' AND '\):''\)/);
-assert.match(operations, /You may create tasks only for cases assigned to you/);
-assert.match(operations, /You may update only tasks for cases assigned to you/);
+// Task list, creation and updates must all enforce current case, division and assignment ownership.
+assert.match(workflow, /if\(!supervisor\(req\.user\)\)\{[\s\S]*?c\.assigned_to=\$\+values\.length[\s\S]*?c\.handling_office=\$\+values\.length[\s\S]*?t\.assigned_to=\$\+values\.length/);
+assert.match(workflow, /JOIN cases c ON c\.id=t\.case_id[\s\S]*?\+\(where\.length\?'WHERE '\+where\.join\(' AND '\):''\)/);
+assert.match(workflow, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/);
+assert.match(workflow, /Only the current case handler can add work to this complaint/);
+assert.match(workflow, /This task is outside your assigned case or division/);
+assert.match(workflow, /taskTransitions=supervisorUser/);
+assert.match(workflow, /Only a supervisor may accept or cancel a task/);
 
 // Advocate APIs use a separate portal identity and active case-access record.
 assert.match(advocate, /payload\.portal!==["']advocate["']/);
