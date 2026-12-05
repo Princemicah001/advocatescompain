@@ -800,3 +800,25 @@ CREATE TRIGGER case_handoff_events_append_only
   BEFORE UPDATE OR DELETE ON case_handoff_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
 
+
+ALTER TABLE case_file_movements DROP CONSTRAINT IF EXISTS case_file_movements_status_check;
+ALTER TABLE case_file_movements ADD CONSTRAINT case_file_movements_status_check
+  CHECK (status IN ('requested','released','in_transit','received','returned','shelved','cancelled'));
+
+CREATE TABLE IF NOT EXISTS case_file_movement_events (
+  id BIGSERIAL PRIMARY KEY,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  movement_id UUID NOT NULL REFERENCES case_file_movements(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  location TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_file_movement_events_idx
+  ON case_file_movement_events(case_id,movement_id,created_at);
+DROP TRIGGER IF EXISTS case_file_movement_events_append_only ON case_file_movement_events;
+CREATE TRIGGER case_file_movement_events_append_only
+  BEFORE UPDATE OR DELETE ON case_file_movement_events
+  FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
