@@ -562,7 +562,7 @@ ALTER TABLE case_adr_assessments ADD COLUMN IF NOT EXISTS respondent_participati
 ALTER TABLE case_adr_assessments ADD COLUMN IF NOT EXISTS ai_drafting_approved BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE case_adr_assessments ADD COLUMN IF NOT EXISTS ai_drafting_approved_by UUID REFERENCES staff_users(id) ON DELETE SET NULL;
 ALTER TABLE case_adr_assessments ADD COLUMN IF NOT EXISTS ai_drafting_approved_at TIMESTAMPTZ;
-DO $
+DO $$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='case_adr_complainant_participation_check') THEN
   ALTER TABLE case_adr_assessments ADD CONSTRAINT case_adr_complainant_participation_check CHECK (complainant_participation_status IN ('pending','invited','accepted','declined','attended','absent'));
@@ -570,7 +570,7 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='case_adr_respondent_participation_check') THEN
   ALTER TABLE case_adr_assessments ADD CONSTRAINT case_adr_respondent_participation_check CHECK (respondent_participation_status IN ('pending','invited','accepted','declined','attended','absent'));
  END IF;
-END $;
+END $$;
 CREATE INDEX IF NOT EXISTS case_adr_status_idx ON case_adr_assessments(suitability_status,agreement_status,updated_at DESC);
 
 -- Final outcomes are recorded separately from workflow stage changes. AI cannot create
