@@ -343,20 +343,31 @@ async function loadManualIntake(){
  try{
   const data=await api('/staff/intake'),items=data.items||[];
   host.innerHTML=items.length?items.map(item=>{
-   const base='<article class="doc"><div class="row"><strong>'+esc(item.intake_reference)+'</strong><span class="tag">'+esc(item.status.replaceAll('_',' '))+'</span></div><h3>'+esc(item.title)+'</h3><p class="muted">'+esc(item.item_type.replaceAll('_',' '))+' · '+esc(item.intake_channel.replaceAll('_',' '))+' · Received '+fmtDate(item.received_at)+'</p><p class="muted">'+esc(item.original_status.replaceAll('_',' '))+' · '+esc(item.received_location||'Receiving location not recorded')+' · '+esc(item.physical_locator||'No physical locator recorded')+'</p>';
+   const base='<article class="doc"><div class="row"><strong>'+esc(item.intake_reference)+'</strong><span class="tag">'+esc(item.status.replaceAll('_',' '))+'</span></div><h3>'+esc(item.title)+'</h3><p class="muted">'+esc(item.item_type.replaceAll('_',' '))+' · '+esc(item.intake_channel.replaceAll('_',' '))+' · Received '+fmtDate(item.received_at)+'</p><p class="muted">'+esc(item.original_status.replaceAll('_',' '))+' · '+esc(item.received_location||'Receiving location not recorded')+' · '+esc(item.physical_locator||'No physical locator recorded')+'</p><p class="muted">'+Number(item.document_count||0)+' scanned attachment(s) preserved against this Registry intake</p>';
    if(item.status!=='awaiting_review')return base+'<p class="muted">Linked complaint: '+esc(item.case_id||item.duplicate_of_case_id||'Not applicable')+'</p></article>';
-   if(item.item_type==='new_complaint')return base+
+   const scans='<div class="field"><label>Scan / attach the original incoming material</label><input id="intake-files-'+esc(item.id)+'" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx" style="width:100%"><button class="btn secondary" onclick="uploadManualIntakeDocuments(\\''+esc(item.id)+'\\')">Preserve scans in Registry</button></div>';
+   if(item.item_type==='new_complaint')return base+scans+
     '<div class="field"><label>Respondent / advocate</label><input id="intake-respondent-'+esc(item.id)+'" maxlength="180"></div>'+
     '<div class="field"><label>Firm</label><input id="intake-firm-'+esc(item.id)+'" maxlength="180"></div>'+
     '<div class="field"><label>Category</label><select id="intake-category-'+esc(item.id)+'"><option>Other</option><option>Professional misconduct</option><option>Negligence / incompetence</option><option>Misappropriation of client funds</option><option>Conflict of interest</option><option>Failure to communicate</option><option>Delay / failure to act</option><option>Overcharging / fee dispute</option><option>Breach of undertaking</option></select></div>'+
     '<div class="field"><label>Complaint summary</label><textarea id="intake-summary-'+esc(item.id)+'" maxlength="6000"></textarea></div>'+
     '<button class="btn" onclick="openManualIntake(\''+esc(item.id)+'\')">Open one complaint file</button></article>';
-   return base+
+   return base+scans+
     '<div class="field"><label>Existing ACC reference</label><input id="intake-case-ref-'+esc(item.id)+'" maxlength="80" placeholder="ACC-…"></div>'+
     '<div class="field"><label>Reason / link note</label><input id="intake-link-note-'+esc(item.id)+'" maxlength="1000"></div>'+
     '<div class="row"><button class="btn" onclick="linkManualIntake(\''+esc(item.id)+'\',\'link\')">Attach to existing case</button><button class="btn secondary" onclick="linkManualIntake(\''+esc(item.id)+'\',\'duplicate\')">Mark duplicate</button></div></article>';
   }).join(''):'<div class="empty">No unprocessed incoming items.</div>';
  }catch(error){host.innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+async function uploadManualIntakeDocuments(id){
+ const input=$('intake-files-'+id),files=input?.files;if(!files?.length)return toast('Choose one or more scans first.');
+ const form=new FormData();for(const file of files)form.append('evidence',file);
+ const host=input.closest('.doc')?.querySelector('.muted');if(host)host.textContent='Uploading scans to Registry…';
+ try{
+  const response=await fetch(API+'/staff/intake/'+encodeURIComponent(id)+'/documents',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Scanned material could not be preserved.');
+  toast((data.documents?.length||0)+' scan(s) preserved in Registry intake.');await loadManualIntake();
+ }catch(error){toast(error.message);}
 }
 async function openManualIntake(id){
  const payload={
