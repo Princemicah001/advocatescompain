@@ -859,3 +859,109 @@ CREATE INDEX IF NOT EXISTS case_manual_intake_documents_intake_idx
 CREATE INDEX IF NOT EXISTS case_manual_intake_documents_case_doc_idx
   ON case_manual_intake_documents(case_document_id)
   WHERE case_document_id IS NOT NULL;
+
+
+-- Physical evidence register: a digital scan is a reference copy, not proof of physical custody.
+
+CREATE SEQUENCE IF NOT EXISTS case_evidence_ref_seq START WITH 1 INCREMENT BY 1;
+
+CREATE TABLE IF NOT EXISTS case_evidence_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  evidence_reference TEXT NOT NULL,
+  item_type TEXT NOT NULL CHECK (item_type IN (
+    'original_document','certified_copy','ordinary_copy','electronic_media',
+    'physical_object','photograph','audio_video','witness_material','court_record','other'
+  )),
+  title TEXT NOT NULL,
+  description_enc TEXT,
+  source_details_enc TEXT,
+  received_at TIMESTAMPTZ NOT NULL,
+  received_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  original_status TEXT NOT NULL DEFAULT 'unknown'
+    CHECK (original_status IN ('original','certified_copy','ordinary_copy','digital_only','unknown')),
+  condition_on_receipt TEXT NOT NULL,
+  seal_reference TEXT,
+  current_location TEXT,
+  current_custodian UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  linked_document_id UUID REFERENCES case_documents(id) ON DELETE SET NULL,
+  evidence_status TEXT NOT NULL DEFAULT 'registered'
+    CHECK (evidence_status IN ('registered','sealed','under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported','disposed_by_authority')),
+  restricted_access BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(case_id,evidence_reference)
+);
+CREATE INDEX IF NOT EXISTS case_evidence_items_case_idx
+  ON case_evidence_items(case_id,received_at DESC);
+CREATE INDEX IF NOT EXISTS case_evidence_items_custody_idx
+  ON case_evidence_items(current_custodian,evidence_status,current_location);
+
+CREATE TABLE IF NOT EXISTS case_evidence_events (
+  id BIGSERIAL PRIMARY KEY,
+  evidence_item_id UUID NOT NULL REFERENCES case_evidence_items(id) ON DELETE CASCADE,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  from_location TEXT,
+  to_location TEXT,
+  from_custodian UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  to_custodian UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  details_enc TEXT,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_evidence_events_item_idx
+  ON case_evidence_events(evidence_item_id,event_at,id);
+
+CREATE TABLE IF NOT EXISTS case_evidence_transfers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  evidence_item_id UUID NOT NULL REFERENCES case_evidence_items(id) ON DELETE CASCADE,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  from_custodian UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  to_custodian UUID NOT NULL REFERENCES staff_users(id) ON DELETE RESTRICT,
+  from_location TEXT,
+  to_location TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'awaiting_release'
+    CHECK (status IN ('awaiting_release','in_transit','awaiting_receipt','accepted','rejected','cancelled')),
+  release_note_enc TEXT,
+  receipt_note_enc TEXT,
+  requested_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  released_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  received_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  released_at TIMESTAMPTZ,
+  received_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_evidence_transfers_queue_idx
+  ON case_evidence_transfers(to_custodian,status,requested_at);
+CREATE INDEX IF NOT EXISTS case_evidence_transfers_item_idx
+  ON case_evidence_transfers(evidence_item_id,requested_at DESC);
+
+CREATE TABLE IF NOT EXISTS case_evidence_transfer_events (
+  id BIGSERIAL PRIMARY KEY,
+  transfer_id UUID NOT NULL REFERENCES case_evidence_transfers(id) ON DELETE CASCADE,
+  evidence_item_id UUID NOT NULL REFERENCES case_evidence_items(id) ON DELETE CASCADE,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  details_enc TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_evidence_transfer_events_idx
+  ON case_evidence_transfer_events(transfer_id,created_at,id);
+
+DROP TRIGGER IF EXISTS case_evidence_events_append_only ON case_evidence_events;
+CREATE TRIGGER case_evidence_events_append_only
+  BEFORE UPDATE ON case_evidence_events
+  FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
+DROP TRIGGER IF EXISTS case_evidence_transfer_events_append_only ON case_evidence_transfer_events;
+CREATE TRIGGER case_evidence_transfer_events_append_only
+  BEFORE UPDATE ON case_evidence_transfer_events
+  FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
