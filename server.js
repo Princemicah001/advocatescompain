@@ -50,8 +50,11 @@ async function deliverClaimedNotification(notification){
   const fromEmail=String(process.env.RESEND_FROM_EMAIL||'').trim();
   const fromName=String(process.env.RESEND_FROM_NAME||'Advocates Complaints Commission').replace(/[\r\n<>"]/g,' ').trim().slice(0,100);
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromEmail)||fromEmail.slice(fromEmail.lastIndexOf('@')+1).toLowerCase()!=='advocatescomplain.lexshub.xyz')throw Error('RESEND_FROM_EMAIL must use the verified advocatescomplain.lexshub.xyz domain.');
-  const textBody=notification.body_enc?(dec(notification.body_enc)?.body||''):String(notification.body||'');
+  const emailContent=notification.body_enc?(dec(notification.body_enc)||{}):{body:String(notification.body||'')};
+  const textBody=String(emailContent.body||notification.body||'');
+  const htmlBody=String(emailContent.html||'').trim();
   const payload={from:fromName?fromName+' <'+fromEmail+'>':fromEmail,to:[notification.recipient],subject:String(notification.subject||'Notification'),text:textBody};
+  if(htmlBody)payload.html=htmlBody;
   if(process.env.RESEND_REPLY_TO_EMAIL)payload.reply_to=String(process.env.RESEND_REPLY_TO_EMAIL).trim();
   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json','Accept':'application/json','Idempotency-Key':'acc-notification-'+String(notification.id)},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
   const result=await response.json().catch(()=>({}));
@@ -72,8 +75,10 @@ async function deliverClaimedNotification(notification){
  }
 }
 
-async function queueEmailNotification(db,caseId,to,subject,textBody){
- return db.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[caseId,to,subject,enc({body:String(textBody||'')})]);
+async function queueEmailNotification(db,caseId,to,subject,textBody,htmlBody=null){
+ const content={body:String(textBody||'')};
+ if(htmlBody)content.html=String(htmlBody);
+ return db.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[caseId,to,subject,enc(content)]);
 }
 async function migrateLegacyNotificationBodies(){
  const legacy=await pool.query("SELECT id,body FROM notifications WHERE channel='email' AND body_enc IS NULL AND COALESCE(body,'')<>'' ORDER BY created_at");
@@ -297,7 +302,7 @@ function fallback(d){const s=JSON.stringify(d).toLowerCase(),rules=[['Misappropr
 function redactForAI(value){return clean(value,6000).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email redacted]').replace(/\b(?:0[17]\d{8}|\+254[17]\d{8})\b/g,'[phone redacted]').replace(/\b\d{7,8}\b/g,'[identifier redacted]');}
 async function classify(d){const narrative=redactForAI(d.s5_complaint_details||d.s5_complaint||d.complaint||d.description);if(!narrative)return fallback(d);const prompt='Classify this complaint for administrative intake at a Kenyan advocates complaints prototype. Allegations are not findings; do not infer guilt or liability. Return JSON: category (choose from '+CATEGORIES.join(', ')+'), priority (Low, Normal, High, Urgent), summary (max 60 words), rationale, confidence 0-1, recommended_department, next_steps (array). Prioritise apparent urgency only; an officer decides. Complaint: '+JSON.stringify({narrative,advocate:clean(d.s2_adv_fullname,180),firm:clean(d.s2_firm_name,180),matter:clean(d.s3_work_type,150),remedies:d.s6_remedy});let a;try{a=await askGroq([{role:'system',content:'Return valid JSON only. Be cautious, neutral and concise.'},{role:'user',content:prompt}],true);}catch(e){console.error('[groq intake]',e.message);return fallback(d);}if(!a)return fallback(d);try{const x=JSON.parse(a);const priority=PRIORITIES.includes(x.priority)?x.priority:'Normal';return{category:CATEGORIES.includes(x.category)?x.category:'Other',priority,triage_score:triageScore(d,priority),summary:clean(x.summary,600),rationale:clean(x.rationale,600),confidence:Math.max(0,Math.min(1,Number(x.confidence)||0)),recommended_department:clean(x.recommended_department||'Complaints Intake',100),next_steps:Array.isArray(x.next_steps)?x.next_steps.slice(0,5).map(y=>clean(y,160)):[],ai_available:true};}catch{return fallback(d);}}
 const registerStaffSecurity=require('./staff-security');
-auth=registerStaffSecurity({app,pool,auth,roles,clean,audit,queueEmailNotification,sendCaseEmail,bcrypt,crypto,staffPasswordSetupBaseUrl});
+auth=registerStaffSecurity({app,pool,auth,roles,clean,audit,queueEmailNotification,sendCaseEmail,bcrypt,crypto,staffPasswordSetupBaseUrl,staffPasswordResetEmail});
 const registerCaseWorkflow=require('./case-workflow');
 registerCaseWorkflow({app,pool,auth,roles,clean,audit,sendCaseEmail,enc,dec});
 const registerOperations=require('./operations');
@@ -621,28 +626,51 @@ app.post('/api/public/track/:reference/ai-progress',trackingAuth,trackingAiLimit
  }catch(error){console.error('[public AI progress]',error.message);res.status(error.name==='TimeoutError'?504:502).json({error:'The AI progress evaluation could not be completed. Please try again.'});}
 });
 
-app.post('/api/auth/login',async(req,res)=>{const email=clean(req.body?.email,180).toLowerCase(),pw=String(req.body?.password||''),r=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),u=r.rows[0];if(Buffer.byteLength(pw,'utf8')>72||!u||!u.active||!(await bcrypt.compare(pw,u.password_hash)))return res.status(401).json({error:'Invalid email or password.'});if(u.must_change_password){const setup=await pool.query('SELECT expires_at,used_at FROM staff_password_setup_tokens WHERE staff_user_id=$1 ORDER BY created_at DESC LIMIT 1',[u.id]);if(setup.rowCount){const link=setup.rows[0],message=link.used_at?'Your staff account is still awaiting activation. Contact your administrator.':new Date(link.expires_at).getTime()<=Date.now()?'Your password setup link has expired. Contact your administrator for a fresh link.':'Your account is not activated. Open the secure password-setup link sent to your email before signing in.';return res.status(403).json({error:message});}}const token=jwt.sign({id:u.id,email:u.email,role:u.role,name:u.full_name,portal:'staff',sv:Number(u.session_version||1)},process.env.JWT_SECRET,{expiresIn:'8h'});await pool.query('UPDATE staff_users SET last_login_at=NOW() WHERE id=$1',[u.id]);await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[u.id,String(u.id),req.ip]);res.json({token,user:{id:u.id,name:u.full_name,email:u.email,role:u.role,office:u.office,must_change_password:!!u.must_change_password}});});
-app.post('/api/auth/password-setup',staffPasswordSetupLimit,async(req,res)=>{
- const token=String(req.body?.token||'').trim(),newPassword=String(req.body?.new_password||'');
- if(!/^[A-Za-z0-9_-]{40,64}$/.test(token))return res.status(400).json({error:'The password setup link is invalid or has expired. Request a new link from your administrator.'});
- if(Buffer.byteLength(newPassword,'utf8')<12||Buffer.byteLength(newPassword,'utf8')>72)return res.status(400).json({error:'Choose a password of 12–72 UTF-8 bytes.'});
- const tokenHash=crypto.createHash('sha256').update(token).digest('hex');let client;
- try{
-  client=await pool.connect();
-  await client.query('BEGIN');
-  const pending=await client.query("SELECT t.id,t.staff_user_id,u.email,u.role,u.active FROM staff_password_setup_tokens t JOIN staff_users u ON u.id=t.staff_user_id WHERE t.token_hash=$1 AND t.used_at IS NULL AND t.expires_at>NOW() FOR UPDATE OF t,u",[tokenHash]);
-  if(!pending.rowCount||!pending.rows[0].active){await client.query('ROLLBACK');return res.status(410).json({error:'This password setup link has expired or has already been used. Contact your administrator for a new link.'});}
-  const account=pending.rows[0],passwordHash=await bcrypt.hash(newPassword,12);
-  await client.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE,session_version=session_version+1 WHERE id=$1',[account.staff_user_id,passwordHash]);
-  await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[account.staff_user_id]);
-  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_setup_completed','user',$2,$3,$4)",[account.staff_user_id,String(account.staff_user_id),req.ip,JSON.stringify({one_time_link:true})]);
-  await client.query('COMMIT');
-  const signInUrl=['officer','investigator'].includes(account.role)?'/agent':'/staff';
+app.post('/api/auth/login',async(req,res)=>{
+  const email=clean(req.body?.email,180).toLowerCase(),password=String(req.body?.password||'');
+  if(Buffer.byteLength(password,'utf8')>72)return res.status(401).json({error:'Invalid email or password.'});
+  const result=await pool.query('SELECT * FROM staff_users WHERE email=$1',[email]),user=result.rows[0];
+  if(!user||!user.active||!(await bcrypt.compare(password,user.password_hash)))return res.status(401).json({error:'Invalid email or password.'});
+  if(user.must_change_password){
+   const link=await pool.query("SELECT expires_at FROM staff_password_setup_tokens WHERE staff_user_id=$1 AND used_at IS NULL ORDER BY created_at DESC LIMIT 1",[user.id]);
+   const message=!link.rowCount
+    ?'This account still needs a password reset link. Ask your administrator to send a new one.'
+    :new Date(link.rows[0].expires_at).getTime()<=Date.now()
+     ?'Your password reset link has expired. Ask your administrator to send a fresh link.'
+     :'Finish setting your password using the secure button in the email before signing in.';
+   return res.status(403).json({error:message,password_reset_required:true});
+  }
+  const sessionVersion=Number(user.session_version||1);
+  const token=jwt.sign({id:user.id,email:user.email,role:user.role,name:user.full_name,portal:'staff',sv:sessionVersion},process.env.JWT_SECRET,{expiresIn:'8h'});
+  await pool.query('UPDATE staff_users SET last_login_at=NOW() WHERE id=$1',[user.id]);
+  await pool.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address) VALUES($1,'staff.login','user',$2,$3)",[user.id,String(user.id),req.ip]);
   res.setHeader('Cache-Control','no-store, private');
-  res.json({message:'Password created. You can now sign in with your new password.',sign_in_url:signInUrl});
- }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[staff password setup]',error.message);res.status(503).json({error:'Your password could not be set. Please try again.'});}
- finally{if(client)client.release();}
-});
+  res.json({token,user:{id:user.id,name:user.full_name,email:user.email,role:user.role,office:user.office,must_change_password:false}});
+ });
+async function completeStaffPasswordReset(req,res){
+  const token=String(req.body?.token||'').trim(),newPassword=String(req.body?.new_password||'');
+  if(!/^[A-Za-z0-9_-]{40,64}$/.test(token))return res.status(400).json({error:'This password reset link is invalid. Ask your administrator to issue a new link.'});
+  if(Buffer.byteLength(newPassword,'utf8')<12||Buffer.byteLength(newPassword,'utf8')>72)return res.status(400).json({error:'Choose a password of 12–72 UTF-8 bytes.'});
+  const tokenHash=crypto.createHash('sha256').update(token).digest('hex');let client;
+  try{
+   client=await pool.connect();await client.query('BEGIN');
+   const pending=await client.query("SELECT t.id,t.staff_user_id,u.email,u.role,u.active FROM staff_password_setup_tokens t JOIN staff_users u ON u.id=t.staff_user_id WHERE t.token_hash=$1 AND t.used_at IS NULL AND t.expires_at>NOW() FOR UPDATE OF t,u",[tokenHash]);
+   if(!pending.rowCount||!pending.rows[0].active){await client.query('ROLLBACK');return res.status(410).json({error:'This password reset link has expired or has already been used. Ask your administrator for a new one.'});}
+   const account=pending.rows[0],passwordHash=await bcrypt.hash(newPassword,12);
+   const updated=await client.query('UPDATE staff_users SET password_hash=$2,must_change_password=FALSE,session_version=COALESCE(session_version,1)+1 WHERE id=$1 AND active=TRUE RETURNING id',[account.staff_user_id,passwordHash]);
+   if(!updated.rowCount){await client.query('ROLLBACK');return res.status(410).json({error:'This staff account is no longer active.'});}
+   await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[account.staff_user_id]);
+   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_reset_completed','user',$2,$3,$4)",[account.staff_user_id,String(account.staff_user_id),req.ip,JSON.stringify({single_use_token:true})]);
+   await client.query('COMMIT');
+   const signInUrl=['officer','investigator'].includes(account.role)?'/agent':'/staff';
+   res.setHeader('Cache-Control','no-store, private');
+   res.json({message:'Password reset successfully. Sign in with your account email and the new password.',sign_in_url:signInUrl});
+  }catch(error){try{if(client)await client.query('ROLLBACK');}catch{}console.error('[staff password reset]',error.message);res.status(503).json({error:'Your password could not be reset. Please request a new link and try again.'});}
+  finally{if(client)client.release();}
+}
+app.post('/api/auth/password-reset',staffPasswordSetupLimit,completeStaffPasswordReset);
+// Retain compatibility for links issued with the former setup URL.
+app.post('/api/auth/password-setup',staffPasswordSetupLimit,completeStaffPasswordReset);
 app.post('/api/auth/change-password',auth,async(req,res)=>{
  const currentPassword=String(req.body?.current_password||''),newPassword=String(req.body?.new_password||'');
  if(Buffer.byteLength(currentPassword,'utf8')>72||Buffer.byteLength(newPassword,'utf8')<12||Buffer.byteLength(newPassword,'utf8')>72)return res.status(400).json({error:'Choose a new password of 12–72 UTF-8 bytes.'});
@@ -1025,6 +1053,16 @@ function staffPasswordSetupBaseUrl(req){
  }
  throw new Error('A valid public application URL could not be determined for the password setup link.');
 }
+function staffPasswordResetEmail({name,email,role,office,supervisorName,resetUrl,signInUrl,mode='welcome'}){
+ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+ const roleLabel={admin:'Platform administrator',reviewer:'Supervisor / reviewer',officer:'Case officer',investigator:'Investigator'}[role]||role;
+ const isReset=mode==='reset',subject=isReset?'Reset your Advocates Complaints Commission staff password':'Welcome to the Advocates Complaints Commission — set your password';
+ const heading=isReset?'Reset your staff password':'Welcome to the Commission';
+ const intro=isReset?'An administrator has requested a password reset for your staff account.':'Your staff account has been created. Set a password to activate it.';
+ const text=['Dear '+name,'',intro,'Account: '+email,'Role: '+roleLabel,'Office / division: '+office,...(supervisorName?['Reports to: '+supervisorName]:[]),'','Use this secure one-time link to set your password: '+resetUrl,'The link expires in 24 hours and can be used once. Any earlier password-reset link is invalidated.','After setting your password, sign in at: '+signInUrl,'Use your account email and the new password you choose. No temporary password is required.','If you did not expect this message, contact your Commission administrator.','','Advocates Complaints Commission'].join('\n');
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body style="margin:0;padding:28px 12px;background:#f3f6f9;color:#172536;font-family:Arial,Helvetica,sans-serif"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background:#fff;border:1px solid #dce3eb"><tr><td style="padding:28px 30px 10px"><div style="font-family:Georgia,serif;font-size:11px;font-weight:bold;letter-spacing:2px;color:#092b50">ADVOCATES COMPLAINTS COMMISSION</div><h1 style="margin:22px 0 10px;color:#092b50;font-family:Georgia,serif;font-size:27px;font-weight:600">'+escapeHtml(heading)+'</h1><p style="margin:0 0 18px;line-height:1.65;color:#526174">Dear '+escapeHtml(name)+',</p><p style="margin:0 0 18px;line-height:1.65;color:#526174">'+escapeHtml(intro)+'</p><div style="padding:16px;background:#f7f9fb;border:1px solid #e3e9ef;line-height:1.7;color:#314254"><strong>Account:</strong> '+escapeHtml(email)+'<br><strong>Role:</strong> '+escapeHtml(roleLabel)+'<br><strong>Office / division:</strong> '+escapeHtml(office)+(supervisorName?'<br><strong>Reports to:</strong> '+escapeHtml(supervisorName):'')+'</div><p style="margin:22px 0 14px;line-height:1.6;color:#526174">Use the button below to choose your own password.</p><p style="margin:22px 0 26px"><a href="'+escapeHtml(resetUrl)+'" style="display:inline-block;padding:14px 24px;border-radius:4px;background:#092b50;color:#fff;text-decoration:none;font-size:14px;font-weight:bold">Set password</a></p><p style="margin:0 0 12px;line-height:1.65;color:#526174;font-size:13px">This secure link expires in <strong>24 hours</strong> and can be used once. Any earlier reset link is invalidated.</p><p style="margin:0 0 18px;line-height:1.65;color:#526174;font-size:13px">After setting your password, sign in at <a href="'+escapeHtml(signInUrl)+'" style="color:#174c7e">'+escapeHtml(signInUrl)+'</a> using this email address and the new password you choose.</p><p style="margin:0 0 24px;line-height:1.65;color:#526174;font-size:12px">If you did not expect this message, contact your Commission administrator. Do not forward this email or share the link.</p><div style="border-top:1px solid #e3e9ef;padding-top:16px;color:#718094;font-size:11px">Confidential staff account notification · Advocates Complaints Commission</div></td></tr></table></body></html>';
+ return{subject,text,html};
+}
 function staffOffice(value,role){return clean(value,80)||(role==='admin'?'Administration':'Review & Investigations');}
 app.get('/api/staff/directory',auth,roles('admin','reviewer'),async(req,res)=>{
  const r=await pool.query("SELECT id,full_name,role,office,speciality,max_active_cases FROM staff_users WHERE active=TRUE AND role IN ('officer','investigator','reviewer') ORDER BY full_name");
@@ -1094,44 +1132,37 @@ app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
   throw error;
  }finally{client.release();}
 });
-app.post('/api/staff/users/:id/password-setup/resend',auth,roles('admin'),async(req,res)=>{
- let client=null;
- try{
-  client=await pool.connect();await client.query('BEGIN');
-  const found=await client.query('SELECT id,full_name,email,role,office,supervisor_id,active,must_change_password FROM staff_users WHERE id=$1 FOR UPDATE',[req.params.id]);
-  if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Staff account not found.'});}
-  const user=found.rows[0];
-  if(!user.active){await client.query('ROLLBACK');return res.status(409).json({error:'Reactivate this staff account before issuing a setup link.'});}
-  if(!user.must_change_password){await client.query('ROLLBACK');return res.status(409).json({error:'This account has already been activated. The staff member can change their password from their profile.'});}
-  const token=crypto.randomBytes(32).toString('base64url'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');
-  const baseUrl=staffPasswordSetupBaseUrl(req);
-  const signInUrl=baseUrl+(['officer','investigator'].includes(user.role)?'/agent':'/staff');
-  const setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(token);
-  await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE channel='email' AND LOWER(recipient)=LOWER($1) AND status IN ('queued','failed') AND subject IN ('Welcome to the Advocates Complaints Commission — your staff account','Your ACC staff account setup link has been reissued')",[user.email]);
-  await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[user.id]);
-  await client.query("UPDATE staff_users SET password_hash=$2,must_change_password=TRUE WHERE id=$1",[user.id,await bcrypt.hash(crypto.randomBytes(32).toString('hex'),12)]);
-  await client.query("INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[user.id,tokenHash]);
-  const subject='Your ACC staff account setup link has been reissued';
-  const body=[
-   'Dear '+user.full_name,'','Your Advocates Complaints Commission staff account setup link has been reissued by an administrator.',
-   'Account email: '+user.email,'Set your password using this secure one-time link: '+setupUrl,
-   'The link expires in 24 hours and can be used only once. Any earlier setup link has been invalidated.',
-   'After setting your password, sign in here: '+signInUrl,
-   'If you did not expect this email, contact your Commission administrator.','',
-   'Advocates Complaints Commission'
-  ].join('\n');
-  const queued=await queueEmailNotification(client,null,user.email,subject,body);
-  await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_setup_reissued','user',$2,$3,$4)",[req.user.id,String(user.id),req.ip,JSON.stringify({email:user.email})]);
-  await client.query('COMMIT');
-  const notificationId=queued.rows[0].id;
-  setImmediate(()=>sendCaseEmail(null,user.email,subject,body,notificationId).catch(error=>console.error('[staff setup reissue]',error.message)));
-  res.status(202).json({message:'A new one-time password setup link has been queued for '+user.email+'.'});
- }catch(error){
-  if(client){try{await client.query('ROLLBACK');}catch{}}
-  console.error('[staff password setup reissue]',error.message);
-  res.status(503).json({error:'A new password setup link could not be issued.'});
- }finally{if(client)client.release();}
-});
+async function sendStaffPasswordReset(req,res){
+  let client=null;
+  try{
+   client=await pool.connect();await client.query('BEGIN');
+   const found=await client.query('SELECT id,full_name,email,role,office,active FROM staff_users WHERE id=$1 FOR UPDATE',[req.params.id]);
+   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Staff account not found.'});}
+   const user=found.rows[0];
+   if(!user.active){await client.query('ROLLBACK');return res.status(409).json({error:'Reactivate this staff account before issuing a password reset link.'});}
+   const token=crypto.randomBytes(32).toString('base64url'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+   const baseUrl=staffPasswordSetupBaseUrl(req),signInUrl=baseUrl+(['officer','investigator'].includes(user.role)?'/agent':'/staff');
+   const resetUrl=baseUrl+'/password-reset?token='+encodeURIComponent(token);
+   await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE channel='email' AND LOWER(recipient)=LOWER($1) AND status IN ('queued','failed') AND subject IN ('Welcome to the Advocates Complaints Commission — staff account setup','Welcome to the Advocates Complaints Commission — set your password','Reset your Advocates Complaints Commission staff password')",[user.email]);
+   await client.query('UPDATE staff_password_setup_tokens SET used_at=NOW() WHERE staff_user_id=$1 AND used_at IS NULL',[user.id]);
+   const initialRandomPassword=crypto.randomBytes(48).toString('base64url');
+   await client.query('UPDATE staff_users SET password_hash=$2,must_change_password=TRUE,session_version=COALESCE(session_version,1)+1 WHERE id=$1',[user.id,await bcrypt.hash(initialRandomPassword,12)]);
+   await client.query("INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '24 hours')",[user.id,tokenHash]);
+   const mail=staffPasswordResetEmail({name:user.full_name,email:user.email,role:user.role,office:user.office||'Not assigned',resetUrl,signInUrl,mode:'reset'});
+   const queued=await queueEmailNotification(client,null,user.email,mail.subject,mail.text,mail.html);
+   await client.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,'staff.password_reset_issued','user',$2,$3,$4)",[req.user.id,String(user.id),req.ip,JSON.stringify({email:user.email,expires_in_hours:24})]);
+   await client.query('COMMIT');
+   const notificationId=queued.rows[0].id;
+   setImmediate(()=>sendCaseEmail(null,user.email,mail.subject,mail.text,notificationId).catch(error=>console.error('[staff password reset email]',error.message)));
+   res.status(202).json({message:'A secure password-reset email with a Set password button has been queued for '+user.email+'. The previous password and all earlier reset links are now invalid.'});
+  }catch(error){
+   if(client){try{await client.query('ROLLBACK');}catch{}}
+   console.error('[staff password reset issue]',error.message);
+   res.status(503).json({error:'A password-reset email could not be issued.'});
+  }finally{if(client)client.release();}
+}
+app.post('/api/staff/users/:id/password-reset/send',auth,roles('admin'),sendStaffPasswordReset);
+app.post('/api/staff/users/:id/password-setup/resend',auth,roles('admin'),sendStaffPasswordReset);
 app.patch('/api/staff/users/:id',auth,roles('admin'),async(req,res)=>{
  let client;
  try{
@@ -1222,7 +1253,7 @@ app.get('/api/public/statistics',async(req,res)=>{
   });
  }catch(e){console.error('[public statistics]',e.message);res.status(503).json({error:'Statistics are temporarily unavailable.'});}
 });
-app.get('/password-setup',(req,res)=>{res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');res.sendFile(path.join(__dirname,'password-setup.html'));});app.get('/password-change',(req,res)=>res.sendFile(path.join(__dirname,'password-change.html')));app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
+app.get('/password-reset',(req,res)=>{res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');res.sendFile(path.join(__dirname,'password-setup.html'));});app.get('/password-setup',(req,res)=>{res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');res.sendFile(path.join(__dirname,'password-setup.html'));});app.get('/password-change',(req,res)=>res.sendFile(path.join(__dirname,'password-change.html')));app.get('/staff',(req,res)=>res.sendFile(path.join(__dirname,'staff.html')));app.get('/operations',(req,res)=>req.query.embed==='1'?res.sendFile(path.join(__dirname,'operations.html')):res.redirect(302,'/staff?view=operations'));app.get('/agent',(req,res)=>res.sendFile(path.join(__dirname,'agent.html')));app.get('/advocate',(req,res)=>res.sendFile(path.join(__dirname,'advocate.html')));app.get('/track',(req,res)=>res.sendFile(path.join(__dirname,'tracking.html')));app.get('/api/*',(req,res)=>res.status(404).json({error:'API route not found.'}));app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'index.html')));app.use((err,req,res,next)=>{
  console.error('[request error]',err.message||err);
  const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
  for(const file of files){try{file.buffer?.fill(0);}catch{}}
