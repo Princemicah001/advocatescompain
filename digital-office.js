@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 
-module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit,enc,dec,upload,validateUploads,encryptFile,queueDocumentExtraction=()=>{}}) {
+module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit,enc,dec,upload,validateUploads,encryptFile,decryptFile,queueDocumentExtraction=()=>{}}) {
   const supervisors = user => ['admin','reviewer'].includes(user?.role);
   const registryStaff = user => supervisors(user) || (['officer','investigator'].includes(user?.role) && user.office === 'Registry & Intake');
   const modes = ['human_record','registry_check','physical_record','in_person','external_action','official_filing','manual_report','tribunal_record'];
@@ -118,19 +118,27 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
     try {
       const c = await requireCase(req,res,req.params.id); if (!c) return;
       await ensureStageMilestones(pool,c.id,c.status,req.user.id);
-      const [milestones,records,movements,handoffs,intakes] = await Promise.all([
-        pool.query("SELECT m.*,u.full_name created_by_name,v.full_name verified_by_name FROM case_milestones m LEFT JOIN staff_users u ON u.id=m.created_by LEFT JOIN staff_users v ON v.id=m.verified_by WHERE m.case_id=$1 ORDER BY m.created_at,m.title",[c.id]),
+      const [milestones,records,movements,handoffs,intakes,milestoneEvents,movementEvents,handoffEvents,intakeEvents] = await Promise.all([
+        pool.query("SELECT m.*,u.full_name created_by_name,v.full_name verified_by_name,z.full_name completed_by_name FROM case_milestones m LEFT JOIN staff_users u ON u.id=m.created_by LEFT JOIN staff_users v ON v.id=m.verified_by LEFT JOIN staff_users z ON z.id=m.completed_by WHERE m.case_id=$1 ORDER BY m.created_at,m.title",[c.id]),
         pool.query("SELECT r.id,r.record_type,r.source_channel,r.occurred_at,r.location,r.official_reference,r.physical_locator,r.summary_enc,r.participants_enc,r.document_id,r.recorded_by,r.verified_by,r.verified_at,r.created_at,u.full_name recorded_by_name FROM case_office_records r LEFT JOIN staff_users u ON u.id=r.recorded_by WHERE r.case_id=$1 ORDER BY r.occurred_at DESC,r.created_at DESC LIMIT 250",[c.id]),
         pool.query("SELECT m.*,q.full_name requested_by_name,l.full_name released_by_name,g.full_name received_by_name FROM case_file_movements m LEFT JOIN staff_users q ON q.id=m.requested_by LEFT JOIN staff_users l ON l.id=m.released_by LEFT JOIN staff_users g ON g.id=m.received_by WHERE m.case_id=$1 ORDER BY m.occurred_at DESC LIMIT 150",[c.id]),
         pool.query("SELECT h.*,a.full_name from_staff_name,b.full_name to_staff_name,u.full_name accepted_by_name FROM case_handoffs h LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id LEFT JOIN staff_users u ON u.id=h.accepted_by WHERE h.case_id=$1 ORDER BY h.created_at DESC LIMIT 50",[c.id]),
-        registryStaff(req.user) ? pool.query("SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count FROM case_manual_intakes i WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY i.received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]})
+        registryStaff(req.user) ? pool.query("SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count FROM case_manual_intakes i WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY i.received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]}),
+        pool.query("SELECT e.id,e.milestone_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name FROM case_milestone_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
+        pool.query("SELECT e.id,e.movement_id,e.event_type,e.from_status,e.to_status,e.location,e.created_at,u.full_name actor_name FROM case_file_movement_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
+        pool.query("SELECT e.id,e.handoff_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name FROM case_handoff_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
+        registryStaff(req.user) ? pool.query("SELECT e.id,e.intake_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name,i.intake_reference FROM case_manual_intake_events e JOIN case_manual_intakes i ON i.id=e.intake_id LEFT JOIN staff_users u ON u.id=e.actor_id WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY e.created_at,e.id",[c.id]) : Promise.resolve({rows:[]})
       ]);
-      const milestoneRows = milestones.rows.map(({completion_note_enc,...m})=>({...m,completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})()}));
+      const decryptDetails=value=>{try{return value?dec(value)?.details||'':'';}catch{return '';}}
+      const milestoneRows = milestones.rows.map(({completion_note_enc,...m})=>({...m,completion_note:decryptDetails(completion_note_enc)}));
       const recordRows = records.rows.map(({summary_enc,participants_enc,...r})=>({...r,summary:(()=>{try{return dec(summary_enc)?.summary||'';}catch{return '';}})(),participants:(()=>{try{return participants_enc?dec(participants_enc)?.participants||'':'';}catch{return '';}})()}));
-      const movementRows = movements.rows.map(({notes_enc,...m})=>({...m,notes:(()=>{try{return notes_enc?dec(notes_enc)?.details||'':'';}catch{return '';}})()}));
-      const handoffRows = handoffs.rows.map(({handover_reason_enc,response_note_enc,...h})=>({...h,handover_reason:(()=>{try{return handover_reason_enc?dec(handover_reason_enc)?.details||'':'';}catch{return '';}})(),response_note:(()=>{try{return response_note_enc?dec(response_note_enc)?.details||'':'';}catch{return '';}})()}));
+      const movementRows = movements.rows.map(({notes_enc,...m})=>({...m,notes:decryptDetails(notes_enc)}));
+      const handoffRows = handoffs.rows.map(({handover_reason_enc,response_note_enc,...h})=>({...h,handover_reason:decryptDetails(handover_reason_enc),response_note:decryptDetails(response_note_enc)}));
+      const milestoneEventRows=milestoneEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
+      const handoffEventRows=handoffEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
+      const intakeEventRows=intakeEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
       res.setHeader('Cache-Control','no-store, private');
-      res.json({case:{id:c.id,reference:c.reference,status:c.status,division:c.handling_office},milestones:milestoneRows,records:recordRows,movements:movementRows,handoffs:handoffRows,intakes:intakes.rows,permissions:{supervisor:supervisors(req.user),registry:registryStaff(req.user)}});
+      res.json({case:{id:c.id,reference:c.reference,status:c.status,division:c.handling_office},milestones:milestoneRows,milestone_events:milestoneEventRows,records:recordRows,movements:movementRows,movement_events:movementEvents.rows,handoffs:handoffRows,handoff_events:handoffEventRows,intakes:intakes.rows,intake_events:intakeEventRows,permissions:{supervisor:supervisors(req.user),registry:registryStaff(req.user)}});
     } catch(error) {
       console.error('[digital office read]',error.message);
       res.status(503).json({error:'The digital office register could not be loaded.'});
