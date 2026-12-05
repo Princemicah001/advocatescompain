@@ -7,7 +7,7 @@
   "scripts": {
     "start": "npm run check && npm run build:css && node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check staff-security.js && node --check case-workflow.js && node --check operations.js && node --check agent-portal.js && node --check advocate-portal.js && node --check test-generator.js && node --check scripts/seed-demo-cases.js && node --check scripts/check-acc-workflow.js && node scripts/check-acc-workflow.js && node scripts/check-access-control.js && node scripts/check-security-hardening.js && node scripts/check-email-provider.js && node scripts/check-demo-fixtures.js && node scripts/check-test-generator.js && node scripts/check-staff-password-reset.js && node scripts/check-staff-inline.js",
+    "check": "node --check server.js && node --check staff-security.js && node --check case-workflow.js && node --check digital-office.js && node --check operations.js && node --check agent-portal.js && node --check advocate-portal.js && node --check test-generator.js && node --check scripts/seed-demo-cases.js && node --check scripts/check-acc-workflow.js && node scripts/check-acc-workflow.js && node scripts/check-access-control.js && node scripts/check-security-hardening.js && node scripts/check-email-provider.js && node scripts/check-demo-fixtures.js && node scripts/check-test-generator.js && node scripts/check-staff-password-reset.js && node scripts/check-staff-inline.js",
     "build:css": "tailwindcss -c tailwind.config.js -i ./src/tailwind.css -o ./public/tailwind.css --minify",
     "seed:demo": "node scripts/seed-demo-cases.js --confirm-demo-seed --count 300",
     "seed:demo:ai": "node scripts/seed-demo-cases.js --confirm-demo-seed --count 300 --ai",
