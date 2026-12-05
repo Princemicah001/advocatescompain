@@ -1,4 +1,4 @@
-module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson}){
+module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson,aiProcessingAllowed=()=>true}){
  const PRIORITIES=['Low','Normal','High','Urgent'];
  const ALLOWED_TRANSITIONS={
   'Received':['Under review'],
@@ -305,6 +305,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const query=clean(req.body.query,500),caseId=clean(req.body.case_id||'',80);
    if(query.length<4)return res.status(400).json({error:'Enter a legal research question of at least four characters.'});
    if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm authorisation before sending the research question and legal extracts to Groq.'});
+   if(!aiProcessingAllowed())return res.status(503).json({error:'External AI research is disabled until the controller approves the DPIA, processor agreement, transfer safeguards and institutional use.'});
    const supervisor=['admin','reviewer'].includes(req.user.role);
    const caseRow=caseId?await pool.query('SELECT id,assigned_to FROM cases WHERE id::text=$1 OR reference=$1',[caseId]):{rows:[]};
    if(caseId&&!caseRow.rowCount)return res.status(404).json({error:'Linked case not found.'});
@@ -328,14 +329,15 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    const question=clean(req.body.question,500);
    if(question.length<5)return res.status(400).json({error:'Enter a management question of at least five characters.'});
    if(req.body.provider_consent!==true)return res.status(400).json({error:'Confirm that aggregated institutional statistics may be sent to the configured AI provider.'});
+   if(!aiProcessingAllowed())return res.status(503).json({error:'External AI management analysis is disabled until the controller approves the DPIA, processor agreement, transfer safeguards and institutional use.'});
    if(!process.env.GROQ_API_KEY)return res.status(503).json({error:'Configure GROQ_API_KEY to use the management assistant.'});
    const [counts,status,county,category,monthly,workload,tasks,age,stages]=await Promise.all([
     pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int concluded,COUNT(*) FILTER(WHERE status='Withdrawn')::int withdrawn,COUNT(*) FILTER(WHERE due_at<NOW() AND status NOT IN ('Resolved','Closed','Withdrawn'))::int overdue FROM cases"),
     pool.query('SELECT status,COUNT(*)::int count FROM cases GROUP BY status'),
-    pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases GROUP BY 1 ORDER BY total DESC LIMIT 20"),
-    pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category ORDER BY count DESC'),
+    pool.query("SELECT COALESCE(NULLIF(county,''),'Not recorded') county,COUNT(*)::int total,COUNT(*) FILTER(WHERE status NOT IN ('Resolved','Closed','Withdrawn'))::int active FROM cases GROUP BY 1 HAVING COUNT(*)>=5 ORDER BY total DESC LIMIT 20"),
+    pool.query('SELECT category,COUNT(*)::int count FROM cases GROUP BY category HAVING COUNT(*)>=5 ORDER BY count DESC'),
     pool.query("SELECT TO_CHAR(date_trunc('month',received_at),'Mon YYYY') month,COUNT(*)::int received,COUNT(*) FILTER(WHERE status IN ('Resolved','Closed'))::int concluded FROM cases WHERE received_at>=NOW()-INTERVAL '12 months' GROUP BY 1,date_trunc('month',received_at) ORDER BY date_trunc('month',received_at)"),
-    pool.query("SELECT u.full_name,u.role,u.max_active_cases,COUNT(DISTINCT c.id) FILTER(WHERE c.status NOT IN ('Resolved','Closed','Withdrawn'))::int active_cases,COUNT(DISTINCT t.id) FILTER(WHERE t.status NOT IN ('Completed','Cancelled'))::int open_tasks FROM staff_users u LEFT JOIN cases c ON c.assigned_to=u.id LEFT JOIN case_tasks t ON t.assigned_to=u.id WHERE u.active=TRUE GROUP BY u.id ORDER BY active_cases DESC"),
+    pool.query("SELECT u.office,u.role,COUNT(DISTINCT u.id)::int active_handlers,MAX(u.max_active_cases)::int capacity_per_handler,COUNT(DISTINCT c.id) FILTER(WHERE c.status NOT IN ('Resolved','Closed','Withdrawn'))::int active_cases,COUNT(DISTINCT t.id) FILTER(WHERE t.status NOT IN ('Completed','Cancelled'))::int open_tasks FROM staff_users u LEFT JOIN cases c ON c.assigned_to=u.id LEFT JOIN case_tasks t ON t.assigned_to=u.id WHERE u.active=TRUE AND u.role IN ('officer','investigator') GROUP BY u.office,u.role ORDER BY u.office,u.role"),
     pool.query("SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE status='Open')::int open,COUNT(*) FILTER(WHERE status='In progress')::int in_progress,COUNT(*) FILTER(WHERE status='Blocked')::int blocked,COUNT(*) FILTER(WHERE due_at<NOW() AND status NOT IN ('Completed','Cancelled'))::int overdue FROM case_tasks"),
     pool.query("SELECT CASE WHEN NOW()-received_at<INTERVAL '7 days' THEN '0-6 days' WHEN NOW()-received_at<INTERVAL '30 days' THEN '7-29 days' WHEN NOW()-received_at<INTERVAL '90 days' THEN '30-89 days' ELSE '90+ days' END age_band,COUNT(*)::int count FROM cases WHERE status NOT IN ('Resolved','Closed','Withdrawn') GROUP BY 1"),
     pool.query("WITH transitions AS (SELECT case_id,to_status,created_at,LEAD(created_at) OVER(PARTITION BY case_id ORDER BY created_at,id) next_at FROM case_workflow_transitions),completed_stages AS (SELECT c.id case_id,'Received' stage,c.received_at started_at,MIN(t.created_at) ended_at FROM cases c JOIN case_workflow_transitions t ON t.case_id=c.id GROUP BY c.id,c.received_at UNION ALL SELECT case_id,to_status stage,created_at started_at,next_at ended_at FROM transitions WHERE next_at IS NOT NULL) SELECT stage from_status,ROUND(AVG(EXTRACT(EPOCH FROM (ended_at-started_at))/86400)::numeric,1) average_days,COUNT(*)::int transitions FROM completed_stages WHERE ended_at IS NOT NULL AND ended_at>=started_at GROUP BY stage")
