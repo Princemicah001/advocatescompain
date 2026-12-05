@@ -31,6 +31,9 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
     'Tribunal referral': [
       ['tribunal_charge_filing','Record formal charge filing and the Tribunal reference','Prosecution','official_filing'],
       ['tribunal_hearing_and_orders','Record hearing dates, appearances and formal orders/decision','Prosecution','tribunal_record']
+    ],
+    'Resolved': [
+      ['commission_final_closure_review','Commission review of recorded outcome, required notices, settlement or Tribunal compliance and final file completeness','Commission','human_record']
     ]
   };
 
