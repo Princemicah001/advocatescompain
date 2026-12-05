@@ -591,3 +591,212 @@ CREATE TABLE IF NOT EXISTS case_outcomes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS case_outcomes_case_idx ON case_outcomes(case_id,created_at DESC);
+
+
+-- Digital office: auditable milestones, human-performed actions, physical records and custody handovers.
+
+CREATE SEQUENCE IF NOT EXISTS case_manual_intake_seq START WITH 1 INCREMENT BY 1;
+
+CREATE TABLE IF NOT EXISTS case_milestones (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  milestone_key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  division TEXT NOT NULL,
+  stage TEXT NOT NULL,
+  completion_mode TEXT NOT NULL DEFAULT 'human_record'
+    CHECK (completion_mode IN ('human_record','registry_check','physical_record','in_person','external_action','official_filing','manual_report','tribunal_record')),
+  required BOOLEAN NOT NULL DEFAULT TRUE,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','in_progress','awaiting_external','blocked','submitted_for_review','completed','not_applicable')),
+  due_at TIMESTAMPTZ,
+  occurred_at TIMESTAMPTZ,
+  location TEXT,
+  external_reference TEXT,
+  physical_locator TEXT,
+  completion_note_enc TEXT,
+  evidence_document_id UUID REFERENCES case_documents(id) ON DELETE SET NULL,
+  created_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  completed_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  verified_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  verified_at TIMESTAMPTZ,
+  occurrence_number INTEGER NOT NULL DEFAULT 1 CHECK (occurrence_number > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(case_id,milestone_key,occurrence_number)
+);
+CREATE INDEX IF NOT EXISTS case_milestones_case_stage_idx
+  ON case_milestones(case_id,stage,status,required);
+CREATE INDEX IF NOT EXISTS case_milestones_division_due_idx
+  ON case_milestones(division,status,due_at);
+
+CREATE TABLE IF NOT EXISTS case_milestone_events (
+  id BIGSERIAL PRIMARY KEY,
+  milestone_id UUID NOT NULL REFERENCES case_milestones(id) ON DELETE CASCADE,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  details_enc TEXT,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_milestone_events_history_idx
+  ON case_milestone_events(case_id,milestone_id,created_at);
+
+CREATE TABLE IF NOT EXISTS case_office_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  milestone_id UUID REFERENCES case_milestones(id) ON DELETE SET NULL,
+  record_type TEXT NOT NULL CHECK (record_type IN (
+    'physical_meeting','interview','witness_statement','evidence_received',
+    'evidence_inspection','site_visit','adr_session','conciliation_session',
+    'court_filing','tribunal_hearing','official_correspondence','manual_report',
+    'telephone_call','other'
+  )),
+  source_channel TEXT NOT NULL DEFAULT 'staff_record'
+    CHECK (source_channel IN ('staff_record','hand_delivery','courier','email','portal','telephone','external_office','other')),
+  occurred_at TIMESTAMPTZ NOT NULL,
+  location TEXT,
+  official_reference TEXT,
+  physical_locator TEXT,
+  summary_enc TEXT NOT NULL,
+  participants_enc TEXT,
+  document_id UUID REFERENCES case_documents(id) ON DELETE SET NULL,
+  recorded_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  verified_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  verified_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_office_records_case_idx
+  ON case_office_records(case_id,occurred_at DESC);
+
+CREATE TABLE IF NOT EXISTS case_manual_intakes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  intake_reference TEXT NOT NULL UNIQUE,
+  case_id UUID REFERENCES cases(id) ON DELETE SET NULL,
+  duplicate_of_case_id UUID REFERENCES cases(id) ON DELETE SET NULL,
+  intake_channel TEXT NOT NULL CHECK (intake_channel IN ('hand_delivery','courier','email_scan','official_correspondence','staff_upload','walk_in','other')),
+  item_type TEXT NOT NULL CHECK (item_type IN ('new_complaint','supplementary_report','evidence','advocate_response','court_document','tribunal_document','witness_material','other')),
+  title TEXT NOT NULL,
+  sender_details_enc TEXT,
+  summary_enc TEXT,
+  received_at TIMESTAMPTZ NOT NULL,
+  received_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  received_location TEXT,
+  original_status TEXT NOT NULL DEFAULT 'unknown'
+    CHECK (original_status IN ('original','certified_copy','ordinary_copy','digital_only','unknown')),
+  physical_locator TEXT,
+  external_reference TEXT,
+  document_fingerprint TEXT,
+  status TEXT NOT NULL DEFAULT 'awaiting_review'
+    CHECK (status IN ('awaiting_review','linked','duplicate','not_a_case','returned')),
+  linked_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  linked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_manual_intakes_queue_idx
+  ON case_manual_intakes(status,received_at ASC);
+CREATE INDEX IF NOT EXISTS case_manual_intakes_case_idx
+  ON case_manual_intakes(case_id,received_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS case_manual_intakes_fingerprint_idx
+  ON case_manual_intakes(document_fingerprint)
+  WHERE document_fingerprint IS NOT NULL AND document_fingerprint<>'';
+
+CREATE TABLE IF NOT EXISTS case_manual_intake_events (
+  id BIGSERIAL PRIMARY KEY,
+  intake_id UUID NOT NULL REFERENCES case_manual_intakes(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  details_enc TEXT,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_manual_intake_events_idx
+  ON case_manual_intake_events(intake_id,created_at);
+
+CREATE TABLE IF NOT EXISTS case_file_movements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  movement_type TEXT NOT NULL CHECK (movement_type IN ('retrieval_request','released','received','sent_out','returned','shelved','location_verified')),
+  status TEXT NOT NULL DEFAULT 'requested'
+    CHECK (status IN ('requested','released','in_transit','received','returned','cancelled')),
+  from_location TEXT,
+  to_location TEXT,
+  requested_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  released_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  received_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  expected_return_at TIMESTAMPTZ,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  official_reference TEXT,
+  notes_enc TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_file_movements_case_idx
+  ON case_file_movements(case_id,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS case_file_movements_open_idx
+  ON case_file_movements(status,expected_return_at);
+
+CREATE TABLE IF NOT EXISTS case_handoffs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  from_office TEXT,
+  to_office TEXT NOT NULL,
+  from_staff_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  to_staff_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  initiated_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'awaiting_assignment'
+    CHECK (status IN ('awaiting_assignment','awaiting_acceptance','accepted','rejected','cancelled')),
+  handover_reason_enc TEXT,
+  manifest JSONB NOT NULL DEFAULT '{}'::jsonb,
+  accepted_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  accepted_at TIMESTAMPTZ,
+  response_note_enc TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_handoffs_case_idx
+  ON case_handoffs(case_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS case_handoffs_queue_idx
+  ON case_handoffs(to_office,status,created_at);
+
+CREATE TABLE IF NOT EXISTS case_handoff_events (
+  id BIGSERIAL PRIMARY KEY,
+  handoff_id UUID NOT NULL REFERENCES case_handoffs(id) ON DELETE CASCADE,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  details_enc TEXT,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_handoff_events_idx
+  ON case_handoff_events(case_id,handoff_id,created_at);
+
+-- Append-only history protects the audit trail from routine application updates and deletes.
+CREATE OR REPLACE FUNCTION acc_reject_append_only_mutation() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'This audit history is append-only.';
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS case_milestone_events_append_only ON case_milestone_events;
+CREATE TRIGGER case_milestone_events_append_only
+  BEFORE UPDATE OR DELETE ON case_milestone_events
+  FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
+DROP TRIGGER IF EXISTS case_manual_intake_events_append_only ON case_manual_intake_events;
+CREATE TRIGGER case_manual_intake_events_append_only
+  BEFORE UPDATE OR DELETE ON case_manual_intake_events
+  FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
+DROP TRIGGER IF EXISTS case_handoff_events_append_only ON case_handoff_events;
+CREATE TRIGGER case_handoff_events_append_only
+  BEFORE UPDATE OR DELETE ON case_handoff_events
+  FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
+
