@@ -280,7 +280,9 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const item = intake.rows[0];
       if (item.case_id || item.status !== 'awaiting_review' || item.item_type !== 'new_complaint') { await client.query('ROLLBACK'); return res.status(409).json({error:'This item is already linked, is not a new complaint, or is not awaiting Registry review.'}); }
       const sender = (()=>{try{return item.sender_details_enc?dec(item.sender_details_enc)?.details||'':'';}catch{return '';}})();
-      let senderData={}; try { senderData=sender?JSON.parse(sender):{}; } catch { senderData={full_name:sender}; }
+      let senderData={};
+      if (sender && typeof sender === 'object' && !Array.isArray(sender)) senderData=sender;
+      else if (sender) { try { senderData=JSON.parse(sender); } catch { senderData={full_name:String(sender)}; } }
       const reference = 'ACC-'+new Date().getFullYear()+'-'+crypto.randomBytes(16).toString('hex').toUpperCase();
       const category = clean(req.body?.category,100) || 'Other';
       const priority = ['Low','Normal','High','Urgent'].includes(req.body?.priority)?req.body.priority:'Normal';
