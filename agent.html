@@ -277,9 +277,20 @@ function renderCases(cases){
  }).join(''):'<div class="empty">No active cases are currently assigned to your account.</div>';
 }
 function renderTasks(tasks){
+ const supervisorUser=['admin','reviewer'].includes(currentUser?.role);
  $('taskList').innerHTML=tasks.length?tasks.map(t=>{
   const overdue=t.due_at&&new Date(t.due_at)<new Date()&&!['Completed','Cancelled'].includes(t.status);
-  return '<article class="task-card"><div class="row"><span class="ref">'+esc(t.reference)+'</span>'+(t.is_demo_data?'<span class="tag">DEMO DATA</span>':'')+priorityTag(t.priority)+'</div><h3 style="margin:7px 0 3px">'+esc(t.title)+'</h3><p>'+esc(t.description||'No further instructions recorded.')+'</p><div class="row"><span class="muted">Due: '+fmtDate(t.due_at)+'</span>'+(overdue?'<span class="tag overdue">Overdue</span>':'')+'</div><label class="field"><span class="muted">Task progress</span><select onchange="updateTask(\''+esc(t.id)+'\',this.value)">'+['Open','In progress','Blocked','Completed','Cancelled'].map(s=>'<option '+(s===t.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label><button class="btn secondary" onclick="openCase(\''+esc(t.case_id)+'\')">Open case record</button></article>';
+  const final=['Completed','Cancelled'].includes(t.status);
+  let statuses=supervisorUser&&t.status==='Submitted for review'?['Submitted for review','Completed','Blocked','Cancelled']:supervisorUser?['Open','In progress','Blocked','Cancelled']:['Open','In progress','Blocked','Submitted for review'];
+  if(!statuses.includes(t.status))statuses=[t.status,...statuses];
+  const history=(t.event_history||[]).slice(-4).reverse().map(e=>'<p class="muted">'+fmtDate(e.created_at)+' · '+esc(e.actor_name||'Staff')+' · '+esc(e.event_type.replaceAll('_',' '))+' · '+esc((e.from_status||'—')+' → '+(e.to_status||'—'))+(e.details?' · '+esc(e.details):'')+'</p>').join('');
+  const controls=final?'<p class="muted">'+(t.verified_by?'Verified by '+esc(t.verified_by):'Task concluded')+' '+(t.completion_note?esc(t.completion_note):'')+'</p>':
+   '<label class="field"><span class="muted">Task action</span><select id="task-status-'+esc(t.id)+'">'+statuses.map(v=>'<option value="'+esc(v)+'" '+(v===t.status?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>'+
+   '<label class="field"><span class="muted">'+(supervisorUser&&t.status==='Submitted for review'?'Verification / correction note':'Work performed or reason for blocking')+'</span><textarea id="task-note-'+esc(t.id)+'" maxlength="3000" placeholder="'+(supervisorUser&&t.status==='Submitted for review'?'Explain why the deliverable is accepted or returned':'Describe the work, findings and where supporting proof can be found')+'"></textarea></label>'+
+   '<label class="field"><span class="muted">Deliverable reference / physical locator</span><input id="task-ref-'+esc(t.id)+'" maxlength="240" placeholder="Minutes, report reference, physical file locator or official receipt"></label>'+
+   '<label class="field"><span class="muted">Optional case document ID</span><input id="task-doc-'+esc(t.id)+'" maxlength="80" placeholder="ID of a scanned document already attached to this complaint"></label>'+
+   '<button class="btn secondary" onclick="updateTask(\\''+esc(t.id)+'\\')">Save task action</button>';
+  return '<article class="task-card"><div class="row"><span class="ref">'+esc(t.reference)+'</span><span class="tag">'+esc(t.status.replaceAll('_',' '))+'</span>'+(t.is_demo_data?'<span class="tag">DEMO DATA</span>':'')+priorityTag(t.priority)+'</div><h3 style="margin:7px 0 3px">'+esc(t.title)+'</h3><p>'+esc(t.description||'No further instructions recorded.')+'</p><div class="row"><span class="muted">Due: '+fmtDate(t.due_at)+'</span>'+(overdue?'<span class="tag overdue">Overdue</span>':'')+'</div>'+(t.completion_note&&t.status==='Submitted for review'?'<p class="muted">Submitted note: '+esc(t.completion_note)+'</p>':'')+(t.deliverable_filename?'<p class="muted">Supporting document: '+esc(t.deliverable_filename)+'</p>':'')+controls+(history?'<div class="subsection"><strong>Task audit history</strong>'+history+'</div>':'')+'<button class="btn secondary" onclick="openCase(\\''+esc(t.case_id)+'\\')">Open case record</button></article>';
  }).join(''):'<div class="empty">No outstanding tasks are assigned to your current cases.</div>';
 }
 async function loadOverview(){
@@ -294,8 +305,11 @@ async function loadOverview(){
   $('updatedAt').textContent='Updated '+new Date().toLocaleTimeString();
  }catch(error){$('caseList').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
 }
-async function updateTask(id,status){
- try{await api('/staff/tasks/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status})});await loadOverview();}
+async function updateTask(id){
+ const status=$('task-status-'+id)?.value||'',note=$('task-note-'+id)?.value.trim()||'';
+ const payload={status,note,completion_reference:$('task-ref-'+id)?.value.trim()||'',deliverable_document_id:$('task-doc-'+id)?.value.trim()||null};
+ if(['Submitted for review','Completed','Blocked','Cancelled'].includes(status)&&note.length<12)return toast('Add a factual note or reason before saving this task action.');
+ try{await api('/staff/tasks/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)});toast(status==='Submitted for review'?'Task submitted for supervisory verification.':status==='Completed'?'Task accepted and verified.':'Task update recorded.');await loadOverview();}
  catch(error){toast(error.message);await loadOverview();}
 }
 
