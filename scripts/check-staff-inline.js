@@ -139,7 +139,7 @@ assert.match(workflowJs, /complainant_notification/,
   'Workflow transitions must return complainant email delivery status.');
 assert.match(workflowJs, /Case stage update — /,
   'Every formal workflow transition must queue a complainant status email.');
-assert.match(workflowJs, /INSERT INTO notifications\\(case_id,recipient,subject,body,body_enc,channel,status\\)/,
+assert.ok(workflowJs.includes("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status)"),
   'The complainant email must be placed in the durable outbox in the same transaction as the stage change.');
 assert.match(workflowJs, /if\(!isDemo&&/,
   'Synthetic demonstration cases must never send email to fictional recipients.');
