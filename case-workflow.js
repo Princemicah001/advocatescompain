@@ -1,6 +1,6 @@
 'use strict';
 
-module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,sendCaseEmail,enc,dec}){
+module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,sendCaseEmail,enc,dec,ensureStageMilestones=async()=>{}}){
  const CLOSED=['Resolved','Closed','Withdrawn'];
  const ALLOWED={
   'Received':['Under review'],
@@ -79,15 +79,17 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    if(!found.rowCount)return res.status(404).json({error:'Case not found.'});
    const c=found.rows[0];
    if(!supervisor(req.user)&&(String(c.assigned_to||'')!==String(req.user.id)||String(c.handling_office||'')!==String(req.user.office||'')))return res.status(403).json({error:'This case is outside your current assignment or ACC division.'});
-   const [history,outcomeRows,adr]=await Promise.all([
+   await ensureStageMilestones(pool,c.id,c.status,req.user.id);
+   const [history,outcomeRows,adr,milestoneRows]=await Promise.all([
     pool.query('SELECT t.id,t.from_status,t.to_status,t.reason,t.created_at,u.full_name actor_name FROM case_workflow_transitions t LEFT JOIN staff_users u ON u.id=t.actor_id WHERE t.case_id=$1 ORDER BY t.created_at ASC',[c.id]),
     pool.query('SELECT o.id,o.outcome_type,o.outcome_note_enc,o.created_at,u.full_name recorded_by_name FROM case_outcomes o LEFT JOIN staff_users u ON u.id=o.recorded_by WHERE o.case_id=$1 ORDER BY o.created_at DESC',[c.id]),
-    loadAdr(pool,c.id)
+    loadAdr(pool,c.id),
+    pool.query('SELECT id,milestone_key,title,division,stage,completion_mode,required,status,due_at,occurred_at,location,external_reference,physical_locator,evidence_document_id,created_by,completed_by,verified_by,verified_at,created_at,updated_at FROM case_milestones WHERE case_id=$1 ORDER BY created_at,title',[c.id])
    ]);
    const outcomes=outcomeRows.rows.map(o=>({id:o.id,outcome_type:o.outcome_type,note:decode(o.outcome_note_enc,'note'),created_at:o.created_at,recorded_by_name:o.recorded_by_name}));
    res.setHeader('Cache-Control','no-store, private');
    res.json({
-    workflow:{allowed_transitions:permitted(c,req.user),can_supervise:supervisor(req.user),division:c.handling_office,assigned_to:c.assigned_to,stage_history:history.rows},
+    workflow:{allowed_transitions:permitted(c,req.user),can_supervise:supervisor(req.user),division:c.handling_office,assigned_to:c.assigned_to,stage_history:history.rows,milestones:milestoneRows.rows},
     adr,outcomes
    });
   }catch(error){console.error('[case workflow read]',error.message);res.status(503).json({error:'The workflow record could not be loaded.'});}
@@ -104,6 +106,9 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
    const current=found.rows[0];from=current.status;reference=current.reference;isDemo=!!current.is_demo_data;
+   await ensureStageMilestones(client,current.id,from,req.user.id);
+   const outstanding=await client.query("SELECT COUNT(*)::int count FROM case_milestones WHERE case_id=$1 AND stage=$2 AND required=TRUE AND status NOT IN ('completed','not_applicable')",[current.id,from]);
+   if(outstanding.rows[0].count>0){await client.query('ROLLBACK');return res.status(409).json({error:'This stage has '+outstanding.rows[0].count+' required milestone(s) still open. Record the physical/manual/external work, submit proof for review and obtain any required verification before progressing.'});}
    if(!permitted(current,req.user).includes(to)){await client.query('ROLLBACK');return res.status(403).json({error:'This next stage is not permitted for your role, case assignment or ACC division.'});}
    if(to==='ADR review'){
     const adrReason=clean(req.body?.adr_suitability_reason,1800);
@@ -141,8 +146,16 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    if(handoff){
     if(current.assigned_to)await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND recipient=(SELECT email FROM staff_users WHERE id=$2) AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[current.id,current.assigned_to]);
     await client.query("UPDATE case_tasks SET assigned_to=NULL,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled')",[current.id]);
-    await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Division handoff',$3,$4)",[current.id,req.user.id,'Complaint routed to '+nextOffice+'. Awaiting supervisor assignment in the destination division.',JSON.stringify({from_office:current.handling_office,to_office:nextOffice,from_assigned_to:current.assigned_to||null,visibility:'internal'})]);
+    const [docs,tasks]=await Promise.all([
+     client.query('SELECT id,filename,mime_type,byte_size,uploaded_at FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at',[current.id]),
+     client.query("SELECT id,title,status,priority,due_at,assigned_to FROM case_tasks WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled') ORDER BY due_at NULLS LAST,created_at",[current.id])
+    ]);
+    const bundle={reference:current.reference,from_office:current.handling_office,to_office:nextOffice,stage:to,documents:docs.rows,tasks:tasks.rows,created_at:new Date().toISOString()};
+    const handoffRow=await client.query("INSERT INTO case_handoffs(case_id,from_office,to_office,from_staff_id,initiated_by,status,handover_reason_enc,manifest) VALUES($1,$2,$3,$4,$5,'awaiting_assignment',$6,$7) RETURNING id",[current.id,current.handling_office,nextOffice,current.assigned_to||null,req.user.id,enc({details:reason}),JSON.stringify(bundle)]);
+    await client.query("INSERT INTO case_handoff_events(handoff_id,case_id,actor_id,event_type,from_status,to_status,details_enc,metadata) VALUES($1,$2,$3,'division_handoff',NULL,'awaiting_assignment',$4,$5)",[handoffRow.rows[0].id,current.id,req.user.id,enc({details:reason}),JSON.stringify({from_office:current.handling_office,to_office:nextOffice,document_count:docs.rowCount,open_task_count:tasks.rowCount})]);
+    await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Division handoff',$3,$4)",[current.id,req.user.id,'Complaint routed to '+nextOffice+'. Awaiting supervisor assignment and acknowledgement by the receiving officer.',JSON.stringify({from_office:current.handling_office,to_office:nextOffice,from_assigned_to:current.assigned_to||null,handoff_id:handoffRow.rows[0].id,visibility:'internal'})]);
    }
+   await ensureStageMilestones(client,current.id,to,req.user.id);
    for(const [title,description,type] of (TASKS[to]||[])){
     await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[current.id,title,description,type,stageFor(to),req.user.id]);
    }
@@ -257,7 +270,19 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
     await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND status NOT IN ('Completed','Cancelled')",[target.id,caseRow.id]);
    }
    await client.query('UPDATE cases SET assigned_to=$1,updated_at=NOW() WHERE id=$2',[target.id,caseRow.id]);
-   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Case assigned',$3,$4)",[caseRow.id,req.user.id,'Case assigned to '+target.full_name+'.',JSON.stringify({from:caseRow.assigned_to||null,to:target.id,office:caseRow.handling_office})]);
+   const pendingHandoff=await client.query("SELECT id,status FROM case_handoffs WHERE case_id=$1 AND to_office=$2 AND status='awaiting_assignment' ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[caseRow.id,caseRow.handling_office]);
+   let handoffId=null;
+   if(pendingHandoff.rowCount){
+    handoffId=pendingHandoff.rows[0].id;
+    await client.query("UPDATE case_handoffs SET to_staff_id=$2,status='awaiting_acceptance',updated_at=NOW() WHERE id=$1",[handoffId,target.id]);
+    await client.query("INSERT INTO case_handoff_events(handoff_id,case_id,actor_id,event_type,from_status,to_status,metadata) VALUES($1,$2,$3,'assigned','awaiting_assignment','awaiting_acceptance',$4)",[handoffId,caseRow.id,req.user.id,JSON.stringify({to_staff_id:target.id})]);
+   }else if(String(target.id)!==String(caseRow.assigned_to||'')){
+    const manifest={reference:caseRow.reference,from_office:caseRow.handling_office,to_office:caseRow.handling_office,from_staff_id:caseRow.assigned_to||null,to_staff_id:target.id,reason:'Supervisor assignment/reassignment',created_at:new Date().toISOString()};
+    const createdHandoff=await client.query("INSERT INTO case_handoffs(case_id,from_office,to_office,from_staff_id,to_staff_id,initiated_by,status,manifest) VALUES($1,$2,$2,$3,$4,$5,'awaiting_acceptance',$6) RETURNING id",[caseRow.id,caseRow.handling_office,caseRow.assigned_to||null,target.id,req.user.id,JSON.stringify(manifest)]);
+    handoffId=createdHandoff.rows[0].id;
+    await client.query("INSERT INTO case_handoff_events(handoff_id,case_id,actor_id,event_type,to_status,metadata) VALUES($1,$2,$3,'assigned','awaiting_acceptance',$4)",[handoffId,caseRow.id,req.user.id,JSON.stringify({to_staff_id:target.id})]);
+   }
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Case assigned',$3,$4)",[caseRow.id,req.user.id,'Case assigned to '+target.full_name+'. The receiving officer must acknowledge the handover before starting work.',JSON.stringify({from:caseRow.assigned_to||null,to:target.id,office:caseRow.handling_office,handoff_id:handoffId})]);
    await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.assign','case',String(caseRow.id),req.ip,JSON.stringify({from:caseRow.assigned_to||null,to:target.id,office:caseRow.handling_office})]);
    await client.query('COMMIT');
   }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[case assign]',error.message);return res.status(503).json({error:'Case assignment could not be saved.'});}
