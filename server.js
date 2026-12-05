@@ -769,7 +769,8 @@ app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),valida
 app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
  const body=req.body||{};
  if(body.status!==undefined)return res.status(409).json({error:'Case stages can only change through the audited workflow transition, after required milestones are verified.'});
- if(['officer','investigator'].includes(req.user.role)&&(body.priority!==undefined||body.assigned_to!==undefined||body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may change the case priority, assignment or due date.'});
+ if(body.assigned_to!==undefined)return res.status(409).json({error:'Case assignment must use the supervisor-approved assignment workflow so the handover bundle and receiving acknowledgement are recorded.'});
+ if(['officer','investigator'].includes(req.user.role)&&(body.priority!==undefined||body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may change case priority or due date.'});
  if(body.due_at!==undefined&&body.due_at!==null&&body.due_at!==''&&Number.isNaN(Date.parse(body.due_at)))return res.status(400).json({error:'Enter a valid due date.'});
  if(body.priority!==undefined&&!PRIORITIES.includes(body.priority))return res.status(400).json({error:'Choose a valid priority.'});
  let client;
@@ -777,32 +778,19 @@ app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
   client=await pool.connect();await client.query('BEGIN');
   const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
   if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'Case not found.'});}
-  const current=found.rows[0];
-  if(body.assigned_to!==undefined){
-   if(!['admin','reviewer'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only a supervisor may assign a case.'});}
-   if(body.assigned_to){
-    const eligible=await client.query("SELECT id FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[body.assigned_to]);
-    if(!eligible.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Choose an active officer, investigator or reviewer.'});}
-   }
-  }
-  const sets=[],values=[];
-  for(const field of ['priority','assigned_to','due_at']){
+  const current=found.rows[0],sets=[],values=[];
+  for(const field of ['priority','due_at']){
    if(body[field]===undefined)continue;
-   values.push(field==='assigned_to'?(body[field]||null):field==='due_at'?(body[field]||null):body[field]);
+   values.push(field==='due_at'?(body[field]||null):body[field]);
    sets.push(field+'=$'+values.length);
   }
   if(!sets.length){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'No valid updates supplied.'});}
   sets.push('updated_at=NOW()');values.push(current.id);
   const changed=await client.query('UPDATE cases SET '+sets.join(',')+' WHERE id=$'+values.length+' RETURNING id,reference,status,priority,assigned_to,updated_at,due_at',values);
-  if(body.assigned_to!==undefined&&String(body.assigned_to||'')!==String(current.assigned_to||'')){
-   if(current.assigned_to)await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND recipient=(SELECT email FROM staff_users WHERE id=$2) AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[current.id,current.assigned_to]);
-   await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND status NOT IN ('Completed','Cancelled')",[body.assigned_to||null,current.id]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[current.id,req.user.id,'Case assigned',body.assigned_to?'Your complaint has been assigned for handling.':'The case assignment was removed.',JSON.stringify({from_assigned_to:current.assigned_to||null,to_assigned_to:body.assigned_to||null})]);
-  }
   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.update','case',String(current.id),req.ip,JSON.stringify({
-    before:Object.fromEntries(Object.keys(body).filter(key=>['priority','assigned_to','due_at'].includes(key)).map(key=>[key,current[key]])),
-    after:Object.fromEntries(Object.keys(body).filter(key=>['priority','assigned_to','due_at'].includes(key)).map(key=>[key,changed.rows[0][key]]))
-   })]);
+   before:Object.fromEntries(Object.keys(body).filter(key=>['priority','due_at'].includes(key)).map(key=>[key,current[key]])),
+   after:Object.fromEntries(Object.keys(body).filter(key=>['priority','due_at'].includes(key)).map(key=>[key,changed.rows[0][key]]))
+  })]);
   await client.query('COMMIT');res.json({case:changed.rows[0]});
  }catch(error){
   if(client){try{await client.query('ROLLBACK');}catch{}client.release();client=null;}
