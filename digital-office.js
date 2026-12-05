@@ -267,7 +267,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const status = clean(req.query.status,30), values = [], where = [];
       if (status) { values.push(status); where.push('status=$'+values.length); }
       const result = await pool.query(
-        'SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count FROM case_manual_intakes i '+(where.length?'WHERE '+where.join(' AND '):'')+' ORDER BY i.received_at ASC LIMIT 300',
+        'SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count,COALESCE((SELECT json_agg(json_build_object('id',d.id,'filename',d.filename,'mime_type',d.mime_type,'byte_size',d.byte_size,'uploaded_at',d.uploaded_at) ORDER BY d.uploaded_at) FROM case_manual_intake_documents d WHERE d.intake_id=i.id),'[]'::json) documents FROM case_manual_intakes i '+(where.length?'WHERE '+where.join(' AND '):'')+' ORDER BY i.received_at ASC LIMIT 300',
         values
       );
       res.json({items:result.rows});
