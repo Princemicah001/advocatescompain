@@ -138,7 +138,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         pool.query("SELECT id,full_name,role,office FROM staff_users WHERE active=TRUE AND role IN ('officer','investigator','reviewer') AND (office=$1 OR role='reviewer') ORDER BY full_name",[c.handling_office])
       ]);
       const decryptDetails=value=>{try{return value?dec(value)?.details||'':'';}catch{return '';}}
-      const milestoneRows = milestones.rows.map(({completion_note_enc,...m})=>({...m,completion_note:decryptDetails(completion_note_enc)}));
+      const milestoneRows = milestones.rows.map(({completion_note_enc,verification_note_enc,...m})=>({...m,completion_note:decryptDetails(completion_note_enc),verification_note:decryptDetails(verification_note_enc)}));
       const recordRows = records.rows.map(({summary_enc,participants_enc,...r})=>({...r,summary:(()=>{try{return dec(summary_enc)?.summary||'';}catch{return '';}})(),participants:(()=>{try{return participants_enc?dec(participants_enc)?.participants||'':'';}catch{return '';}})()}));
       const movementRows = movements.rows.map(({notes_enc,...m})=>({...m,notes:decryptDetails(notes_enc)}));
       const handoffRows = handoffs.rows.map(({handover_reason_enc,response_note_enc,...h})=>({...h,handover_reason:decryptDetails(handover_reason_enc),response_note:decryptDetails(response_note_enc)}));
