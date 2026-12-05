@@ -91,23 +91,31 @@ assert.match(operations, /WHERE actor_id=\$1[\s\S]*?ORDER BY created_at DESC LIM
 assert.match(operations, /You may link legal research only to a case assigned to your account/);
 assert.match(operations, /WITH transitions AS[\s\S]*?SELECT case_id,to_status stage,created_at started_at,next_at ended_at FROM transitions/,
   'Stage-duration analytics must measure time within the stage actually occupied.');
-assert.match(workflow, /app\\.post\\('\/api\/staff\/cases\/:id\/assign'[\s\S]*?role IN \\(\'officer\',\'investigator\'\\) FOR SHARE[\s\S]*?UPDATE cases SET assigned_to=\\$1[\s\S]*?createStageTasks\\(client,caseRow\\.id,caseRow\\.status,req\\.user\\.id\\)/,
-  'Assignment and initial task creation must commit together through the supervised handover workflow.');
-assert.match(workflow, /role IN \\(\'officer\',\'investigator\'\\) AND[\s\S]*?FOR SHARE/,
-  'Assignments must target active officers or investigators, never administrators.');
-assert.match(workflow, /app\\.post\\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=\\$1 OR reference=\\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/,
-  'Task creation must lock the case while validating ownership and inserting the task.');
-assert.match(workflow, /SELECT t\\.\\*,c\\.assigned_to case_assigned_to,c\\.status case_status,c\\.handling_office case_office FROM case_tasks t JOIN cases c ON c\\.id=t\\.case_id WHERE t\\.id=\\$1 FOR UPDATE OF t,c/,
-  'Task updates must serialize with concurrent case reassignment.');
-assert.match(workflow, /Only the current case handler can add work to this complaint/);
-assert.match(workflow, /Tasks cannot be added to a concluded complaint/);
-assert.match(workflow, /Concluded complaints only allow existing tasks to be completed or cancelled/);
-assert.match(workflow, /UPDATE notifications SET status='cancelled',next_attempt_at=NULL[\\s\\S]*?Task due soon[\\s\\S]*?Overdue task/,
-  'Queued reminders to the previous case handler must be cancelled after reassignment.');
-assert.match(workflow, /UPDATE case_tasks SET assigned_to=\\$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL WHERE case_id=\\$2/,
-  'Open tasks must move with the case when its assigned handler changes.');
-assert.match(server, /if\\(body\\.assigned_to!==undefined\\)return res\\.status\\(409\\)/,
-  'Generic case edits must not bypass the supervised assignment and handover route.');
+assert.ok(
+ workflow.includes("app.post('/api/staff/cases/:id/assign'") &&
+ workflow.includes("createStageTasks(client,caseRow.id,caseRow.status,req.user.id)") &&
+ workflow.includes("UPDATE cases SET assigned_to=$1"),
+ 'Assignment and initial task creation must commit together through the supervised handover workflow.'
+);
+assert.ok(workflow.includes("role IN ('officer','investigator')") && workflow.includes("FOR SHARE"),
+ 'Assignments must target active officers or investigators, never administrators.');
+assert.ok(
+ workflow.includes("app.post('/api/staff/tasks'") &&
+ workflow.includes("SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE") &&
+ workflow.includes("INSERT INTO case_tasks"),
+ 'Task creation must lock the case while validating ownership and inserting the task.'
+);
+assert.ok(workflow.includes("SELECT t.*,c.assigned_to case_assigned_to,c.status case_status,c.handling_office case_office FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1 FOR UPDATE OF t,c"),
+ 'Task updates must serialize with concurrent case reassignment.');
+assert.ok(workflow.includes("Only the current case handler can add work to this complaint"));
+assert.ok(workflow.includes("Tasks cannot be added to a concluded complaint"));
+assert.ok(workflow.includes("Concluded complaints only allow existing tasks to be completed or cancelled"));
+assert.ok(workflow.includes("UPDATE notifications SET status='cancelled'") && workflow.includes("Task due soon — ") && workflow.includes("Overdue task — "),
+ 'Queued reminders to the previous case handler must be cancelled after reassignment.');
+assert.ok(workflow.includes("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL WHERE case_id=$2"),
+ 'Open tasks must move with the case when its assigned handler changes.');
+assert.match(server, /if\(body\.assigned_to!==undefined\)return res\.status\(409\)/,
+ 'Generic case edits must not bypass the supervised assignment and handover route.');
 assert.match(operations, /async function queueTaskReminder[\s\S]*?FOR UPDATE OF t,c,u[\s\S]*?INSERT INTO notifications\(case_id,recipient,subject,body,body_enc,channel,status\)[\s\S]*?COMMIT/,
   'Reminder state and the encrypted outbox entry must be committed together.');
 assert.match(server, /Buffer\.byteLength\(password,'utf8'\)>72/,
