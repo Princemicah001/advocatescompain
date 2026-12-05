@@ -304,6 +304,53 @@ function localInputDate(value){
  const p=n=>String(n).padStart(2,'0');
  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());
 }
+async function loadEvidenceTransfers(){
+ const host=$('evidenceTransferQueue');if(!host)return;
+ host.innerHTML='<div class="empty">Loading evidence custody transfers…</div>';
+ try{
+  const data=await api('/staff/evidence-transfers/incoming'),items=data.transfers||[];
+  host.innerHTML=items.length?items.map(t=>{
+   const release=t.status==='awaiting_release'&&String(t.from_custodian)===String(currentUser?.id);
+   const accept=t.status==='awaiting_receipt'&&String(t.to_custodian)===String(currentUser?.id);
+   const action=release?'<div class="field"><label>Confirm actual physical release and seal condition</label><textarea id="ev-transfer-note-'+esc(t.id)+'" maxlength="1800"></textarea></div><button class="btn secondary" onclick="releaseEvidenceTransfer(\\''+esc(t.id)+'\\')">Record physical release</button>':accept?'<div class="field"><label>Confirm actual receipt, seal and item condition</label><textarea id="ev-transfer-note-'+esc(t.id)+'" maxlength="1800"></textarea></div><button class="btn" onclick="acceptEvidenceTransfer(\\''+esc(t.id)+'\\')">Acknowledge physical receipt</button>':'<p class="muted">Waiting for the other custodian to complete their physical handover step.</p>';
+   return '<article class="doc"><div class="row"><strong>'+esc(t.evidence_reference)+' · '+esc(t.title)+'</strong><span class="tag">'+esc(t.status.replaceAll('_',' '))+'</span></div><p class="muted">Case '+esc(t.case_reference)+' · '+esc(t.item_type.replaceAll('_',' '))+' · '+esc(t.evidence_status.replaceAll('_',' '))+'</p><p class="muted">'+esc(t.from_custodian_name||'Unassigned')+' → '+esc(t.to_custodian_name||'You')+' · '+esc(t.from_location||'')+' → '+esc(t.to_location||'')+'</p>'+action+'</article>';
+  }).join(''):'<div class="empty">No evidence custody transfers require your action.</div>';
+ }catch(error){host.innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+async function registerEvidenceItem(event,caseId){
+ event.preventDefault();
+ const payload={item_type:$('evidenceType').value,title:$('evidenceTitle').value.trim(),original_status:$('evidenceOriginal').value,received_at:new Date($('evidenceReceivedAt').value).toISOString(),condition_on_receipt:$('evidenceCondition').value.trim(),current_location:$('evidenceCurrentLocation').value.trim(),seal_reference:$('evidenceInitialSeal').value.trim(),source_details:$('evidenceSource').value.trim(),description:$('evidenceDescription').value.trim(),linked_document_id:$('evidenceLinkedDoc').value||null};
+ if(payload.condition_on_receipt.length<15||!payload.current_location)return toast('Record the item condition and actual initial location.');
+ const host=$('evidenceRegisterMessage');
+ try{const data=await api('/staff/cases/'+encodeURIComponent(caseId)+'/evidence-items',{method:'POST',body:JSON.stringify(payload)});host.textContent='Evidence registered: '+data.item.evidence_reference+'. Original custody remains a staff responsibility.';await openCase(caseId);}
+ catch(error){host.textContent=error.message;}
+}
+async function recordEvidenceEvent(id){
+ const get=suffix=>$('evidence-'+suffix+'-'+id)?.value?.trim()||'';
+ const status=get('status'),note=get('note'),date=get('date');
+ if(note.length<20||!date)return toast('Record the actual action date and at least 20 characters describing what happened.');
+ const payload={status,event_at:new Date(date).toISOString(),location:get('location'),seal_reference:get('seal'),official_reference:get('ref'),external_recipient:get('recipient'),authority_reference:get('authority'),note};
+ try{await api('/staff/evidence-items/'+encodeURIComponent(id)+'/events',{method:'POST',body:JSON.stringify(payload)});toast('Evidence event recorded.');if(currentCase?.id)await openCase(currentCase.id);await loadEvidenceTransfers();}
+ catch(error){toast(error.message);}
+}
+async function requestEvidenceTransfer(id){
+ const recipient=$('evidence-recipient-staff-'+id)?.value||'',location=$('evidence-destination-'+id)?.value.trim()||'',note=$('evidence-transfer-note-'+id)?.value.trim()||'';
+ if(!recipient||!location||note.length<15)return toast('Choose a receiving officer, destination and reason for transfer.');
+ try{const data=await api('/staff/evidence-items/'+encodeURIComponent(id)+'/transfers',{method:'POST',body:JSON.stringify({to_custodian:recipient,to_location:location,note})});toast('Custody transfer requested. Physical release must be recorded separately.');if(currentCase?.id)await openCase(currentCase.id);await loadEvidenceTransfers();}
+ catch(error){toast(error.message);}
+}
+async function releaseEvidenceTransfer(id){
+ const note=$('evidence-release-note-'+id)?.value.trim()||$('ev-transfer-note-'+id)?.value.trim()||'';
+ if(note.length<15)return toast('Record the actual physical handover before release.');
+ try{await api('/staff/evidence-transfers/'+encodeURIComponent(id)+'/release',{method:'POST',body:JSON.stringify({note})});toast('Physical evidence release recorded.');if(currentCase?.id)await openCase(currentCase.id);await loadEvidenceTransfers();}
+ catch(error){toast(error.message);}
+}
+async function acceptEvidenceTransfer(id){
+ const note=$('evidence-receipt-note-'+id)?.value.trim()||$('ev-transfer-note-'+id)?.value.trim()||'';
+ if(note.length<15)return toast('Record the actual condition and receipt of the evidence item.');
+ try{await api('/staff/evidence-transfers/'+encodeURIComponent(id)+'/accept',{method:'POST',body:JSON.stringify({note})});toast('Evidence custody receipt acknowledged.');if(currentCase?.id)await openCase(currentCase.id);await loadEvidenceTransfers();}
+ catch(error){toast(error.message);}
+}
 async function loadHandoffs(){
  const host=$('handoffList');if(!host)return;
  host.innerHTML='<div class="empty">Loading handovers…</div>';
