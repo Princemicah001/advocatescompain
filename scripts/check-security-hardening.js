@@ -112,8 +112,12 @@ assert.ok(workflow.includes("Tasks cannot be added to a concluded complaint"));
 assert.ok(workflow.includes("Concluded complaints only allow existing tasks to be completed or cancelled"));
 assert.ok(workflow.includes("UPDATE notifications SET status='cancelled'") && workflow.includes("Task due soon — ") && workflow.includes("Overdue task — "),
  'Queued reminders to the previous case handler must be cancelled after reassignment.');
-assert.ok(workflow.includes("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2"),
- 'Open tasks must move with the case when its assigned handler changes.');
+assert.ok(
+ workflow.includes("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND assigned_to IS DISTINCT FROM $1 AND status NOT IN ('Completed','Cancelled','Submitted for review')") &&
+ workflow.includes("UPDATE case_tasks SET assigned_to=NULL,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled','Submitted for review')") &&
+ workflow.includes("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND assigned_to IS NULL AND status NOT IN ('Completed','Cancelled','Submitted for review')"),
+ 'Active tasks must move to the incoming handler while submitted-for-review work stays in its review trail and unassigned stage tasks become assigned.'
+);
 assert.match(server, /if\(body\.assigned_to!==undefined\)return res\.status\(409\)/,
  'Generic case edits must not bypass the supervised assignment and handover route.');
 assert.match(operations, /async function queueTaskReminder[\s\S]*?FOR UPDATE OF t,c,u[\s\S]*?INSERT INTO notifications\(case_id,recipient,subject,body,body_enc,channel,status\)[\s\S]*?COMMIT/,
