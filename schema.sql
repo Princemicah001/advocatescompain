@@ -965,3 +965,38 @@ DROP TRIGGER IF EXISTS case_evidence_transfer_events_append_only ON case_evidenc
 CREATE TRIGGER case_evidence_transfer_events_append_only
   BEFORE UPDATE ON case_evidence_transfer_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
+
+
+-- Task accountability: staff submit a completion record; a supervisor verifies it before completion.
+
+ALTER TABLE case_tasks DROP CONSTRAINT IF EXISTS case_tasks_status_check;
+ALTER TABLE case_tasks ADD CONSTRAINT case_tasks_status_check
+  CHECK (status IN ('Open','In progress','Blocked','Submitted for review','Completed','Cancelled'));
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS completion_note_enc TEXT;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS deliverable_document_id UUID REFERENCES case_documents(id) ON DELETE SET NULL;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS completion_reference TEXT;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS submitted_by UUID REFERENCES staff_users(id) ON DELETE SET NULL;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS verified_by UUID REFERENCES staff_users(id) ON DELETE SET NULL;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+ALTER TABLE case_tasks ADD COLUMN IF NOT EXISTS verification_note_enc TEXT;
+
+CREATE TABLE IF NOT EXISTS case_task_events (
+  id BIGSERIAL PRIMARY KEY,
+  task_id UUID NOT NULL REFERENCES case_tasks(id) ON DELETE CASCADE,
+  case_id UUID NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  details_enc TEXT,
+  deliverable_document_id UUID REFERENCES case_documents(id) ON DELETE SET NULL,
+  completion_reference TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS case_task_events_case_idx
+  ON case_task_events(case_id,task_id,created_at);
+DROP TRIGGER IF EXISTS case_task_events_append_only ON case_task_events;
+CREATE TRIGGER case_task_events_append_only
+  BEFORE UPDATE ON case_task_events
+  FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
