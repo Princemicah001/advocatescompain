@@ -1,0 +1,455 @@
+'use strict';
+
+const crypto = require('node:crypto');
+
+module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit,enc,dec}) {
+  const supervisors = user => ['admin','reviewer'].includes(user?.role);
+  const registryStaff = user => supervisors(user) || (['officer','investigator'].includes(user?.role) && user.office === 'Registry & Intake');
+  const modes = ['human_record','registry_check','physical_record','in_person','external_action','official_filing','manual_report','tribunal_record'];
+  const recordTypes = ['physical_meeting','interview','witness_statement','evidence_received','evidence_inspection','site_visit','adr_session','conciliation_session','court_filing','tribunal_hearing','official_correspondence','manual_report','telephone_call','other'];
+
+  const stageTemplates = {
+    'Received': [
+      ['signed_complaint_review','Verify signed complaint and authority to lodge','Registry & Intake','registry_check'],
+      ['incoming_material_register','Index received material and record original/copy custody','Registry & Intake','physical_record']
+    ],
+    'Under review': [
+      ['preliminary_assessment','Record preliminary assessment and jurisdiction decision','Review & Investigations','human_record'],
+      ['respondent_notice_service','Issue respondent notice and record service where required','Review & Investigations','official_filing']
+    ],
+    'Awaiting response': [
+      ['respondent_response_or_expiry','Record respondent response or verify expiry of the stated response period','Review & Investigations','external_action']
+    ],
+    'Investigation': [
+      ['investigation_actions','Record investigative actions, interviews and evidence examination','Review & Investigations','manual_report'],
+      ['investigation_report','Prepare and record the investigation report and review outcome','Review & Investigations','manual_report']
+    ],
+    'ADR review': [
+      ['adr_session_or_attempt','Record the actual IHADR/conciliation session or documented attempt','IHADR','in_person'],
+      ['adr_written_outcome','Record the signed settlement or documented unsuccessful outcome','IHADR','manual_report']
+    ],
+    'Tribunal referral': [
+      ['tribunal_charge_filing','Record formal charge filing and the Tribunal reference','Prosecution','official_filing'],
+      ['tribunal_hearing_and_orders','Record hearing dates, appearances and formal orders/decision','Prosecution','tribunal_record']
+    ]
+  };
+
+  async function ensureStageMilestones(db,caseId,status,actorId) {
+    const templates = stageTemplates[status] || [];
+    for (const [key,title,division,mode] of templates) {
+      const inserted = await db.query(
+        "INSERT INTO case_milestones(case_id,milestone_key,title,division,stage,completion_mode,required,created_by) VALUES($1,$2,$3,$4,$5,$6,TRUE,$7) ON CONFLICT(case_id,milestone_key,occurrence_number) DO NOTHING RETURNING id",
+        [caseId,key,title,division,status,mode,actorId || null]
+      );
+      if (inserted.rowCount) {
+        await db.query(
+          "INSERT INTO case_milestone_events(milestone_id,case_id,actor_id,event_type,from_status,to_status,metadata) VALUES($1,$2,$3,'created',NULL,'pending',$4)",
+          [inserted.rows[0].id,caseId,actorId || null,JSON.stringify({stage:status,completion_mode:mode,required:true})]
+        );
+      }
+    }
+  }
+
+  async function loadCase(id) {
+    const result = await pool.query(
+      'SELECT id,reference,status,assigned_to,handling_office,is_demo_data FROM cases WHERE id::text=$1 OR reference=$1 LIMIT 1',
+      [clean(id,80)]
+    );
+    return result.rows[0] || null;
+  }
+
+  function canAccessCase(c,user) {
+    return !!c && (supervisors(user) ||
+      (['officer','investigator'].includes(user?.role) &&
+       String(c.assigned_to || '') === String(user.id) &&
+       String(c.handling_office || '') === String(user.office || '')));
+  }
+
+  async function requireCase(req,res,id) {
+    const c = await loadCase(id);
+    if (!c) { res.status(404).json({error:'Case not found.'}); return null; }
+    if (!canAccessCase(c,req.user)) { res.status(403).json({error:'This case is outside your current assignment or ACC division.'}); return null; }
+    return c;
+  }
+
+  async function addCaseEvent(db,caseId,actorId,eventType,description,metadata={}) {
+    await db.query(
+      'INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',
+      [caseId,actorId || null,eventType,description,JSON.stringify({visibility:'internal',...metadata})]
+    );
+  }
+
+  async function appendMilestoneEvent(db,milestone,actorId,eventType,fromStatus,toStatus,details,metadata={}) {
+    await db.query(
+      'INSERT INTO case_milestone_events(milestone_id,case_id,actor_id,event_type,from_status,to_status,details_enc,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [milestone.id,milestone.case_id,actorId || null,eventType,fromStatus || null,toStatus || null,details ? enc({details}) : null,JSON.stringify(metadata)]
+    );
+  }
+
+  async function validateDocument(caseId,documentId) {
+    if (!documentId) return true;
+    const found = await pool.query('SELECT id FROM case_documents WHERE id=$1 AND case_id=$2',[documentId,caseId]);
+    return !!found.rowCount;
+  }
+
+  // One read model for the digital file: actions, milestones, correspondence records,
+  // paper-file location history and formal custody handovers.
+  app.get('/api/staff/cases/:id/office-register',auth,async(req,res)=>{
+    try {
+      const c = await requireCase(req,res,req.params.id); if (!c) return;
+      await ensureStageMilestones(pool,c.id,c.status,req.user.id);
+      const [milestones,records,movements,handoffs,intakes] = await Promise.all([
+        pool.query("SELECT m.*,u.full_name created_by_name,v.full_name verified_by_name FROM case_milestones m LEFT JOIN staff_users u ON u.id=m.created_by LEFT JOIN staff_users v ON v.id=m.verified_by WHERE m.case_id=$1 ORDER BY m.created_at,m.title",[c.id]),
+        pool.query("SELECT r.id,r.record_type,r.source_channel,r.occurred_at,r.location,r.official_reference,r.physical_locator,r.summary_enc,r.participants_enc,r.document_id,r.recorded_by,r.verified_by,r.verified_at,r.created_at,u.full_name recorded_by_name FROM case_office_records r LEFT JOIN staff_users u ON u.id=r.recorded_by WHERE r.case_id=$1 ORDER BY r.occurred_at DESC,r.created_at DESC LIMIT 250",[c.id]),
+        pool.query("SELECT m.*,q.full_name requested_by_name,l.full_name released_by_name,g.full_name received_by_name FROM case_file_movements m LEFT JOIN staff_users q ON q.id=m.requested_by LEFT JOIN staff_users l ON l.id=m.released_by LEFT JOIN staff_users g ON g.id=m.received_by WHERE m.case_id=$1 ORDER BY m.occurred_at DESC LIMIT 150",[c.id]),
+        pool.query("SELECT h.*,a.full_name from_staff_name,b.full_name to_staff_name,u.full_name accepted_by_name FROM case_handoffs h LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id LEFT JOIN staff_users u ON u.id=h.accepted_by WHERE h.case_id=$1 ORDER BY h.created_at DESC LIMIT 50",[c.id]),
+        registryStaff(req.user) ? pool.query("SELECT id,intake_reference,intake_channel,item_type,title,received_at,received_location,original_status,physical_locator,external_reference,status,case_id,duplicate_of_case_id,created_at FROM case_manual_intakes WHERE case_id=$1 OR duplicate_of_case_id=$1 ORDER BY received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]})
+      ]);
+      const milestoneRows = milestones.rows.map(m=>({...m,completion_note: (()=>{try{return m.completion_note_enc?dec(m.completion_note_enc)?.details||'':'';}catch{return '';}})()}));
+      const recordRows = records.rows.map(r=>({...r,summary:(()=>{try{return dec(r.summary_enc)?.summary||'';}catch{return '';}})(),participants:(()=>{try{return r.participants_enc?dec(r.participants_enc)?.participants||'':'';}catch{return '';}})(),summary_enc:undefined,participants_enc:undefined}));
+      res.setHeader('Cache-Control','no-store, private');
+      res.json({case:{id:c.id,reference:c.reference,status:c.status,division:c.handling_office},milestones:milestoneRows,records:recordRows,movements:movements.rows,handoffs:handoffs.rows,intakes:intakes.rows,permissions:{supervisor:supervisors(req.user),registry:registryStaff(req.user)}});
+    } catch(error) {
+      console.error('[digital office read]',error.message);
+      res.status(503).json({error:'The digital office register could not be loaded.'});
+    }
+  });
+
+  app.post('/api/staff/cases/:id/milestones',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    try {
+      const c = await requireCase(req,res,req.params.id); if (!c) return;
+      const title = clean(req.body?.title,180),key = clean(req.body?.milestone_key,100) || 'manual_' + crypto.randomBytes(8).toString('hex');
+      const mode = modes.includes(req.body?.completion_mode) ? req.body.completion_mode : 'human_record';
+      const division = clean(req.body?.division,80) || c.handling_office;
+      const stage = clean(req.body?.stage,60) || c.status;
+      const due = req.body?.due_at ? new Date(req.body.due_at) : null;
+      if (title.length < 5) return res.status(400).json({error:'Enter a clear milestone description.'});
+      if (!supervisors(req.user) && (division !== c.handling_office || String(c.assigned_to) !== String(req.user.id))) return res.status(403).json({error:'You can only add milestones for your assigned division.'});
+      if (due && Number.isNaN(due.getTime())) return res.status(400).json({error:'Enter a valid due date.'});
+      const created = await pool.query(
+        'INSERT INTO case_milestones(case_id,milestone_key,title,division,stage,completion_mode,required,due_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
+        [c.id,key,title,division,stage,mode,req.body?.required !== false,due,req.user.id]
+      );
+      await appendMilestoneEvent(pool,created.rows[0],req.user.id,'created',null,'pending','Milestone added to the case record.',{completion_mode:mode,required:req.body?.required!==false});
+      await audit(req,'case.milestone.create','case_milestone',created.rows[0].id,{case_id:c.id,milestone_key:key,stage,division,completion_mode:mode});
+      res.status(201).json({milestone:created.rows[0]});
+    } catch(error) {
+      if(error.code==='23505') return res.status(409).json({error:'This milestone already exists on the case.'});
+      console.error('[digital office milestone create]',error.message);
+      res.status(503).json({error:'The milestone could not be created.'});
+    }
+  });
+
+  app.patch('/api/staff/milestones/:id',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT m.*,c.assigned_to,c.handling_office FROM case_milestones m JOIN cases c ON c.id=m.case_id WHERE m.id=$1 FOR UPDATE OF m,c',[req.params.id]);
+      if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Milestone not found.'}); }
+      const m = found.rows[0], supervisor = supervisors(req.user);
+      if (!supervisor && (String(m.assigned_to||'')!==String(req.user.id) || String(m.handling_office||'')!==String(req.user.office||'') || m.division!==req.user.office)) {
+        await client.query('ROLLBACK'); return res.status(403).json({error:'This milestone is outside your assigned case or division.'});
+      }
+      const status = clean(req.body?.status,30);
+      const allowed = ['pending','in_progress','awaiting_external','blocked','submitted_for_review','completed','not_applicable'];
+      if (!allowed.includes(status)) { await client.query('ROLLBACK'); return res.status(400).json({error:'Choose a valid milestone status.'}); }
+      if (m.status === 'completed' && status !== 'completed' && !supervisor) { await client.query('ROLLBACK'); return res.status(403).json({error:'Only a supervisor may reopen a completed milestone.'}); }
+      const note = clean(req.body?.completion_note,3000);
+      const externalReference = clean(req.body?.external_reference,180);
+      const location = clean(req.body?.location,240);
+      const physicalLocator = clean(req.body?.physical_locator,240);
+      const occurredAt = req.body?.occurred_at ? new Date(req.body.occurred_at) : null;
+      const documentId = clean(req.body?.document_id,80) || null;
+      if (occurredAt && Number.isNaN(occurredAt.getTime())) { await client.query('ROLLBACK'); return res.status(400).json({error:'Enter a valid date and time for the recorded action.'}); }
+      if (documentId) {
+        const doc = await client.query('SELECT id FROM case_documents WHERE id=$1 AND case_id=$2',[documentId,m.case_id]);
+        if (!doc.rowCount) { await client.query('ROLLBACK'); return res.status(400).json({error:'The evidence document must belong to this complaint.'}); }
+      }
+      if (status === 'not_applicable' && (!supervisor || note.length < 20)) { await client.query('ROLLBACK'); return res.status(403).json({error:'Only a supervisor may mark a required milestone not applicable, with written reasons.'}); }
+      if (status === 'blocked' && note.length < 12) { await client.query('ROLLBACK'); return res.status(400).json({error:'Explain what is blocking this milestone.'}); }
+      if (status === 'submitted_for_review' || status === 'completed') {
+        if (note.length < 20) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record what was actually done and where its proof can be found.'}); }
+        if (['physical_record','in_person','official_filing','manual_report','tribunal_record','external_action'].includes(m.completion_mode)) {
+          if (!occurredAt) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record the actual date and time of the physical or external action.'}); }
+          if (['physical_record','in_person'].includes(m.completion_mode) && !location && !physicalLocator) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record the physical location or file locator.'}); }
+          if (['official_filing','tribunal_record'].includes(m.completion_mode) && !externalReference) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record the official court/Tribunal filing reference or registry receipt number.'}); }
+          if (!documentId && !physicalLocator && !externalReference) { await client.query('ROLLBACK'); return res.status(400).json({error:'Attach the supporting record or record its physical/official retrieval reference.'}); }
+        }
+        if (['physical_record','in_person','official_filing','manual_report','tribunal_record','external_action'].includes(m.completion_mode) && status === 'completed' && !supervisor) {
+          await client.query('ROLLBACK'); return res.status(403).json({error:'Submit this milestone for supervisory verification; a staff member cannot self-certify a formal or physical milestone.'});
+        }
+        if (status === 'completed' && !['submitted_for_review','completed'].includes(m.status) && !supervisor) {
+          await client.query('ROLLBACK'); return res.status(409).json({error:'Submit the milestone for supervisory review before completing it.'});
+        }
+      }
+      const fromStatus = m.status;
+      const saved = await client.query(
+        "UPDATE case_milestones SET status=$2,occurred_at=COALESCE($3,occurred_at),location=COALESCE(NULLIF($4,''),location),external_reference=COALESCE(NULLIF($5,''),external_reference),physical_locator=COALESCE(NULLIF($6,''),physical_locator),completion_note_enc=COALESCE($7,completion_note_enc),evidence_document_id=COALESCE($8::uuid,evidence_document_id),completed_by=CASE WHEN $2='completed' THEN $9 ELSE completed_by END,verified_by=CASE WHEN $2 IN ('completed','not_applicable') THEN CASE WHEN $10 THEN $9 ELSE verified_by END ELSE verified_by END,verified_at=CASE WHEN $2 IN ('completed','not_applicable') AND $10 THEN NOW() ELSE verified_at END,updated_at=NOW() WHERE id=$1 RETURNING *",
+        [m.id,status,occurredAt,location,externalReference,physicalLocator,note?enc({details:note}):null,documentId,req.user.id,supervisor]
+      );
+      await appendMilestoneEvent(client,saved.rows[0],req.user.id,status==='completed'?'verified':status==='not_applicable'?'waived':'updated',fromStatus,status,note,{completion_mode:m.completion_mode,external_reference:externalReference||m.external_reference||null,document_id:documentId||m.evidence_document_id||null,occurred_at:occurredAt||m.occurred_at||null,location:location||m.location||null});
+      await addCaseEvent(client,m.case_id,req.user.id,'Milestone '+status,m.title+' — '+(note||status)+'.',{milestone_id:m.id,status});
+      await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.milestone.'+status,'case_milestone',String(m.id),req.ip,JSON.stringify({case_id:m.case_id,from:fromStatus,to:status,completion_mode:m.completion_mode})]);
+      await client.query('COMMIT');
+      res.json({milestone:saved.rows[0]});
+    } catch(error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      console.error('[digital office milestone update]',error.message);
+      res.status(503).json({error:'The milestone could not be updated.'});
+    } finally { client.release(); }
+  });
+
+  app.post('/api/staff/cases/:id/office-records',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    try {
+      const c = await requireCase(req,res,req.params.id); if (!c) return;
+      const type = clean(req.body?.record_type,40), channel = clean(req.body?.source_channel,40) || 'staff_record';
+      const occurred = req.body?.occurred_at ? new Date(req.body.occurred_at) : null;
+      const location = clean(req.body?.location,240), official = clean(req.body?.official_reference,180), locator = clean(req.body?.physical_locator,240);
+      const summary = clean(req.body?.summary,4000), participants = clean(req.body?.participants,2000);
+      const documentId = clean(req.body?.document_id,80) || null;
+      if (!recordTypes.includes(type) || !summary || summary.length < 15) return res.status(400).json({error:'Choose a record type and provide a factual note of at least fifteen characters.'});
+      if (!occurred || Number.isNaN(occurred.getTime())) return res.status(400).json({error:'Record when the event actually occurred.'});
+      if (['physical_meeting','interview','site_visit','adr_session','conciliation_session','evidence_inspection','tribunal_hearing'].includes(type) && !location) return res.status(400).json({error:'Record the physical venue or location.'});
+      if (['court_filing','tribunal_hearing'].includes(type) && !official) return res.status(400).json({error:'Record the official court/Tribunal filing or proceeding reference.'});
+      if (type === 'evidence_received' && !documentId && !locator) return res.status(400).json({error:'Attach the scanned item or record its physical file locator.'});
+      if (documentId && !(await validateDocument(c.id,documentId))) return res.status(400).json({error:'The attached document must belong to this complaint.'});
+      const milestoneId = clean(req.body?.milestone_id,80) || null;
+      if (milestoneId) {
+        const match = await pool.query('SELECT id FROM case_milestones WHERE id=$1 AND case_id=$2',[milestoneId,c.id]);
+        if (!match.rowCount) return res.status(400).json({error:'The milestone must belong to this complaint.'});
+      }
+      const inserted = await pool.query(
+        'INSERT INTO case_office_records(case_id,milestone_id,record_type,source_channel,occurred_at,location,official_reference,physical_locator,summary_enc,participants_enc,document_id,recorded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,case_id,milestone_id,record_type,source_channel,occurred_at,location,official_reference,physical_locator,document_id,recorded_by,created_at',
+        [c.id,milestoneId,type,channel,occurred,location||null,official||null,locator||null,enc({summary}),participants?enc({participants}):null,documentId,req.user.id]
+      );
+      await addCaseEvent(pool,c.id,req.user.id,'Office action recorded',type.replaceAll('_',' ')+' recorded for '+c.reference+'.',{office_record_id:inserted.rows[0].id,record_type:type,source_channel:channel,occurred_at:occurred.toISOString(),official_reference:official||null});
+      await audit(req,'case.office_record.create','case_office_record',inserted.rows[0].id,{case_id:c.id,record_type:type,source_channel:channel,occurred_at:occurred.toISOString()});
+      res.status(201).json({record:inserted.rows[0],message:'The event has been recorded; the record does not itself perform or replace the physical or official action.'});
+    } catch(error) {
+      console.error('[digital office record]',error.message);
+      res.status(503).json({error:'The office action could not be recorded.'});
+    }
+  });
+
+  app.get('/api/staff/intake',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    if (!registryStaff(req.user)) return res.status(403).json({error:'Only Registry & Intake staff or supervisors can access the incoming register.'});
+    try {
+      const status = clean(req.query.status,30), values = [], where = [];
+      if (status) { values.push(status); where.push('status=$'+values.length); }
+      const result = await pool.query(
+        'SELECT id,intake_reference,intake_channel,item_type,title,received_at,received_location,original_status,physical_locator,external_reference,status,case_id,duplicate_of_case_id,created_at FROM case_manual_intakes '+(where.length?'WHERE '+where.join(' AND '):'')+' ORDER BY received_at ASC LIMIT 300',
+        values
+      );
+      res.json({items:result.rows});
+    } catch(error) { console.error('[manual intake list]',error.message); res.status(503).json({error:'The incoming register could not be loaded.'}); }
+  });
+
+  app.post('/api/staff/intake',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    if (!registryStaff(req.user)) return res.status(403).json({error:'Only Registry & Intake staff or supervisors can register incoming papers.'});
+    const channel = clean(req.body?.intake_channel,40), type = clean(req.body?.item_type,40), title = clean(req.body?.title,240);
+    const received = req.body?.received_at ? new Date(req.body.received_at) : new Date();
+    const allowedChannels = ['hand_delivery','courier','email_scan','official_correspondence','staff_upload','walk_in','other'];
+    const allowedTypes = ['new_complaint','supplementary_report','evidence','advocate_response','court_document','tribunal_document','witness_material','other'];
+    if (!allowedChannels.includes(channel) || !allowedTypes.includes(type) || title.length < 4 || Number.isNaN(received.getTime())) return res.status(400).json({error:'Check the incoming channel, item type, title and received date.'});
+    const fingerprint = clean(req.body?.document_fingerprint,128) || null;
+    try {
+      const number = await pool.query("SELECT 'ACC-IN-'||to_char(NOW(),'YYYY')||'-'||lpad(nextval('case_manual_intake_seq')::text,6,'0') AS ref");
+      const row = await pool.query(
+        'INSERT INTO case_manual_intakes(intake_reference,intake_channel,item_type,title,sender_details_enc,summary_enc,received_at,received_by,received_location,original_status,physical_locator,external_reference,document_fingerprint) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
+        [number.rows[0].ref,channel,type,title,req.body?.sender_details?enc({details:clean(req.body.sender_details,1800)}):null,req.body?.summary?enc({details:clean(req.body.summary,4000)}):null,received,req.user.id,clean(req.body?.received_location,240)||null,['original','certified_copy','ordinary_copy','digital_only','unknown'].includes(req.body?.original_status)?req.body.original_status:'unknown',clean(req.body?.physical_locator,240)||null,clean(req.body?.external_reference,180)||null,fingerprint]
+      );
+      await pool.query("INSERT INTO case_manual_intake_events(intake_id,actor_id,event_type,to_status,metadata) VALUES($1,$2,'received','awaiting_review',$3)",[row.rows[0].id,req.user.id,JSON.stringify({channel,type,received_at:received.toISOString()})]);
+      await audit(req,'case.intake.receive','case_manual_intake',row.rows[0].id,{intake_reference:number.rows[0].ref,channel,type});
+      res.status(201).json({item:row.rows[0],message:'Incoming item registered. Link it to an existing complaint or open a new complaint file; do not create a second file for a duplicate submission.'});
+    } catch(error) {
+      if (error.code === '23505') {
+        const existing = fingerprint ? await pool.query('SELECT intake_reference FROM case_manual_intakes WHERE document_fingerprint=$1',[fingerprint]) : {rows:[]};
+        return res.status(409).json({error:'This document fingerprint is already registered.',existing_intake_reference:existing.rows[0]?.intake_reference||null});
+      }
+      console.error('[manual intake create]',error.message); res.status(503).json({error:'Incoming item could not be registered.'});
+    }
+  });
+
+  app.post('/api/staff/intake/:id/open-case',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    if (!registryStaff(req.user)) return res.status(403).json({error:'Only Registry & Intake staff or supervisors can open a complaint file from manual intake.'});
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const intake = await client.query('SELECT * FROM case_manual_intakes WHERE id=$1 FOR UPDATE',[req.params.id]);
+      if (!intake.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Incoming item not found.'}); }
+      const item = intake.rows[0];
+      if (item.case_id || item.status !== 'awaiting_review' || item.item_type !== 'new_complaint') { await client.query('ROLLBACK'); return res.status(409).json({error:'This item is already linked, is not a new complaint, or is not awaiting Registry review.'}); }
+      const sender = (()=>{try{return item.sender_details_enc?dec(item.sender_details_enc)?.details||'':'';}catch{return '';}})();
+      let senderData={}; try { senderData=sender?JSON.parse(sender):{}; } catch { senderData={full_name:sender}; }
+      const reference = 'ACC-'+new Date().getFullYear()+'-'+crypto.randomBytes(16).toString('hex').toUpperCase();
+      const category = clean(req.body?.category,100) || 'Other';
+      const priority = ['Low','Normal','High','Urgent'].includes(req.body?.priority)?req.body.priority:'Normal';
+      const form = {
+        s1_full_name:clean(senderData.full_name||senderData.name||'',180),
+        s1_email:clean(senderData.email||'',180),
+        s1_phone:clean(senderData.phone||'',60),
+        s1_county:clean(senderData.county||'',100),
+        s2_adv_fullname:clean(req.body?.respondent_name,180),
+        s2_firm_name:clean(req.body?.firm_name,180),
+        s5_complaint_details:clean(req.body?.complaint_summary||'',6000),
+        manual_intake_reference:item.intake_reference
+      };
+      const inserted = await client.query(
+        "INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis) VALUES($1,$2,$3,$4,$5,'Received',$6,$7,$8,$9) RETURNING id,reference,status,priority,category,received_at",
+        [reference,category,form.s1_county||null,form.s2_adv_fullname||null,form.s2_firm_name||null,priority,clean(req.body?.complaint_summary,600)||'Manually received complaint; see the attached registered submission.',enc(form),JSON.stringify({source:'manual_registry_intake',ai_available:false})]
+      );
+      const c = inserted.rows[0];
+      await client.query("UPDATE case_manual_intakes SET case_id=$2,status='linked',linked_by=$3,linked_at=NOW(),updated_at=NOW() WHERE id=$1",[item.id,c.id,req.user.id]);
+      await client.query("INSERT INTO case_manual_intake_events(intake_id,actor_id,event_type,from_status,to_status,metadata) VALUES($1,$2,'opened_complaint', 'awaiting_review','linked',$3)",[item.id,req.user.id,JSON.stringify({case_reference:c.reference})]);
+      await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Manual complaint registered',$3,$4)",[c.id,req.user.id,'A complaint file was opened from a Registry manual intake record.',JSON.stringify({source:'manual_intake',intake_reference:item.intake_reference})]);
+      await ensureStageMilestones(client,c.id,'Received',req.user.id);
+      await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,assigned_to,created_by) VALUES($1,'Verify manually received complaint','Check the signed form, authority to lodge and the registered physical/digital submission.','intake','Intake',$2,NULL,$3),($1,'Index manual submission','Link the received report, scanned copies and original custody location to the case file.','evidence','Intake',$2,NULL,$3)",[c.id,priority,req.user.id]);
+      await client.query('COMMIT');
+      res.status(201).json({case:c,intake_reference:item.intake_reference,message:'Complaint file opened. The incoming item is linked to the one permanent case reference; upload/scan the documents into this file and retain any original under the recorded physical custody process.'});
+    } catch(error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      console.error('[manual intake open case]',error.message); res.status(503).json({error:'A complaint file could not be opened from this intake item.'});
+    } finally { client.release(); }
+  });
+
+  app.patch('/api/staff/intake/:id/link',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    if (!registryStaff(req.user)) return res.status(403).json({error:'Only Registry & Intake staff or supervisors can classify incoming items.'});
+    const action = clean(req.body?.action,30), caseRef = clean(req.body?.case_reference,80), reason = clean(req.body?.reason,1800);
+    if (!['link','duplicate','not_a_case','returned'].includes(action)) return res.status(400).json({error:'Select a valid intake action.'});
+    if (['not_a_case','returned'].includes(action) && reason.length < 15) return res.status(400).json({error:'Record why this incoming item is not being filed as a complaint.'});
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const intake = await client.query('SELECT * FROM case_manual_intakes WHERE id=$1 FOR UPDATE',[req.params.id]);
+      if (!intake.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Incoming item not found.'}); }
+      const item = intake.rows[0];
+      if (item.status !== 'awaiting_review') { await client.query('ROLLBACK'); return res.status(409).json({error:'This incoming item has already been processed. Use the existing linked file.'}); }
+      let linked = null;
+      if (['link','duplicate'].includes(action)) {
+        const target = await client.query('SELECT id,reference FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[caseRef]);
+        if (!target.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Target complaint file not found.'}); }
+        linked = target.rows[0];
+      }
+      const next = action === 'link' ? 'linked' : action === 'duplicate' ? 'duplicate' : action;
+      await client.query('UPDATE case_manual_intakes SET case_id=$2,duplicate_of_case_id=$3,status=$4,linked_by=$5,linked_at=NOW(),updated_at=NOW() WHERE id=$1',[item.id,linked?.id||null,action==='duplicate'?linked?.id||null:null,next,req.user.id]);
+      await client.query('INSERT INTO case_manual_intake_events(intake_id,actor_id,event_type,from_status,to_status,details_enc,metadata) VALUES($1,$2,$3,$4,$5,$6,$7)',[item.id,req.user.id,'classified',item.status,next,reason?enc({details:reason}):null,JSON.stringify({case_reference:linked?.reference||null,action})]);
+      if (linked) await addCaseEvent(client,linked.id,req.user.id,action==='duplicate'?'Duplicate submission linked':'Incoming item linked','Incoming item '+item.intake_reference+' was '+(action==='duplicate'?'identified as a duplicate of ':'linked to ')+linked.reference+'.',{intake_reference:item.intake_reference,intake_id:item.id});
+      await client.query('COMMIT');
+      await audit(req,'case.intake.'+action,'case_manual_intake',item.id,{case_reference:linked?.reference||null});
+      res.json({status:next,case:linked,message:'Incoming item classified. It remains in the same registered intake history and is not recreated as another complaint.'});
+    } catch(error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      console.error('[manual intake link]',error.message); res.status(503).json({error:'The incoming item could not be classified.'});
+    } finally { client.release(); }
+  });
+
+  app.get('/api/staff/handoffs',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    try {
+      const values=[],where=[];
+      if (supervisors(req.user)) {
+        if (req.query.status) { values.push(clean(req.query.status,40)); where.push('h.status=$'+values.length); }
+      } else {
+        values.push(req.user.office); where.push('h.to_office=$'+values.length);
+        values.push(req.user.id); where.push('(h.to_staff_id=$'+values.length+' OR h.status=$3)');
+        values.push('awaiting_assignment');
+      }
+      const result = await pool.query(
+        "SELECT h.*,c.reference,c.status case_status,c.handling_office current_office,a.full_name from_staff_name,b.full_name to_staff_name FROM case_handoffs h JOIN cases c ON c.id=h.case_id LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id "+(where.length?'WHERE '+where.join(' AND '):'')+" ORDER BY h.created_at DESC LIMIT 200",
+        values
+      );
+      res.json({handoffs:result.rows});
+    } catch(error) { console.error('[handoff queue]',error.message); res.status(503).json({error:'The handover queue could not be loaded.'}); }
+  });
+
+  app.post('/api/staff/handoffs/:id/accept',auth,roles('officer','investigator'),async(req,res)=>{
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT h.*,c.assigned_to,c.handling_office FROM case_handoffs h JOIN cases c ON c.id=h.case_id WHERE h.id=$1 FOR UPDATE OF h,c',[req.params.id]);
+      if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Handover not found.'}); }
+      const h = found.rows[0];
+      if (h.status!=='awaiting_acceptance' || String(h.to_staff_id)!==String(req.user.id) || String(h.assigned_to)!==String(req.user.id) || String(h.handling_office)!==String(req.user.office)) { await client.query('ROLLBACK'); return res.status(409).json({error:'This handover is not awaiting your acceptance.'}); }
+      const note = clean(req.body?.note,1200);
+      await client.query("UPDATE case_handoffs SET status='accepted',accepted_by=$2,accepted_at=NOW(),response_note_enc=$3,updated_at=NOW() WHERE id=$1",[h.id,req.user.id,note?enc({details:note}):null]);
+      await client.query("INSERT INTO case_handoff_events(handoff_id,case_id,actor_id,event_type,from_status,to_status,details_enc) VALUES($1,$2,$3,'accepted','awaiting_acceptance','accepted',$4)",[h.id,h.case_id,req.user.id,note?enc({details:note}):null]);
+      await addCaseEvent(client,h.case_id,req.user.id,'Handover accepted','The incoming officer acknowledged receipt of the casework and handover bundle.',{handoff_id:h.id,to_office:h.to_office});
+      await client.query('COMMIT');
+      await audit(req,'case.handoff.accept','case_handoff',h.id,{case_id:h.case_id,to_office:h.to_office});
+      res.json({message:'Handover accepted. You are now the acknowledged case handler.'});
+    } catch(error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      console.error('[handoff accept]',error.message); res.status(503).json({error:'Handover acceptance could not be recorded.'});
+    } finally { client.release(); }
+  });
+
+  app.post('/api/staff/handoffs/:id/reject',auth,roles('officer','investigator'),async(req,res)=>{
+    const note = clean(req.body?.note,1500);
+    if (note.length < 15) return res.status(400).json({error:'Explain why you cannot accept this handover.'});
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT h.*,c.assigned_to,c.id case_id FROM case_handoffs h JOIN cases c ON c.id=h.case_id WHERE h.id=$1 FOR UPDATE OF h,c',[req.params.id]);
+      if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Handover not found.'}); }
+      const h = found.rows[0];
+      if (h.status!=='awaiting_acceptance' || String(h.to_staff_id)!==String(req.user.id) || String(h.assigned_to)!==String(req.user.id)) { await client.query('ROLLBACK'); return res.status(409).json({error:'This handover is not awaiting your response.'}); }
+      await client.query("UPDATE case_handoffs SET status='rejected',response_note_enc=$2,updated_at=NOW() WHERE id=$1",[h.id,enc({details:note})]);
+      await client.query('UPDATE cases SET assigned_to=NULL,updated_at=NOW() WHERE id=$1',[h.case_id]);
+      await client.query('UPDATE case_tasks SET assigned_to=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN (\'Completed\',\'Cancelled\')',[h.case_id]);
+      await client.query("INSERT INTO case_handoff_events(handoff_id,case_id,actor_id,event_type,from_status,to_status,details_enc) VALUES($1,$2,$3,'rejected','awaiting_acceptance','rejected',$4)",[h.id,h.case_id,req.user.id,enc({details:note})]);
+      await addCaseEvent(client,h.case_id,req.user.id,'Handover rejected','The incoming officer declined the handover; supervisor reassignment is required.',{handoff_id:h.id});
+      await client.query('COMMIT');
+      await audit(req,'case.handoff.reject','case_handoff',h.id,{case_id:h.case_id});
+      res.json({message:'Handover declined and the case returned to the supervisor assignment queue.'});
+    } catch(error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      console.error('[handoff reject]',error.message); res.status(503).json({error:'Handover rejection could not be recorded.'});
+    } finally { client.release(); }
+  });
+
+  app.post('/api/staff/cases/:id/file-movements',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    try {
+      const c = await requireCase(req,res,req.params.id); if (!c) return;
+      const from = clean(req.body?.from_location,240), to = clean(req.body?.to_location,240), note = clean(req.body?.notes,1800);
+      const expected = req.body?.expected_return_at ? new Date(req.body.expected_return_at) : null;
+      if (!from || !to || from === to) return res.status(400).json({error:'Record the current and requested physical file locations.'});
+      if (expected && Number.isNaN(expected.getTime())) return res.status(400).json({error:'Enter a valid expected return date.'});
+      const inserted = await pool.query(
+        "INSERT INTO case_file_movements(case_id,movement_type,status,from_location,to_location,requested_by,expected_return_at,official_reference,notes_enc) VALUES($1,'retrieval_request','requested',$2,$3,$4,$5,$6,$7) RETURNING *",
+        [c.id,from,to,req.user.id,expected,clean(req.body?.official_reference,180)||null,note?enc({details:note}):null]
+      );
+      await addCaseEvent(pool,c.id,req.user.id,'Physical file retrieval requested','A physical file movement was requested from '+from+' to '+to+'.',{movement_id:inserted.rows[0].id});
+      await audit(req,'case.file.retrieval.request','case_file_movement',inserted.rows[0].id,{case_id:c.id,from_location:from,to_location:to});
+      res.status(201).json({movement:inserted.rows[0],message:'Retrieval request recorded. The physical file still has to be located and moved by the responsible records officer.'});
+    } catch(error) { console.error('[file movement create]',error.message); res.status(503).json({error:'The physical file movement could not be requested.'}); }
+  });
+
+  app.patch('/api/staff/file-movements/:id',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT m.*,c.assigned_to,c.handling_office FROM case_file_movements m JOIN cases c ON c.id=m.case_id WHERE m.id=$1 FOR UPDATE OF m,c',[req.params.id]);
+      if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Movement request not found.'}); }
+      const m = found.rows[0], status = clean(req.body?.status,30), sup = supervisors(req.user);
+      if (!sup && String(m.assigned_to||'')!==String(req.user.id) && req.user.office!=='Registry & Intake') { await client.query('ROLLBACK'); return res.status(403).json({error:'You cannot update this physical file movement.'}); }
+      const next = {requested:['released','cancelled'],released:['in_transit','received'],in_transit:['received'],received:['returned','shelved'],returned:[],shelved:[],cancelled:[]};
+      if (!next[m.status]?.includes(status)) { await client.query('ROLLBACK'); return res.status(409).json({error:'This physical file movement cannot move to the selected state.'}); }
+      const location = clean(req.body?.location,240);
+      if (['received','returned','shelved'].includes(status) && !location) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record the actual physical location when the file is received or returned.'}); }
+      if (status === 'released' && !(sup || req.user.office==='Registry & Intake')) { await client.query('ROLLBACK'); return res.status(403).json({error:'Only Registry & Intake or a supervisor can release the physical file.'}); }
+      const saved = await client.query(
+        "UPDATE case_file_movements SET status=$2,movement_type=CASE WHEN $2='released' THEN 'released' WHEN $2='received' THEN 'received' WHEN $2 IN ('returned','shelved') THEN $2 ELSE movement_type END,released_by=CASE WHEN $2='released' THEN $3 ELSE released_by END,received_by=CASE WHEN $2 IN ('received','returned','shelved') THEN $3 ELSE received_by END,to_location=COALESCE(NULLIF($4,''),to_location),occurred_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING *",
+        [m.id,status,req.user.id,location]
+      );
+      await client.query('INSERT INTO case_file_movement_events(case_id,movement_id,actor_id,event_type,from_status,to_status,location,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,NOW())',[m.case_id,m.id,req.user.id,'status_changed',m.status,status,location||null]);
+      await addCaseEvent(client,m.case_id,req.user.id,'Physical file movement updated','Physical file movement changed from '+m.status+' to '+status+'.',{movement_id:m.id});
+      await client.query('COMMIT');
+      await audit(req,'case.file.movement.'+status,'case_file_movement',m.id,{case_id:m.case_id,from:m.status,to:status});
+      res.json({movement:saved.rows[0]});
+    } catch(error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      console.error('[file movement update]',error.message); res.status(503).json({error:'Physical file movement could not be updated.'});
+    } finally { client.release(); }
+  });
+
+  return {ensureStageMilestones};
+};
