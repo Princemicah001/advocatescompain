@@ -76,7 +76,7 @@ assert.match(server, /idExtractLimit=rateLimit/);
 assert.match(server, /upload\.array\('evidence',5\),validateUploads/);
 assert.match(advocate, /upload\.array\("documents",5\),validateUploads/);
 
-assert.match(server, /SELECT r\.\*,c\.reference,c\.status case_status,c\.complaint_data_enc,c\.assigned_to FROM case_public_requests r[\s\S]*?FOR UPDATE OF r,c/,
+assert.match(server, /SELECT r\.\*,c\.reference,c\.status case_status,c\.complaint_data_enc,c\.assigned_to,c\.handling_office FROM case_public_requests r[\s\S]*?FOR UPDATE OF r,c/,
   'Public request responses must lock their case and request rows.');
 assert.match(server, /This request belongs to a case not assigned to your account/);
 assert.match(server, /SELECT status FROM cases WHERE id=\$1 FOR UPDATE/,
@@ -84,7 +84,7 @@ assert.match(server, /SELECT status FROM cases WHERE id=\$1 FOR UPDATE/,
 assert.match(server, /const publicEvents=events\.rows\.map[\s\S]*?event\.event_type==='Status changed'[\s\S]*?metadata\.from[\s\S]*?metadata\.to[\s\S]*?event\.event_type==='Case assigned'[\s\S]*?assigned for handling/,
   'Public tracking must not expose internal transition reasons or staff names.');
 
-assert.match(operations, /SELECT \* FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE/,
+assert.match(workflow, /SELECT \* FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE/,
   'Workflow transitions must serialize on the case row.');
 assert.match(operations, /WHERE actor_id=\$1[\s\S]*?ORDER BY created_at DESC LIMIT 30/,
   'Non-supervisory legal research history must be private to its creator.');
@@ -127,8 +127,8 @@ assert.match(advocate, /Buffer\.byteLength\(password,'utf8'\)>72/,
 assert.match(advocate, /email_queued:emailQueued/,
   'The advocate invitation response must report actual email-queue success.');
 
-assert.match(server, /role IN \('officer','investigator','reviewer'\) FOR SHARE/,
-  'Direct case edits must use the same eligible assignment roles.');
+assert.match(server, /if\(body\.assigned_to!==undefined\)return res\.status\(409\)/,
+  'Direct case edits must reject assignment changes and require the audited handover route.');
 assert.match(server, /api\/staff\/directory[\s\S]*?role IN \('officer','investigator','reviewer'\)/,
   'Staff directory choices must match server-side assignment eligibility.');
 assert.match(server, /app\.use\('\/api\/auth',noStoreApi\);app\.use\('\/api\/public',noStoreApi\);app\.use\('\/api\/advocate',noStoreApi\)/,
