@@ -112,7 +112,7 @@ assert.ok(workflow.includes("Tasks cannot be added to a concluded complaint"));
 assert.ok(workflow.includes("Concluded complaints only allow existing tasks to be completed or cancelled"));
 assert.ok(workflow.includes("UPDATE notifications SET status='cancelled'") && workflow.includes("Task due soon — ") && workflow.includes("Overdue task — "),
  'Queued reminders to the previous case handler must be cancelled after reassignment.');
-assert.ok(workflow.includes("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL WHERE case_id=$2"),
+assert.ok(workflow.includes("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2"),
  'Open tasks must move with the case when its assigned handler changes.');
 assert.match(server, /if\(body\.assigned_to!==undefined\)return res\.status\(409\)/,
  'Generic case edits must not bypass the supervised assignment and handover route.');
