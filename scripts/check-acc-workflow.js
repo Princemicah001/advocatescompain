@@ -52,7 +52,7 @@ assert.match(digitalOffice,/app\.get\('\/api\/staff\/cases\/:id\/office-register
 assert.match(digitalOffice,/case_milestone_events/,'Milestone changes must have a dedicated event history.');
 assert.match(digitalOffice,/completion_mode/,'Milestones must distinguish administrative, physical and official actions.');
 assert.match(digitalOffice,/official court\/Tribunal filing reference/,'Official filing milestones must require an external registry reference.');
-assert.match(digitalOffice,/supervisory verification/,'Physical and official actions must require a separate human verification step.');
+assert.match(digitalOffice,/Only a supervisor may verify and complete a submitted milestone/,'Every milestone must be verified by a supervisor after staff submission.');
 assert.match(digitalOffice,/app\.post\('\/api\/staff\/intake'/,'Registry must be able to register hand-delivered, couriered and scanned material.');
 assert.match(digitalOffice,/app\.post\('\/api\/staff\/intake\/:id\/open-case'/,'A Registry intake item must be convertible into one permanent complaint file.');
 assert.match(digitalOffice,/app\.patch\('\/api\/staff\/intake\/:id\/link'/,'Supplementary submissions must link to an existing case instead of opening duplicates.');
