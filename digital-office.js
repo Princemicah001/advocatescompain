@@ -503,7 +503,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       if (h.status!=='awaiting_acceptance' || String(h.to_staff_id)!==String(req.user.id) || String(h.assigned_to)!==String(req.user.id)) { await client.query('ROLLBACK'); return res.status(409).json({error:'This handover is not awaiting your response.'}); }
       await client.query("UPDATE case_handoffs SET status='rejected',response_note_enc=$2,updated_at=NOW() WHERE id=$1",[h.id,enc({details:note})]);
       await client.query('UPDATE cases SET assigned_to=NULL,updated_at=NOW() WHERE id=$1',[h.case_id]);
-      await client.query('UPDATE case_tasks SET assigned_to=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN (\'Completed\',\'Cancelled\')',[h.case_id]);
+      await client.query('UPDATE case_tasks SET assigned_to=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN (\'Completed\',\'Cancelled\',\'Submitted for review\')',[h.case_id]);
       await client.query("INSERT INTO case_handoff_events(handoff_id,case_id,actor_id,event_type,from_status,to_status,details_enc) VALUES($1,$2,$3,'rejected','awaiting_acceptance','rejected',$4)",[h.id,h.case_id,req.user.id,enc({details:note})]);
       await addCaseEvent(client,h.case_id,req.user.id,'Handover rejected','The incoming officer declined the handover; supervisor reassignment is required.',{handoff_id:h.id});
       await client.query('COMMIT');
