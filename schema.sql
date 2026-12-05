@@ -1000,3 +1000,6 @@ DROP TRIGGER IF EXISTS case_task_events_append_only ON case_task_events;
 CREATE TRIGGER case_task_events_append_only
   BEFORE UPDATE ON case_task_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
+
+ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_by UUID REFERENCES staff_users(id) ON DELETE SET NULL;
+ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
