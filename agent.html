@@ -94,6 +94,8 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
   <nav class="switcher" aria-label="Officer workspace sections">
     <button class="active" data-view="cases" onclick="showView('cases')">My cases</button>
     <button data-view="tasks" onclick="showView('tasks')">My tasks</button>
+    <button data-view="handoffs" onclick="showView('handoffs')">Handover queue</button>
+    <button id="intakeNav" class="hidden" data-view="intake" onclick="showView('intake')">Incoming register</button>
     <button data-view="assistant" onclick="showView('assistant')">AI work organiser</button>
     <button data-view="profile" onclick="showView('profile')">My profile</button>
   </nav>
@@ -106,6 +108,34 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
   <section id="view-tasks" class="view hidden">
     <div class="panel-head"><div><h2>My outstanding tasks</h2><p class="muted">Update task progress. Supervisors control reassignment and due dates.</p></div></div>
     <div id="taskList"><div class="empty">Loading tasks…</div></div>
+  </section>
+
+  <section id="view-handoffs" class="view hidden">
+    <div class="panel">
+      <div class="panel-head"><div><h2>Case handover queue</h2><p class="muted">A case assigned to you remains locked until you acknowledge the handover bundle.</p></div><button class="btn secondary" onclick="loadHandoffs()">Refresh</button></div>
+      <div id="handoffList"><div class="empty">Loading handovers…</div></div>
+    </div>
+  </section>
+
+  <section id="view-intake" class="view hidden">
+    <div class="panel">
+      <div class="panel-head"><div><h2>Register incoming material</h2><p class="muted">Log hand-delivered, couriered, scanned or official correspondence once. Then link it to an existing complaint or open one new file.</p></div></div>
+      <form id="manualIntakeForm" onsubmit="createManualIntake(event)">
+        <div class="field"><label>Incoming channel</label><select id="intakeChannel" required><option value="hand_delivery">Hand delivery</option><option value="walk_in">Walk-in</option><option value="courier">Courier</option><option value="email_scan">Scanned email</option><option value="official_correspondence">Official correspondence</option><option value="staff_upload">Staff upload</option><option value="other">Other</option></select></div>
+        <div class="field"><label>Item type</label><select id="intakeType" required><option value="new_complaint">New complaint</option><option value="supplementary_report">Supplementary report</option><option value="evidence">Evidence</option><option value="advocate_response">Advocate response</option><option value="court_document">Court document</option><option value="tribunal_document">Tribunal document</option><option value="witness_material">Witness material</option><option value="other">Other</option></select></div>
+        <div class="field"><label>Document / submission title</label><input id="intakeTitle" maxlength="240" required placeholder="e.g. Signed Help Form and supporting bundle"></div>
+        <div class="field"><label>Sender name</label><input id="intakeSender" maxlength="180" placeholder="Person or office delivering the material"></div>
+        <div class="field"><label>Sender email</label><input id="intakeSenderEmail" type="email" maxlength="180"></div>
+        <div class="field"><label>Short factual description</label><textarea id="intakeSummary" maxlength="4000" placeholder="Describe what was received; do not make findings about its contents."></textarea></div>
+        <div class="field"><label>Date and time received</label><input id="intakeReceivedAt" type="datetime-local" required></div>
+        <div class="field"><label>Received at / desk</label><input id="intakeLocation" maxlength="240" placeholder="Registry desk, office or receiving station"></div>
+        <div class="field"><label>Original status</label><select id="intakeOriginal"><option value="original">Original</option><option value="certified_copy">Certified copy</option><option value="ordinary_copy">Ordinary copy</option><option value="digital_only">Digital only</option><option value="unknown" selected>Not yet verified</option></select></div>
+        <div class="field"><label>Physical locator / custody note</label><input id="intakeLocator" maxlength="240" placeholder="Envelope, shelf, cabinet, box or volume reference"></div>
+        <div class="field"><label>External delivery / registry reference</label><input id="intakeExternalRef" maxlength="180"></div>
+        <button class="btn">Register incoming item</button><span id="intakeMessage" class="muted" role="status"></span>
+      </form>
+    </div>
+    <div class="panel"><div class="panel-head"><div><h2>Incoming register</h2><p class="muted">Every submission receives one intake number. Duplicate items are linked to the existing case instead of creating a second complaint.</p></div><button class="btn secondary" onclick="loadManualIntake()">Refresh</button></div><div id="manualIntakeList"><div class="empty">Loading incoming register…</div></div></div>
   </section>
 
   <section id="view-profile" class="view hidden">
@@ -192,7 +222,7 @@ async function api(path,options={}){
  return data;
 }
 function logout(){localStorage.removeItem(TOKEN_KEY);token=null;currentUser=null;$('app').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('loginView').classList.remove('hidden');}
-function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Officer');loadOverview();loadAgentProfile();}
+function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Officer');$('intakeNav').classList.toggle('hidden',user.office!=='Registry & Intake');loadOverview();loadHandoffs();loadAgentProfile();if(user.office==='Registry & Intake')loadManualIntake();}
 $('loginForm').addEventListener('submit',async event=>{
  event.preventDefault();$('loginError').textContent='Signing in…';
  try{
@@ -206,6 +236,8 @@ function showView(name){
  document.querySelectorAll('.switcher button').forEach(button=>button.classList.toggle('active',button.dataset.view===name));
  document.querySelectorAll('.view').forEach(section=>section.classList.toggle('hidden',section.id!=='view-'+name));
  if(name==='profile')loadAgentProfile();
+ if(name==='handoffs')loadHandoffs();
+ if(name==='intake'&&currentUser?.office==='Registry & Intake')loadManualIntake();
 }
 function applyAgentPreferences(preferences={}){document.body.classList.toggle('compact-workspace',!!preferences.compact_layout);}
 async function loadAgentProfile(){
