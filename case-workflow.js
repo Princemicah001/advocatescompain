@@ -293,28 +293,39 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
   res.json({assigned_to:target,email:mail});
  });
 
+
  app.get('/api/staff/tasks',auth,async(req,res)=>{
   if(!['admin','reviewer','officer','investigator'].includes(req.user.role))return res.status(403).json({error:'Your account cannot access the task workspace.'});
   const values=[],where=[];
   if(req.query.status){values.push(clean(req.query.status,40));where.push('t.status=$'+values.length);}
   if(req.query.case_id){values.push(clean(req.query.case_id,80));where.push('(c.id::text=$'+values.length+' OR c.reference=$'+values.length+')');}
-  if(req.query.overdue==='true')where.push("t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled')");
-  if(!supervisor(req.user)){values.push(req.user.id);where.push('c.assigned_to=
-  const rows=await pool.query(
-   "SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,v.full_name verified_by_name,d.filename deliverable_filename,COALESCE((SELECT json_agg(json_build_object('event_type',e.event_type,'from_status',e.from_status,'to_status',e.to_status,'created_at',e.created_at,'actor_name',actor.full_name,'details_enc',e.details_enc) ORDER BY e.created_at,e.id) FROM case_task_events e LEFT JOIN staff_users actor ON actor.id=e.actor_id WHERE e.task_id=t.id),'[]'::json) event_history FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users v ON v.id=t.verified_by LEFT JOIN case_documents d ON d.id=t.deliverable_document_id "+
-   (where.length?'WHERE '+where.join(' AND '):'')+
-   " ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",values
-  );
-  const tasks=rows.rows.map(({completion_note_enc,verification_note_enc,event_history,...t})=>({
-   ...t,
-   completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})(),
-   verification_note:(()=>{try{return verification_note_enc?dec(verification_note_enc)?.details||'':'';}catch{return '';}})(),
-   event_history:(Array.isArray(event_history)?event_history:[]).map(({details_enc,...e})=>({...e,details:(()=>{try{return details_enc?dec(details_enc)?.details||'':'';}catch{return '';}})()}))
-  }));
-  res.setHeader('Cache-Control','no-store, private');res.json({tasks});
+  if(req.query.overdue==='true')where.push("t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled','Submitted for review')");
+  if(!supervisor(req.user)){
+   values.push(req.user.id);where.push('c.assigned_to=$'+values.length);
+   values.push(req.user.office);where.push('c.handling_office=$'+values.length);
+   values.push(req.user.id);where.push('(t.assigned_to=$'+values.length+' OR t.assigned_to IS NULL)');
+  }
+  try{
+   const rows=await pool.query(
+    "SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,v.full_name verified_by_name,d.filename deliverable_filename,COALESCE((SELECT json_agg(json_build_object('event_type',e.event_type,'from_status',e.from_status,'to_status',e.to_status,'created_at',e.created_at,'actor_name',actor.full_name,'details_enc',e.details_enc,'completion_reference',e.completion_reference) ORDER BY e.created_at,e.id) FROM case_task_events e LEFT JOIN staff_users actor ON actor.id=e.actor_id WHERE e.task_id=t.id),'[]'::json) event_history FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users v ON v.id=t.verified_by LEFT JOIN case_documents d ON d.id=t.deliverable_document_id "+
+    (where.length?'WHERE '+where.join(' AND '):'')+
+    " ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled','Submitted for review') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",
+    values
+   );
+   const tasks=rows.rows.map(({completion_note_enc,verification_note_enc,event_history,...task})=>({
+    ...task,
+    completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})(),
+    verification_note:(()=>{try{return verification_note_enc?dec(verification_note_enc)?.details||'':'';}catch{return '';}})(),
+    event_history:(Array.isArray(event_history)?event_history:[]).map(({details_enc,...event})=>({...event,details:(()=>{try{return details_enc?dec(details_enc)?.details||'':'';}catch{return '';}})()}))
+   }));
+   res.setHeader('Cache-Control','no-store, private');
+   res.json({tasks});
+  }catch(error){console.error('[task list]',error.message);res.status(503).json({error:'The task queue could not be loaded.'});}
  });
-  app.post('/api/staff/tasks',auth,async(req,res)=>{
+
+ app.post('/api/staff/tasks',auth,async(req,res)=>{
   const caseRef=clean(req.body?.case_id,80),title=clean(req.body?.title,180),description=clean(req.body?.description,1500),priority=['Low','Normal','High','Urgent'].includes(req.body?.priority)?req.body.priority:'Normal',due=req.body?.due_at||null,supervisorUser=supervisor(req.user);
+  if(!['admin','reviewer','officer','investigator'].includes(req.user.role))return res.status(403).json({error:'Your account cannot create case tasks.'});
   if(title.length<4||!caseRef)return res.status(400).json({error:'A complaint reference and task title are required.'});
   if(due&&Number.isNaN(Date.parse(due)))return res.status(400).json({error:'Enter a valid task due date.'});
   const client=await pool.connect();
@@ -322,19 +333,23 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    await client.query('BEGIN');
    const found=await client.query('SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[caseRef]);
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
-   const row=found.rows[0];
-   if(CLOSED.includes(row.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Tasks cannot be added to a concluded complaint.'});}
-   if(!supervisorUser&&(String(row.assigned_to||'')!==String(req.user.id)||String(row.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current case handler can add work to this complaint.'});}
-   const assigned=supervisorUser?row.assigned_to:req.user.id;
-   const created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,'review',$4,'Open',$5,$6,$7,$8) RETURNING *",[row.id,title,description,stageFor(row.status),priority,assigned,req.user.id,due]);
-   await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,row.id,req.user.id,enc({details:'Task created for the current workflow stage.'})]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.id,req.user.id,'Task created','Task "'+title+'" was created for the current workflow stage.',JSON.stringify({visibility:'internal',task_id:created.rows[0].id})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:row.id,assigned_to:assigned})]);
+   const c=found.rows[0];
+   if(CLOSED.includes(c.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Tasks cannot be added to a concluded complaint.'});}
+   if(!supervisorUser&&(String(c.assigned_to||'')!==String(req.user.id)||String(c.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current case handler can add work to this complaint.'});}
+   const assigned=supervisorUser?c.assigned_to:req.user.id;
+   const created=await client.query(
+    "INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,'review',$4,'Open',$5,$6,$7,$8) RETURNING *",
+    [c.id,title,description,stageFor(c.status),priority,assigned,req.user.id,due]
+   );
+   await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,c.id,req.user.id,enc({details:'Task created for the current workflow stage.'})]);
+   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Task created',$3,$4)",[c.id,req.user.id,'Task "'+title+'" was created for the current workflow stage.',JSON.stringify({visibility:'internal',task_id:created.rows[0].id})]);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:c.id,assigned_to:assigned})]);
    await client.query('COMMIT');
    res.status(201).json({task:created.rows[0]});
   }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task create]',error.message);res.status(503).json({error:'Task could not be created.'});}
   finally{client.release();}
  });
+
  app.patch('/api/staff/tasks/:id',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
   const client=await pool.connect();
   try{
@@ -342,9 +357,8 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    const found=await client.query('SELECT t.*,c.assigned_to case_assigned_to,c.status case_status,c.handling_office case_office FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1 FOR UPDATE OF t,c',[req.params.id]);
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Task not found.'});}
    const task=found.rows[0],supervisorUser=supervisor(req.user);
-   if(CLOSED.includes(task.case_status)&&!['Completed','Cancelled'].includes(req.body.status)){await client.query('ROLLBACK');return res.status(409).json({error:'A concluded case allows only completion or cancellation of existing tasks.'});}
    if(!supervisorUser&&(String(task.case_assigned_to||'')!==String(req.user.id)||String(task.case_office||'')!==String(req.user.office||'')||(task.assigned_to&&String(task.assigned_to)!==String(req.user.id)))){await client.query('ROLLBACK');return res.status(403).json({error:'This task is outside your assigned case or division.'});}
-   const status=clean(req.body.status,40),note=clean(req.body.note,3000),reference=clean(req.body.completion_reference,240),documentId=clean(req.body.deliverable_document_id,80)||null;
+   const status=clean(req.body?.status,40),note=clean(req.body?.note,3000),reference=clean(req.body?.completion_reference,240),documentId=clean(req.body?.deliverable_document_id,80)||null;
    const allowed=['Open','In progress','Blocked','Submitted for review','Completed','Cancelled'];
    if(!allowed.includes(status)){await client.query('ROLLBACK');return res.status(400).json({error:'Select a valid task status.'});}
    if(['Completed','Cancelled'].includes(status)&&!supervisorUser){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may accept or cancel a task. Submit work for review instead.'});}
@@ -352,254 +366,28 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    if(status==='Blocked'&&note.length<12){await client.query('ROLLBACK');return res.status(400).json({error:'Explain what is blocking the task or what correction is required.'});}
    if(status==='Cancelled'&&note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record why this task is being cancelled.'});}
    if(status==='Completed'){
-    if(task.status!=='Submitted for review'){await client.query('ROLLBACK');return res.status(409).json({error:'A supervisor can complete a task only after the assigned officer submits it for review.'});}
+    if(!supervisorUser||task.status!=='Submitted for review'){await client.query('ROLLBACK');return res.status(409).json({error:'A task can be accepted only by a supervisor after the assigned officer submits it for review.'});}
     if(note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the supervisory verification and acceptance basis.'});}
    }
+   if(status==='Submitted for review'&&supervisorUser){await client.query('ROLLBACK');return res.status(400).json({error:'A supervisor cannot submit work on behalf of the assigned officer.'});}
    if(documentId){
     const doc=await client.query('SELECT id FROM case_documents WHERE id=$1 AND case_id=$2',[documentId,task.case_id]);
     if(!doc.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'A task deliverable must belong to the same complaint file.'});}
    }
-   if(status==='Submitted for review'&&task.status==='Completed'){await client.query('ROLLBACK');return res.status(409).json({error:'A verified task cannot be resubmitted without supervisor reopening.'});}
+   const fromStatus=task.status;
    const saved=await client.query(
-    "UPDATE case_tasks SET status=$2,completion_note_enc=CASE WHEN $2='Submitted for review' AND $3<>'' THEN $4 ELSE completion_note_enc END,completion_reference=COALESCE(NULLIF($5,''),completion_reference),deliverable_document_id=COALESCE($6::uuid,deliverable_document_id),submitted_by=CASE WHEN $2='Submitted for review' THEN $7 ELSE submitted_by END,submitted_at=CASE WHEN $2='Submitted for review' THEN NOW() ELSE submitted_at END,verified_by=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 THEN $7 ELSE verified_by END,verified_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE verified_at END,verification_note_enc=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 AND $3<>'' THEN $4 ELSE verification_note_enc END,completed_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$1 RETURNING *",
+    "UPDATE case_tasks SET status=$2,completion_note_enc=CASE WHEN $2='Submitted for review' AND $3<>'' THEN $4 ELSE completion_note_enc END,completion_reference=COALESCE(NULLIF($5,''),completion_reference),deliverable_document_id=COALESCE($6::uuid,deliverable_document_id),submitted_by=CASE WHEN $2='Submitted for review' THEN $7 ELSE submitted_by END,submitted_at=CASE WHEN $2='Submitted for review' THEN NOW() ELSE submitted_at END,verified_by=CASE WHEN $8 AND $2 IN ('Completed','Blocked','Cancelled') THEN $7 ELSE verified_by END,verified_at=CASE WHEN $8 AND $2='Completed' THEN NOW() ELSE verified_at END,verification_note_enc=CASE WHEN $8 AND $2 IN ('Completed','Blocked','Cancelled') AND $3<>'' THEN $4 ELSE verification_note_enc END,completed_at=CASE WHEN $8 AND $2='Completed' THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$1 RETURNING *",
     [task.id,status,note,note?enc({details:note}):null,reference,documentId,req.user.id,supervisorUser]
    );
-   await client.query('INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,from_status,to_status,details_enc,deliverable_document_id,completion_reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[task.id,task.case_id,req.user.id,status.toLowerCase().replaceAll(' ','_'),task.status,status,note?enc({details:note}):null,documentId,reference||null]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[task.case_id,req.user.id,'Task '+status.toLowerCase(),'Task "'+task.title+'" moved from '+task.status+' to '+status+'. '+(note||''),JSON.stringify({visibility:'internal',task_id:task.id,from_status:task.status,to_status:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.'+status.toLowerCase().replaceAll(' ','_'),'case_task',String(task.id),req.ip,JSON.stringify({case_id:task.case_id,from:task.status,to:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
+   await client.query('INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,from_status,to_status,details_enc,deliverable_document_id,completion_reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[task.id,task.case_id,req.user.id,status.toLowerCase().replaceAll(' ','_'),fromStatus,status,note?enc({details:note}):null,documentId,reference||null]);
+   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[task.case_id,req.user.id,'Task '+status.toLowerCase(),'Task "'+task.title+'" moved from '+fromStatus+' to '+status+'. '+(note||''),JSON.stringify({visibility:'internal',task_id:task.id,from_status:fromStatus,to_status:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
+   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.'+status.toLowerCase().replaceAll(' ','_'),'case_task',String(task.id),req.ip,JSON.stringify({case_id:task.case_id,from:fromStatus,to:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
    await client.query('COMMIT');
    const {completion_note_enc,verification_note_enc,...safeTask}=saved.rows[0];
-   res.json({task:{...safeTask,completion_note:note||''}});
+   res.json({task:{...safeTask,completion_note:status==='Submitted for review'?note:undefined,verification_note:supervisorUser?note:undefined}});
   }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task update]',error.message);res.status(503).json({error:'Task update could not be saved.'});}
   finally{client.release();}
  });
-  return {ALLOWED,permitted,officeFor};
-};
-+values.length);values.push(req.user.office);where.push('c.handling_office=
-  const rows=await pool.query(
-   "SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,v.full_name verified_by_name,d.filename deliverable_filename,COALESCE((SELECT json_agg(json_build_object('event_type',e.event_type,'from_status',e.from_status,'to_status',e.to_status,'created_at',e.created_at,'actor_name',actor.full_name,'details_enc',e.details_enc) ORDER BY e.created_at,e.id) FROM case_task_events e LEFT JOIN staff_users actor ON actor.id=e.actor_id WHERE e.task_id=t.id),'[]'::json) event_history FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users v ON v.id=t.verified_by LEFT JOIN case_documents d ON d.id=t.deliverable_document_id "+
-   (where.length?'WHERE '+where.join(' AND '):'')+
-   " ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",values
-  );
-  const tasks=rows.rows.map(({completion_note_enc,verification_note_enc,event_history,...t})=>({
-   ...t,
-   completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})(),
-   verification_note:(()=>{try{return verification_note_enc?dec(verification_note_enc)?.details||'':'';}catch{return '';}})(),
-   event_history:(Array.isArray(event_history)?event_history:[]).map(({details_enc,...e})=>({...e,details:(()=>{try{return details_enc?dec(details_enc)?.details||'':'';}catch{return '';}})()}))
-  }));
-  res.setHeader('Cache-Control','no-store, private');res.json({tasks});
- });
-  app.post('/api/staff/tasks',auth,async(req,res)=>{
-  const caseRef=clean(req.body?.case_id,80),title=clean(req.body?.title,180),description=clean(req.body?.description,1500),priority=['Low','Normal','High','Urgent'].includes(req.body?.priority)?req.body.priority:'Normal',due=req.body?.due_at||null,supervisorUser=supervisor(req.user);
-  if(title.length<4||!caseRef)return res.status(400).json({error:'A complaint reference and task title are required.'});
-  if(due&&Number.isNaN(Date.parse(due)))return res.status(400).json({error:'Enter a valid task due date.'});
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[caseRef]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
-   const row=found.rows[0];
-   if(CLOSED.includes(row.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Tasks cannot be added to a concluded complaint.'});}
-   if(!supervisorUser&&(String(row.assigned_to||'')!==String(req.user.id)||String(row.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current case handler can add work to this complaint.'});}
-   const assigned=supervisorUser?row.assigned_to:req.user.id;
-   const created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,'review',$4,'Open',$5,$6,$7,$8) RETURNING *",[row.id,title,description,stageFor(row.status),priority,assigned,req.user.id,due]);
-   await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,row.id,req.user.id,enc({details:'Task created for the current workflow stage.'})]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.id,req.user.id,'Task created','Task "'+title+'" was created for the current workflow stage.',JSON.stringify({visibility:'internal',task_id:created.rows[0].id})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:row.id,assigned_to:assigned})]);
-   await client.query('COMMIT');
-   res.status(201).json({task:created.rows[0]});
-  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task create]',error.message);res.status(503).json({error:'Task could not be created.'});}
-  finally{client.release();}
- });
- app.patch('/api/staff/tasks/:id',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT t.*,c.assigned_to case_assigned_to,c.status case_status,c.handling_office case_office FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1 FOR UPDATE OF t,c',[req.params.id]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Task not found.'});}
-   const task=found.rows[0],supervisorUser=supervisor(req.user);
-   if(CLOSED.includes(task.case_status)&&!['Completed','Cancelled'].includes(req.body.status)){await client.query('ROLLBACK');return res.status(409).json({error:'A concluded case allows only completion or cancellation of existing tasks.'});}
-   if(!supervisorUser&&(String(task.case_assigned_to||'')!==String(req.user.id)||String(task.case_office||'')!==String(req.user.office||'')||(task.assigned_to&&String(task.assigned_to)!==String(req.user.id)))){await client.query('ROLLBACK');return res.status(403).json({error:'This task is outside your assigned case or division.'});}
-   const status=clean(req.body.status,40),note=clean(req.body.note,3000),reference=clean(req.body.completion_reference,240),documentId=clean(req.body.deliverable_document_id,80)||null;
-   const allowed=['Open','In progress','Blocked','Submitted for review','Completed','Cancelled'];
-   if(!allowed.includes(status)){await client.query('ROLLBACK');return res.status(400).json({error:'Select a valid task status.'});}
-   if(['Completed','Cancelled'].includes(status)&&!supervisorUser){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may accept or cancel a task. Submit work for review instead.'});}
-   if(status==='Submitted for review'&&!supervisorUser&&note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record at least twenty characters describing the work completed before submitting it for review.'});}
-   if(status==='Blocked'&&note.length<12){await client.query('ROLLBACK');return res.status(400).json({error:'Explain what is blocking the task or what correction is required.'});}
-   if(status==='Cancelled'&&note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record why this task is being cancelled.'});}
-   if(status==='Completed'){
-    if(task.status!=='Submitted for review'){await client.query('ROLLBACK');return res.status(409).json({error:'A supervisor can complete a task only after the assigned officer submits it for review.'});}
-    if(note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the supervisory verification and acceptance basis.'});}
-   }
-   if(documentId){
-    const doc=await client.query('SELECT id FROM case_documents WHERE id=$1 AND case_id=$2',[documentId,task.case_id]);
-    if(!doc.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'A task deliverable must belong to the same complaint file.'});}
-   }
-   if(status==='Submitted for review'&&task.status==='Completed'){await client.query('ROLLBACK');return res.status(409).json({error:'A verified task cannot be resubmitted without supervisor reopening.'});}
-   const saved=await client.query(
-    "UPDATE case_tasks SET status=$2,completion_note_enc=CASE WHEN $2='Submitted for review' AND $3<>'' THEN $4 ELSE completion_note_enc END,completion_reference=COALESCE(NULLIF($5,''),completion_reference),deliverable_document_id=COALESCE($6::uuid,deliverable_document_id),submitted_by=CASE WHEN $2='Submitted for review' THEN $7 ELSE submitted_by END,submitted_at=CASE WHEN $2='Submitted for review' THEN NOW() ELSE submitted_at END,verified_by=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 THEN $7 ELSE verified_by END,verified_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE verified_at END,verification_note_enc=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 AND $3<>'' THEN $4 ELSE verification_note_enc END,completed_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$1 RETURNING *",
-    [task.id,status,note,note?enc({details:note}):null,reference,documentId,req.user.id,supervisorUser]
-   );
-   await client.query('INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,from_status,to_status,details_enc,deliverable_document_id,completion_reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[task.id,task.case_id,req.user.id,status.toLowerCase().replaceAll(' ','_'),task.status,status,note?enc({details:note}):null,documentId,reference||null]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[task.case_id,req.user.id,'Task '+status.toLowerCase(),'Task "'+task.title+'" moved from '+task.status+' to '+status+'. '+(note||''),JSON.stringify({visibility:'internal',task_id:task.id,from_status:task.status,to_status:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.'+status.toLowerCase().replaceAll(' ','_'),'case_task',String(task.id),req.ip,JSON.stringify({case_id:task.case_id,from:task.status,to:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
-   await client.query('COMMIT');
-   const {completion_note_enc,verification_note_enc,...safeTask}=saved.rows[0];
-   res.json({task:{...safeTask,completion_note:note||''}});
-  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task update]',error.message);res.status(503).json({error:'Task update could not be saved.'});}
-  finally{client.release();}
- });
-  return {ALLOWED,permitted,officeFor};
-};
-+values.length);values.push(req.user.id);where.push('(t.assigned_to=
-  const rows=await pool.query(
-   "SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,v.full_name verified_by_name,d.filename deliverable_filename,COALESCE((SELECT json_agg(json_build_object('event_type',e.event_type,'from_status',e.from_status,'to_status',e.to_status,'created_at',e.created_at,'actor_name',actor.full_name,'details_enc',e.details_enc) ORDER BY e.created_at,e.id) FROM case_task_events e LEFT JOIN staff_users actor ON actor.id=e.actor_id WHERE e.task_id=t.id),'[]'::json) event_history FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users v ON v.id=t.verified_by LEFT JOIN case_documents d ON d.id=t.deliverable_document_id "+
-   (where.length?'WHERE '+where.join(' AND '):'')+
-   " ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",values
-  );
-  const tasks=rows.rows.map(({completion_note_enc,verification_note_enc,event_history,...t})=>({
-   ...t,
-   completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})(),
-   verification_note:(()=>{try{return verification_note_enc?dec(verification_note_enc)?.details||'':'';}catch{return '';}})(),
-   event_history:(Array.isArray(event_history)?event_history:[]).map(({details_enc,...e})=>({...e,details:(()=>{try{return details_enc?dec(details_enc)?.details||'':'';}catch{return '';}})()}))
-  }));
-  res.setHeader('Cache-Control','no-store, private');res.json({tasks});
- });
-  app.post('/api/staff/tasks',auth,async(req,res)=>{
-  const caseRef=clean(req.body?.case_id,80),title=clean(req.body?.title,180),description=clean(req.body?.description,1500),priority=['Low','Normal','High','Urgent'].includes(req.body?.priority)?req.body.priority:'Normal',due=req.body?.due_at||null,supervisorUser=supervisor(req.user);
-  if(title.length<4||!caseRef)return res.status(400).json({error:'A complaint reference and task title are required.'});
-  if(due&&Number.isNaN(Date.parse(due)))return res.status(400).json({error:'Enter a valid task due date.'});
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[caseRef]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
-   const row=found.rows[0];
-   if(CLOSED.includes(row.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Tasks cannot be added to a concluded complaint.'});}
-   if(!supervisorUser&&(String(row.assigned_to||'')!==String(req.user.id)||String(row.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current case handler can add work to this complaint.'});}
-   const assigned=supervisorUser?row.assigned_to:req.user.id;
-   const created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,'review',$4,'Open',$5,$6,$7,$8) RETURNING *",[row.id,title,description,stageFor(row.status),priority,assigned,req.user.id,due]);
-   await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,row.id,req.user.id,enc({details:'Task created for the current workflow stage.'})]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.id,req.user.id,'Task created','Task "'+title+'" was created for the current workflow stage.',JSON.stringify({visibility:'internal',task_id:created.rows[0].id})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:row.id,assigned_to:assigned})]);
-   await client.query('COMMIT');
-   res.status(201).json({task:created.rows[0]});
-  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task create]',error.message);res.status(503).json({error:'Task could not be created.'});}
-  finally{client.release();}
- });
- app.patch('/api/staff/tasks/:id',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT t.*,c.assigned_to case_assigned_to,c.status case_status,c.handling_office case_office FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1 FOR UPDATE OF t,c',[req.params.id]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Task not found.'});}
-   const task=found.rows[0],supervisorUser=supervisor(req.user);
-   if(CLOSED.includes(task.case_status)&&!['Completed','Cancelled'].includes(req.body.status)){await client.query('ROLLBACK');return res.status(409).json({error:'A concluded case allows only completion or cancellation of existing tasks.'});}
-   if(!supervisorUser&&(String(task.case_assigned_to||'')!==String(req.user.id)||String(task.case_office||'')!==String(req.user.office||'')||(task.assigned_to&&String(task.assigned_to)!==String(req.user.id)))){await client.query('ROLLBACK');return res.status(403).json({error:'This task is outside your assigned case or division.'});}
-   const status=clean(req.body.status,40),note=clean(req.body.note,3000),reference=clean(req.body.completion_reference,240),documentId=clean(req.body.deliverable_document_id,80)||null;
-   const allowed=['Open','In progress','Blocked','Submitted for review','Completed','Cancelled'];
-   if(!allowed.includes(status)){await client.query('ROLLBACK');return res.status(400).json({error:'Select a valid task status.'});}
-   if(['Completed','Cancelled'].includes(status)&&!supervisorUser){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may accept or cancel a task. Submit work for review instead.'});}
-   if(status==='Submitted for review'&&!supervisorUser&&note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record at least twenty characters describing the work completed before submitting it for review.'});}
-   if(status==='Blocked'&&note.length<12){await client.query('ROLLBACK');return res.status(400).json({error:'Explain what is blocking the task or what correction is required.'});}
-   if(status==='Cancelled'&&note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record why this task is being cancelled.'});}
-   if(status==='Completed'){
-    if(task.status!=='Submitted for review'){await client.query('ROLLBACK');return res.status(409).json({error:'A supervisor can complete a task only after the assigned officer submits it for review.'});}
-    if(note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the supervisory verification and acceptance basis.'});}
-   }
-   if(documentId){
-    const doc=await client.query('SELECT id FROM case_documents WHERE id=$1 AND case_id=$2',[documentId,task.case_id]);
-    if(!doc.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'A task deliverable must belong to the same complaint file.'});}
-   }
-   if(status==='Submitted for review'&&task.status==='Completed'){await client.query('ROLLBACK');return res.status(409).json({error:'A verified task cannot be resubmitted without supervisor reopening.'});}
-   const saved=await client.query(
-    "UPDATE case_tasks SET status=$2,completion_note_enc=CASE WHEN $2='Submitted for review' AND $3<>'' THEN $4 ELSE completion_note_enc END,completion_reference=COALESCE(NULLIF($5,''),completion_reference),deliverable_document_id=COALESCE($6::uuid,deliverable_document_id),submitted_by=CASE WHEN $2='Submitted for review' THEN $7 ELSE submitted_by END,submitted_at=CASE WHEN $2='Submitted for review' THEN NOW() ELSE submitted_at END,verified_by=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 THEN $7 ELSE verified_by END,verified_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE verified_at END,verification_note_enc=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 AND $3<>'' THEN $4 ELSE verification_note_enc END,completed_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$1 RETURNING *",
-    [task.id,status,note,note?enc({details:note}):null,reference,documentId,req.user.id,supervisorUser]
-   );
-   await client.query('INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,from_status,to_status,details_enc,deliverable_document_id,completion_reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[task.id,task.case_id,req.user.id,status.toLowerCase().replaceAll(' ','_'),task.status,status,note?enc({details:note}):null,documentId,reference||null]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[task.case_id,req.user.id,'Task '+status.toLowerCase(),'Task "'+task.title+'" moved from '+task.status+' to '+status+'. '+(note||''),JSON.stringify({visibility:'internal',task_id:task.id,from_status:task.status,to_status:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.'+status.toLowerCase().replaceAll(' ','_'),'case_task',String(task.id),req.ip,JSON.stringify({case_id:task.case_id,from:task.status,to:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
-   await client.query('COMMIT');
-   const {completion_note_enc,verification_note_enc,...safeTask}=saved.rows[0];
-   res.json({task:{...safeTask,completion_note:note||''}});
-  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task update]',error.message);res.status(503).json({error:'Task update could not be saved.'});}
-  finally{client.release();}
- });
-  return {ALLOWED,permitted,officeFor};
-};
-+values.length+' OR t.assigned_to IS NULL)');}
-  const rows=await pool.query(
-   "SELECT t.*,c.reference,c.status case_status,u.full_name assigned_name,v.full_name verified_by_name,d.filename deliverable_filename,COALESCE((SELECT json_agg(json_build_object('event_type',e.event_type,'from_status',e.from_status,'to_status',e.to_status,'created_at',e.created_at,'actor_name',actor.full_name,'details_enc',e.details_enc) ORDER BY e.created_at,e.id) FROM case_task_events e LEFT JOIN staff_users actor ON actor.id=e.actor_id WHERE e.task_id=t.id),'[]'::json) event_history FROM case_tasks t JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users u ON u.id=t.assigned_to LEFT JOIN staff_users v ON v.id=t.verified_by LEFT JOIN case_documents d ON d.id=t.deliverable_document_id "+
-   (where.length?'WHERE '+where.join(' AND '):'')+
-   " ORDER BY CASE WHEN t.due_at<NOW() AND t.status NOT IN ('Completed','Cancelled') THEN 0 ELSE 1 END,t.due_at NULLS LAST,t.created_at DESC LIMIT 150",values
-  );
-  const tasks=rows.rows.map(({completion_note_enc,verification_note_enc,event_history,...t})=>({
-   ...t,
-   completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})(),
-   verification_note:(()=>{try{return verification_note_enc?dec(verification_note_enc)?.details||'':'';}catch{return '';}})(),
-   event_history:(Array.isArray(event_history)?event_history:[]).map(({details_enc,...e})=>({...e,details:(()=>{try{return details_enc?dec(details_enc)?.details||'':'';}catch{return '';}})()}))
-  }));
-  res.setHeader('Cache-Control','no-store, private');res.json({tasks});
- });
-  app.post('/api/staff/tasks',auth,async(req,res)=>{
-  const caseRef=clean(req.body?.case_id,80),title=clean(req.body?.title,180),description=clean(req.body?.description,1500),priority=['Low','Normal','High','Urgent'].includes(req.body?.priority)?req.body.priority:'Normal',due=req.body?.due_at||null,supervisorUser=supervisor(req.user);
-  if(title.length<4||!caseRef)return res.status(400).json({error:'A complaint reference and task title are required.'});
-  if(due&&Number.isNaN(Date.parse(due)))return res.status(400).json({error:'Enter a valid task due date.'});
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[caseRef]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
-   const row=found.rows[0];
-   if(CLOSED.includes(row.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Tasks cannot be added to a concluded complaint.'});}
-   if(!supervisorUser&&(String(row.assigned_to||'')!==String(req.user.id)||String(row.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current case handler can add work to this complaint.'});}
-   const assigned=supervisorUser?row.assigned_to:req.user.id;
-   const created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,'review',$4,'Open',$5,$6,$7,$8) RETURNING *",[row.id,title,description,stageFor(row.status),priority,assigned,req.user.id,due]);
-   await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,row.id,req.user.id,enc({details:'Task created for the current workflow stage.'})]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.id,req.user.id,'Task created','Task "'+title+'" was created for the current workflow stage.',JSON.stringify({visibility:'internal',task_id:created.rows[0].id})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:row.id,assigned_to:assigned})]);
-   await client.query('COMMIT');
-   res.status(201).json({task:created.rows[0]});
-  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task create]',error.message);res.status(503).json({error:'Task could not be created.'});}
-  finally{client.release();}
- });
- app.patch('/api/staff/tasks/:id',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT t.*,c.assigned_to case_assigned_to,c.status case_status,c.handling_office case_office FROM case_tasks t JOIN cases c ON c.id=t.case_id WHERE t.id=$1 FOR UPDATE OF t,c',[req.params.id]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Task not found.'});}
-   const task=found.rows[0],supervisorUser=supervisor(req.user);
-   if(CLOSED.includes(task.case_status)&&!['Completed','Cancelled'].includes(req.body.status)){await client.query('ROLLBACK');return res.status(409).json({error:'A concluded case allows only completion or cancellation of existing tasks.'});}
-   if(!supervisorUser&&(String(task.case_assigned_to||'')!==String(req.user.id)||String(task.case_office||'')!==String(req.user.office||'')||(task.assigned_to&&String(task.assigned_to)!==String(req.user.id)))){await client.query('ROLLBACK');return res.status(403).json({error:'This task is outside your assigned case or division.'});}
-   const status=clean(req.body.status,40),note=clean(req.body.note,3000),reference=clean(req.body.completion_reference,240),documentId=clean(req.body.deliverable_document_id,80)||null;
-   const allowed=['Open','In progress','Blocked','Submitted for review','Completed','Cancelled'];
-   if(!allowed.includes(status)){await client.query('ROLLBACK');return res.status(400).json({error:'Select a valid task status.'});}
-   if(['Completed','Cancelled'].includes(status)&&!supervisorUser){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may accept or cancel a task. Submit work for review instead.'});}
-   if(status==='Submitted for review'&&!supervisorUser&&note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record at least twenty characters describing the work completed before submitting it for review.'});}
-   if(status==='Blocked'&&note.length<12){await client.query('ROLLBACK');return res.status(400).json({error:'Explain what is blocking the task or what correction is required.'});}
-   if(status==='Cancelled'&&note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record why this task is being cancelled.'});}
-   if(status==='Completed'){
-    if(task.status!=='Submitted for review'){await client.query('ROLLBACK');return res.status(409).json({error:'A supervisor can complete a task only after the assigned officer submits it for review.'});}
-    if(note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the supervisory verification and acceptance basis.'});}
-   }
-   if(documentId){
-    const doc=await client.query('SELECT id FROM case_documents WHERE id=$1 AND case_id=$2',[documentId,task.case_id]);
-    if(!doc.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'A task deliverable must belong to the same complaint file.'});}
-   }
-   if(status==='Submitted for review'&&task.status==='Completed'){await client.query('ROLLBACK');return res.status(409).json({error:'A verified task cannot be resubmitted without supervisor reopening.'});}
-   const saved=await client.query(
-    "UPDATE case_tasks SET status=$2,completion_note_enc=CASE WHEN $2='Submitted for review' AND $3<>'' THEN $4 ELSE completion_note_enc END,completion_reference=COALESCE(NULLIF($5,''),completion_reference),deliverable_document_id=COALESCE($6::uuid,deliverable_document_id),submitted_by=CASE WHEN $2='Submitted for review' THEN $7 ELSE submitted_by END,submitted_at=CASE WHEN $2='Submitted for review' THEN NOW() ELSE submitted_at END,verified_by=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 THEN $7 ELSE verified_by END,verified_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE verified_at END,verification_note_enc=CASE WHEN $2 IN ('Completed','Blocked','Cancelled') AND $8 AND $3<>'' THEN $4 ELSE verification_note_enc END,completed_at=CASE WHEN $2='Completed' AND $8 THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$1 RETURNING *",
-    [task.id,status,note,note?enc({details:note}):null,reference,documentId,req.user.id,supervisorUser]
-   );
-   await client.query('INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,from_status,to_status,details_enc,deliverable_document_id,completion_reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[task.id,task.case_id,req.user.id,status.toLowerCase().replaceAll(' ','_'),task.status,status,note?enc({details:note}):null,documentId,reference||null]);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[task.case_id,req.user.id,'Task '+status.toLowerCase(),'Task "'+task.title+'" moved from '+task.status+' to '+status+'. '+(note||''),JSON.stringify({visibility:'internal',task_id:task.id,from_status:task.status,to_status:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.'+status.toLowerCase().replaceAll(' ','_'),'case_task',String(task.id),req.ip,JSON.stringify({case_id:task.case_id,from:task.status,to:status,deliverable_document_id:documentId,completion_reference:reference||null})]);
-   await client.query('COMMIT');
-   const {completion_note_enc,verification_note_enc,...safeTask}=saved.rows[0];
-   res.json({task:{...safeTask,completion_note:note||''}});
-  }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[task update]',error.message);res.status(503).json({error:'Task update could not be saved.'});}
-  finally{client.release();}
- });
-  return {ALLOWED,permitted,officeFor};
+
+ return {ALLOWED,permitted,officeFor};
 };
