@@ -137,7 +137,7 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
     if(!prior.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'A human-recorded outcome is required before final closure.'});}
    }
    if(to==='Resolved'||(to==='Closed'&&from!=='Resolved'))await client.query('INSERT INTO case_outcomes(case_id,outcome_type,outcome_note_enc,recorded_by) VALUES($1,$2,$3,$4)',[current.id,outcomeType,enc({note:outcomeNote}),req.user.id]);
-   const nextOffice=officeFor(to);handoff=nextOffice!==String(current.handling_office||'');
+   const nextOffice=officeFor(to);handoff=!CLOSED.includes(to)&&nextOffice!==String(current.handling_office||'');
    const changed=await client.query("UPDATE cases SET status=$1,handling_office=$2,assigned_to=CASE WHEN $5 THEN NULL ELSE assigned_to END,updated_at=NOW(),resolved_at=CASE WHEN $1 IN ('Resolved','Closed','Withdrawn') THEN NOW() ELSE NULL END WHERE id=$3 AND status=$4 RETURNING id,reference,status,handling_office,assigned_to,updated_at,resolved_at",[to,nextOffice,current.id,from,handoff]);
    if(!changed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'The case changed before this action was saved. Refresh and review it.'});}
    updated=changed.rows[0];
