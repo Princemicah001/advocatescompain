@@ -305,7 +305,7 @@ async function classify(d){const narrative=redactForAI(d.s5_complaint_details||d
 const registerStaffSecurity=require('./staff-security');
 auth=registerStaffSecurity({app,pool,auth,roles,clean,audit,queueEmailNotification,sendCaseEmail,bcrypt,crypto,staffPasswordSetupBaseUrl,staffPasswordResetEmail});
 const registerDigitalOffice=require('./digital-office');
-const digitalOffice=registerDigitalOffice({app,pool,auth,roles,clean,audit,enc,dec,upload,validateUploads,encryptFile,queueDocumentExtraction:()=>processDocumentQueue()});
+const digitalOffice=registerDigitalOffice({app,pool,auth,roles,clean,audit,enc,dec,upload,validateUploads,encryptFile,decryptFile,queueDocumentExtraction:()=>processDocumentQueue()});
 const registerCaseWorkflow=require('./case-workflow');
 registerCaseWorkflow({app,pool,auth,roles,clean,audit,sendCaseEmail,enc,dec,ensureStageMilestones:digitalOffice.ensureStageMilestones});
 const registerOperations=require('./operations');
