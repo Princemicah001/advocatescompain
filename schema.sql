@@ -825,3 +825,27 @@ DROP TRIGGER IF EXISTS case_file_movement_events_append_only ON case_file_moveme
 CREATE TRIGGER case_file_movement_events_append_only
   BEFORE UPDATE ON case_file_movement_events
   FOR EACH ROW EXECUTE FUNCTION acc_reject_append_only_mutation();
+
+
+-- Encrypted scans are first attached to the Registry intake item. Once classified,
+-- a case-document record is linked to the single permanent complaint file.
+CREATE TABLE IF NOT EXISTS case_manual_intake_documents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  intake_id UUID NOT NULL REFERENCES case_manual_intakes(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  byte_size INTEGER NOT NULL,
+  content BYTEA NOT NULL,
+  iv BYTEA NOT NULL,
+  auth_tag BYTEA NOT NULL,
+  content_sha256 TEXT NOT NULL,
+  case_document_id UUID REFERENCES case_documents(id) ON DELETE SET NULL,
+  uploaded_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(intake_id,content_sha256)
+);
+CREATE INDEX IF NOT EXISTS case_manual_intake_documents_intake_idx
+  ON case_manual_intake_documents(intake_id,uploaded_at);
+CREATE INDEX IF NOT EXISTS case_manual_intake_documents_case_doc_idx
+  ON case_manual_intake_documents(case_document_id)
+  WHERE case_document_id IS NOT NULL;
