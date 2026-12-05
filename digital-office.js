@@ -105,10 +105,12 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         pool.query("SELECT h.*,a.full_name from_staff_name,b.full_name to_staff_name,u.full_name accepted_by_name FROM case_handoffs h LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id LEFT JOIN staff_users u ON u.id=h.accepted_by WHERE h.case_id=$1 ORDER BY h.created_at DESC LIMIT 50",[c.id]),
         registryStaff(req.user) ? pool.query("SELECT id,intake_reference,intake_channel,item_type,title,received_at,received_location,original_status,physical_locator,external_reference,status,case_id,duplicate_of_case_id,created_at FROM case_manual_intakes WHERE case_id=$1 OR duplicate_of_case_id=$1 ORDER BY received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]})
       ]);
-      const milestoneRows = milestones.rows.map(m=>({...m,completion_note: (()=>{try{return m.completion_note_enc?dec(m.completion_note_enc)?.details||'':'';}catch{return '';}})()}));
-      const recordRows = records.rows.map(r=>({...r,summary:(()=>{try{return dec(r.summary_enc)?.summary||'';}catch{return '';}})(),participants:(()=>{try{return r.participants_enc?dec(r.participants_enc)?.participants||'':'';}catch{return '';}})(),summary_enc:undefined,participants_enc:undefined}));
+      const milestoneRows = milestones.rows.map(({completion_note_enc,...m})=>({...m,completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})()}));
+      const recordRows = records.rows.map(({summary_enc,participants_enc,...r})=>({...r,summary:(()=>{try{return dec(summary_enc)?.summary||'';}catch{return '';}})(),participants:(()=>{try{return participants_enc?dec(participants_enc)?.participants||'':'';}catch{return '';}})()}));
+      const movementRows = movements.rows.map(({notes_enc,...m})=>({...m,notes:(()=>{try{return notes_enc?dec(notes_enc)?.details||'':'';}catch{return '';}})()}));
+      const handoffRows = handoffs.rows.map(({handover_reason_enc,response_note_enc,...h})=>({...h,handover_reason:(()=>{try{return handover_reason_enc?dec(handover_reason_enc)?.details||'':'';}catch{return '';}})(),response_note:(()=>{try{return response_note_enc?dec(response_note_enc)?.details||'':'';}catch{return '';}})()}));
       res.setHeader('Cache-Control','no-store, private');
-      res.json({case:{id:c.id,reference:c.reference,status:c.status,division:c.handling_office},milestones:milestoneRows,records:recordRows,movements:movements.rows,handoffs:handoffs.rows,intakes:intakes.rows,permissions:{supervisor:supervisors(req.user),registry:registryStaff(req.user)}});
+      res.json({case:{id:c.id,reference:c.reference,status:c.status,division:c.handling_office},milestones:milestoneRows,records:recordRows,movements:movementRows,handoffs:handoffRows,intakes:intakes.rows,permissions:{supervisor:supervisors(req.user),registry:registryStaff(req.user)}});
     } catch(error) {
       console.error('[digital office read]',error.message);
       res.status(503).json({error:'The digital office register could not be loaded.'});
@@ -356,7 +358,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         values.push('awaiting_assignment');
       }
       const result = await pool.query(
-        "SELECT h.*,c.reference,c.status case_status,c.handling_office current_office,a.full_name from_staff_name,b.full_name to_staff_name FROM case_handoffs h JOIN cases c ON c.id=h.case_id LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id "+(where.length?'WHERE '+where.join(' AND '):'')+" ORDER BY h.created_at DESC LIMIT 200",
+        "SELECT h.id,h.case_id,h.from_office,h.to_office,h.from_staff_id,h.to_staff_id,h.initiated_by,h.status,h.manifest,h.accepted_by,h.accepted_at,h.created_at,h.updated_at,c.reference,c.status case_status,c.handling_office current_office,a.full_name from_staff_name,b.full_name to_staff_name FROM case_handoffs h JOIN cases c ON c.id=h.case_id LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id "+(where.length?'WHERE '+where.join(' AND '):'')+" ORDER BY h.created_at DESC LIMIT 200",
         values
       );
       res.json({handoffs:result.rows});
