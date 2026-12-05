@@ -597,7 +597,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const found=await client.query('SELECT e.*,c.assigned_to,c.handling_office FROM case_evidence_items e JOIN cases c ON c.id=e.case_id WHERE e.id=$1 FOR UPDATE OF e,c',[req.params.id]);
       if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Evidence item not found.'});}
       const item=found.rows[0],sup=supervisors(req.user);
-      if(!sup&&(String(item.assigned_to||'')!==String(req.user.id)||String(item.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'This evidence belongs to a case outside your current assignment or division.'});}
+      if(!sup&&!((String(item.assigned_to||'')===String(req.user.id)&&String(item.handling_office||'')===String(req.user.office||''))||String(item.current_custodian||'')===String(req.user.id))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the assigned case handler, recorded evidence custodian or a supervisor may record this evidence action.'});}
       const status=clean(req.body?.status,40),eventAt=req.body?.event_at?new Date(req.body.event_at):null,location=clean(req.body?.location,240),reference=clean(req.body?.official_reference,180),note=clean(req.body?.note,3000);
       const allowed=['sealed','under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported','disposed_by_authority'];
       if(!allowed.includes(status)||!eventAt||Number.isNaN(eventAt.getTime())||note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the evidence action, actual date/time and factual details.'});}
