@@ -1063,7 +1063,6 @@ function staffPasswordResetEmail({name,email,role,office,supervisorName,resetUrl
  const html='<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body style="margin:0;padding:28px 12px;background:#f3f6f9;color:#172536;font-family:Arial,Helvetica,sans-serif"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background:#fff;border:1px solid #dce3eb"><tr><td style="padding:28px 30px 10px"><div style="font-family:Georgia,serif;font-size:11px;font-weight:bold;letter-spacing:2px;color:#092b50">ADVOCATES COMPLAINTS COMMISSION</div><h1 style="margin:22px 0 10px;color:#092b50;font-family:Georgia,serif;font-size:27px;font-weight:600">'+escapeHtml(heading)+'</h1><p style="margin:0 0 18px;line-height:1.65;color:#526174">Dear '+escapeHtml(name)+',</p><p style="margin:0 0 18px;line-height:1.65;color:#526174">'+escapeHtml(intro)+'</p><div style="padding:16px;background:#f7f9fb;border:1px solid #e3e9ef;line-height:1.7;color:#314254"><strong>Account:</strong> '+escapeHtml(email)+'<br><strong>Role:</strong> '+escapeHtml(roleLabel)+'<br><strong>Office / division:</strong> '+escapeHtml(office)+(supervisorName?'<br><strong>Reports to:</strong> '+escapeHtml(supervisorName):'')+'</div><p style="margin:22px 0 14px;line-height:1.6;color:#526174">Use the button below to choose your own password.</p><p style="margin:22px 0 26px"><a href="'+escapeHtml(resetUrl)+'" style="display:inline-block;padding:14px 24px;border-radius:4px;background:#092b50;color:#fff;text-decoration:none;font-size:14px;font-weight:bold">Set password</a></p><p style="margin:0 0 12px;line-height:1.65;color:#526174;font-size:13px">This secure link expires in <strong>24 hours</strong> and can be used once. Any earlier reset link is invalidated.</p><p style="margin:0 0 18px;line-height:1.65;color:#526174;font-size:13px">After setting your password, sign in at <a href="'+escapeHtml(signInUrl)+'" style="color:#174c7e">'+escapeHtml(signInUrl)+'</a> using this email address and the new password you choose.</p><p style="margin:0 0 24px;line-height:1.65;color:#526174;font-size:12px">If you did not expect this message, contact your Commission administrator. Do not forward this email or share the link.</p><div style="border-top:1px solid #e3e9ef;padding-top:16px;color:#718094;font-size:11px">Confidential staff account notification · Advocates Complaints Commission</div></td></tr></table></body></html>';
  return{subject,text,html};
 }
-function staffOffice(value,role){return clean(value,80)||(role==='admin'?'Administration':'Review & Investigations');}
 app.get('/api/staff/directory',auth,roles('admin','reviewer'),async(req,res)=>{
  const r=await pool.query("SELECT id,full_name,role,office,speciality,max_active_cases FROM staff_users WHERE active=TRUE AND role IN ('officer','investigator','reviewer') ORDER BY full_name");
  res.setHeader('Cache-Control','no-store, private');res.json({users:r.rows,offices:STAFF_OFFICES});
@@ -1071,66 +1070,6 @@ app.get('/api/staff/directory',auth,roles('admin','reviewer'),async(req,res)=>{
 app.get('/api/staff/users',auth,roles('admin'),async(req,res)=>{
  const r=await pool.query('SELECT u.id,u.full_name,u.email,u.role,u.active,u.must_change_password,u.office,u.supervisor_id,s.full_name supervisor_name,u.max_active_cases,u.speciality,u.created_at FROM staff_users u LEFT JOIN staff_users s ON s.id=u.supervisor_id ORDER BY u.office,u.full_name');
  res.json({users:r.rows,offices:STAFF_OFFICES});
-});
-app.post('/api/staff/users',auth,roles('admin'),async(req,res)=>{
- const n=clean(req.body.name,150),e=clean(req.body.email,180).toLowerCase(),role=req.body.role,office=staffOffice(req.body.office,role),supervisorId=clean(req.body.supervisor_id,50)||null;
- if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)||!['admin','officer','investigator','reviewer'].includes(role))return res.status(400).json({error:'Enter a valid name and email address, and choose a valid staff role.'});
- if(!STAFF_OFFICES.includes(office))return res.status(400).json({error:'Choose a valid office or division.'});
- if(supervisorId===req.user.id)return res.status(400).json({error:'A staff member cannot report to themselves.'});
- const setupToken=crypto.randomBytes(32).toString('base64url');
- const unusablePassword=crypto.randomBytes(32).toString('hex');
- const roleDetails={
-  admin:'You are responsible for authorised system administration, staff access and institutional configuration. Administrative access should be used only for approved duties.',
-  reviewer:'You provide supervisory review, quality assurance, case oversight and authorised workflow decisions.',
-  officer:'You review allocated complaints, maintain accurate case records, coordinate appropriate follow-up and keep case progress current.',
-  investigator:'You conduct impartial, evidence-based inquiries, assess material relevant to allocated matters and record investigative work for supervisory review.'
- }[role];
- const officeDetails={
-  'Registry & Intake':'Receives and registers complaints, checks filing completeness and routes matters to the appropriate handling team.',
-  'Review & Investigations':'Undertakes substantive complaint review, gathers relevant information and coordinates investigative casework.',
-  'IHADR':'Supports appropriate mediation, reconciliation and other alternative dispute-resolution processes.',
-  'Prosecution':'Coordinates preparation and handling of matters referred to the relevant disciplinary or prosecution process.',
-  'Commission':'Supports Commission-level consideration, decisions, directions and the recording or closure of matters.',
-  'Administration':'Supports institutional administration, authorised staff access and operational coordination.'
- }[office];
- const client=await pool.connect();let inTransaction=false;
- try{
-  await client.query('BEGIN');inTransaction=true;
-  let supervisorName='Not assigned';
-  if(supervisorId){
-   const supervisor=await client.query("SELECT id,full_name FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('admin','reviewer')",[supervisorId]);
-   if(!supervisor.rowCount)throw Object.assign(new Error('Choose an active administrator or supervisor as the reporting officer.'),{status:400});
-   supervisorName=supervisor.rows[0].full_name;
-  }
-  const created=await client.query('INSERT INTO staff_users(full_name,email,password_hash,role,office,supervisor_id,must_change_password) VALUES($1,$2,$3,$4,$5,$6,TRUE) RETURNING id,full_name,email,role,active,office,supervisor_id',[n,e,await bcrypt.hash(unusablePassword,12),role,office,supervisorId]);
-  const user=created.rows[0],baseUrl=staffPasswordSetupBaseUrl(req);
-  const signInUrl=baseUrl+(['officer','investigator'].includes(role)?'/agent':'/staff'),setupUrl=baseUrl+'/password-setup?token='+encodeURIComponent(setupToken);
-  await client.query('INSERT INTO staff_password_setup_tokens(staff_user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL \'24 hours\')',[user.id,crypto.createHash('sha256').update(setupToken).digest('hex')]);
-  const subject='Welcome to the Advocates Complaints Commission — your staff account';
-  const emailBody=[
-   'Dear '+n,'','Congratulations and welcome to the Advocates Complaints Commission staff workspace.',
-   'Your staff account has been created. Your role and office assignment are set out below.','',
-   'YOUR STAFF ASSIGNMENT','Role: '+({admin:'Platform administrator',reviewer:'Supervisor / reviewer',officer:'Case officer',investigator:'Investigator'}[role]),
-   'Office / division: '+office,'Reports to: '+supervisorName,'',
-   'ABOUT YOUR ROLE',roleDetails,'','ABOUT YOUR OFFICE',officeDetails,'',
-   'YOUR ACCOUNT SETUP','Account email: '+e,'Set your password using this secure link: '+setupUrl,'Sign-in page after setup: '+signInUrl,'',
-   'IMPORTANT — COMPLETE YOUR ACCOUNT SETUP',
-   'Open the secure link above and create a strong, unique password of at least 12 characters before signing in. The link can be used once and expires 24 hours after this email is issued. Do not forward it or share it with anyone. If it expires, contact your administrator for a new setup link.','',
-   'Keep your account credentials confidential. Commission systems and case information are for authorised official use only.','',
-   'Congratulations once again, and welcome to the team.','Advocates Complaints Commission'
-  ].join('\n');
-  const queued=await queueEmailNotification(client,null,e,subject,emailBody);
-  await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,\'staff.create\',\'user\',$2,$3,$4)',[req.user.id,String(user.id),req.ip,JSON.stringify({office,supervisor_id:supervisorId,password_setup_link_emailed:true})]);
-  await client.query('COMMIT');inTransaction=false;
-  const notificationId=queued.rows[0].id;
-  setImmediate(()=>sendCaseEmail(null,e,subject,emailBody,notificationId).catch(error=>console.error('[staff welcome email]',error.message)));
-  res.status(201).json({user,email:{status:'queued',provider_configured:!!(process.env.RESEND_API_KEY&&process.env.RESEND_FROM_EMAIL)}});
- }catch(error){
-  if(inTransaction){try{await client.query('ROLLBACK');}catch{}}
-  if(error.code==='23505')return res.status(409).json({error:'Email already exists.'});
-  if(error.status)return res.status(error.status).json({error:error.message});
-  throw error;
- }finally{client.release();}
 });
 async function sendStaffPasswordReset(req,res){
   let client=null;
