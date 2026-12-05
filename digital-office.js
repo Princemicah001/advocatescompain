@@ -522,7 +522,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       await client.query("INSERT INTO case_manual_intake_events(intake_id,actor_id,event_type,from_status,to_status,metadata) VALUES($1,$2,'opened_complaint', 'awaiting_review','linked',$3)",[item.id,req.user.id,JSON.stringify({case_reference:c.reference})]);
       await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Manual complaint registered',$3,$4)",[c.id,req.user.id,'A complaint file was opened from a Registry manual intake record.',JSON.stringify({source:'manual_intake',intake_reference:item.intake_reference})]);
       await ensureStageMilestones(client,c.id,'Received',req.user.id);
-      await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,assigned_to,created_by) VALUES($1,'Verify manually received complaint','Check the signed form, authority to lodge and the registered physical/digital submission.','intake','Intake',$2,NULL,$3),($1,'Index manual submission','Link the received report, scanned copies and original custody location to the case file.','evidence','Intake',$2,NULL,$3)",[c.id,priority,req.user.id]);
+      // The Registry-to-handler assignment creates the standard Received-stage task set once.
       const attachedDocuments=await attachIntakeDocuments(client,item.id,c.id,req.user.id);
       await client.query('COMMIT');
       if(attachedDocuments.length) setImmediate(()=>queueDocumentExtraction());
