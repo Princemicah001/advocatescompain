@@ -71,6 +71,27 @@ assert.match(agentUi,/uploadManualIntakeDocuments/,'Registry staff must be able 
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_file_movements/,'The database must store physical file movement and custody records.');
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_handoffs/,'The database must store case handover records.');
 
+assert.match(schema,/CREATE TABLE IF NOT EXISTS case_evidence_items/,'Every physical exhibit must have its own evidence register entry.');
+assert.match(schema,/CREATE TABLE IF NOT EXISTS case_evidence_events/,'Evidence events must have a separate append-only history.');
+assert.match(schema,/CREATE TABLE IF NOT EXISTS case_evidence_transfers/,'Evidence custody transfers must be separately recorded.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/cases\/:id\/evidence-items'/,'Assigned staff must be able to register physical evidence items.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/evidence-items\/:id\/events'/,'Evidence sealing, inspection, court/Tribunal submission and return must be recorded as events.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/evidence-items\/:id\/transfers'/,'Evidence custody transfers must be initiated through a controlled workflow.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/evidence-transfers\/:id\/release'/,'The outgoing custodian must separately record physical release.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/evidence-transfers\/:id\/accept'/,'The incoming custodian must separately acknowledge actual physical receipt.');
+assert.match(digitalOffice,/app\.get\('\/api\/staff\/evidence-transfers\/incoming'/,'Staff must have a queue for evidence custody transfers.');
+assert.match(agentUi,/Physical evidence register and chain of custody/,'Agents must be able to use an item-level evidence register.');
+assert.match(agentUi,/Evidence custody/,'Agents must have a dedicated incoming evidence transfer queue.');
+assert.match(agentUi,/acknowledge actual receipt/,'The interface must distinguish an upload from actual physical evidence receipt.');
+assert.match(staff,/Evidence chain-of-custody history/,'Supervisors must be able to review the evidence custody history.');
+assert.match(digitalOffice,/Only the recorded physical custodian or a supervisor/,'Evidence status changes must be restricted to the custodian or supervisor.');
+assert.match(workflow,/commission_final_closure_review/,'Resolved cases must have a Commission final-closure milestone.');
+assert.match(workflow,/handoff=!\['Closed','Withdrawn'\]/,'Resolved files must be handed to Commission for final review.');
+assert.match(server,/Case stages can only change through the audited workflow transition/,'The generic case editor must not bypass the formal stage-transition endpoint.');
+assert.doesNotMatch(operations,/app\.post\('\/api\/staff\/cases\/:id\/workflow\/transition'/,'There must not be a duplicate legacy stage-transition route.');
+assert.match(server,/complainant_withdrawal_approved/,'Approved withdrawals must be stored as a formal outcome.');
+assert.match(server,/A supervisor may make the final decision on a complainant withdrawal request/,'Withdrawal decisions must be supervisor controlled.');
+
 
 assert.match(staff,/api\('\/staff\/cases\/'\+id\+'\/workflow'\)/,'Case detail must load the server-authoritative workflow read model.');
 assert.match(staff,/function renderWorkflowPanel/,'Case detail must show formal stage progression and history.');
