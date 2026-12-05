@@ -596,19 +596,34 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const status=clean(req.body?.status,40),eventAt=req.body?.event_at?new Date(req.body.event_at):null,location=clean(req.body?.location,240),reference=clean(req.body?.official_reference,180),note=clean(req.body?.note,3000);
       const allowed=['sealed','under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported','disposed_by_authority'];
       if(!allowed.includes(status)||!eventAt||Number.isNaN(eventAt.getTime())||note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the evidence action, actual date/time and factual details.'});}
-      if(['submitted_to_court','submitted_to_tribunal'].includes(status)&&!reference){await client.query('ROLLBACK');return res.status(400).json({error:'Record the official court or Tribunal receipt / case reference.'});}
-      if(['sealed','returned','released','disposed_by_authority'].includes(status)&&!location){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual storage, receiving or release location.'});}
-      if(status==='disposed_by_authority'&&!sup){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may record disposal under a documented authority.'});}
-      const next={registered:['sealed','under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported'],sealed:['under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported'],under_review:['sealed','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported'],submitted_to_court:['returned','under_review'],submitted_to_tribunal:['returned','under_review'],released:[],returned:['under_review','sealed'],lost_reported:['under_review'],disposed_by_authority:[]};
+      const sealReference=clean(req.body?.seal_reference,160),externalRecipient=clean(req.body?.external_recipient,240),authorityReference=clean(req.body?.authority_reference,180);
+      if(['submitted_to_court','submitted_to_tribunal'].includes(status)&&(!reference||!externalRecipient||!location)){await client.query('ROLLBACK');return res.status(400).json({error:'Record the official receipt/reference, the court or Tribunal recipient, and the physical filing location.'});}
+      if(['sealed','returned'].includes(status)&&!location){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual storage or receiving location.'});}
+      if(status==='sealed'&&!sealReference){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual seal number or seal reference.'});}
+      if(status==='released'&&(!sup||!externalRecipient||!reference||!location)){await client.query('ROLLBACK');return res.status(403).json({error:'Release from Commission custody requires supervisory authority, the recipient, a receipt/reference and the actual destination.'});}
+      if(status==='disposed_by_authority'&&(!sup||!authorityReference)){await client.query('ROLLBACK');return res.status(403).json({error:'Disposal requires a supervisor and a recorded written authority reference.'});}
+      const next={registered:['sealed','under_review','submitted_to_court','submitted_to_tribunal','released','lost_reported'],sealed:['under_review','submitted_to_court','submitted_to_tribunal','released','lost_reported'],under_review:['sealed','submitted_to_court','submitted_to_tribunal','released','lost_reported'],submitted_to_court:['returned','under_review'],submitted_to_tribunal:['returned','under_review'],released:['returned'],returned:['under_review','sealed','submitted_to_court','submitted_to_tribunal'],lost_reported:['under_review'],disposed_by_authority:[]};
       if(!next[item.evidence_status]?.includes(status)){await client.query('ROLLBACK');return res.status(409).json({error:'This evidence item cannot move from '+item.evidence_status+' to '+status+'.'});}
-      const saved=await client.query('UPDATE case_evidence_items SET evidence_status=$2,current_location=COALESCE(NULLIF($3,\'\'),current_location),seal_reference=COALESCE(NULLIF($4,\'\'),seal_reference),updated_at=NOW() WHERE id=$1 RETURNING *',[item.id,status,location,clean(req.body?.seal_reference,160)]);
-      await client.query('INSERT INTO case_evidence_events(evidence_item_id,case_id,actor_id,event_type,from_status,to_status,from_location,to_location,from_custodian,to_custodian,event_at,details_enc,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',[item.id,item.case_id,req.user.id,status,item.evidence_status,status,item.current_location,location||item.current_location,item.current_custodian,item.current_custodian,eventAt,enc({details:note}),JSON.stringify({official_reference:reference||null})]);
+      const nextCustodian=['submitted_to_court','submitted_to_tribunal','released'].includes(status)?null:status==='returned'?req.user.id:item.current_custodian;
+      const saved=await client.query("UPDATE case_evidence_items SET evidence_status=$2,current_location=COALESCE(NULLIF($3,''),current_location),seal_reference=COALESCE(NULLIF($4,''),seal_reference),current_custodian=$5,updated_at=NOW() WHERE id=$1 RETURNING *",[item.id,status,location,sealReference,nextCustodian]);
+      await client.query('INSERT INTO case_evidence_events(evidence_item_id,case_id,actor_id,event_type,from_status,to_status,from_location,to_location,from_custodian,to_custodian,event_at,details_enc,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',[item.id,item.case_id,req.user.id,status,item.evidence_status,status,item.current_location,location||item.current_location,item.current_custodian,nextCustodian,eventAt,enc({details:note}),JSON.stringify({official_reference:reference||null,external_recipient:externalRecipient||null,authority_reference:authorityReference||null})]);
       await addCaseEvent(client,item.case_id,req.user.id,'Evidence custody event',item.evidence_reference+' — '+status.replaceAll('_',' ')+'.',{evidence_item_id:item.id,evidence_reference:item.evidence_reference});
       await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.evidence.'+status,'case_evidence_item',String(item.id),req.ip,JSON.stringify({case_id:item.case_id,from:item.evidence_status,to:status,official_reference:reference||null})]);
       await client.query('COMMIT');
       res.json({item:saved.rows[0],message:'Evidence action recorded with a separate audit event.'});
     }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[evidence event]',error.message);res.status(503).json({error:'Evidence action could not be recorded.'});}
     finally{client.release();}
+  });
+
+
+  app.get('/api/staff/evidence-transfers/incoming',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    try{
+      const rows=await pool.query(
+        "SELECT t.id,t.evidence_item_id,t.case_id,t.from_custodian,t.to_custodian,t.from_location,t.to_location,t.status,t.requested_at,t.released_at,t.received_at,e.evidence_reference,e.title,e.item_type,e.evidence_status,c.reference case_reference,a.full_name from_custodian_name,b.full_name to_custodian_name FROM case_evidence_transfers t JOIN case_evidence_items e ON e.id=t.evidence_item_id JOIN cases c ON c.id=t.case_id LEFT JOIN staff_users a ON a.id=t.from_custodian LEFT JOIN staff_users b ON b.id=t.to_custodian WHERE (t.to_custodian=$1 AND t.status IN ('awaiting_release','awaiting_receipt')) OR (t.from_custodian=$1 AND t.status IN ('awaiting_release','awaiting_receipt')) ORDER BY t.requested_at DESC LIMIT 150",
+        [req.user.id]
+      );
+      res.setHeader('Cache-Control','no-store, private');res.json({transfers:rows.rows});
+    }catch(error){console.error('[evidence transfer queue]',error.message);res.status(503).json({error:'Evidence custody transfers could not be loaded.'});}
   });
 
   app.post('/api/staff/evidence-items/:id/transfers',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
