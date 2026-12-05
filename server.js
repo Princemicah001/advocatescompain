@@ -263,10 +263,11 @@ async function auth(req,res,next){
  try{payload=jwt.verify(token,process.env.JWT_SECRET);}catch{return res.status(401).json({error:'Authentication required or session expired.'});}
  if(payload.portal==='advocate'||!payload.id)return res.status(401).json({error:'Authentication required or session expired.'});
  try{
-  const result=await pool.query('SELECT id,email,full_name,role,active,must_change_password FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
+  const result=await pool.query('SELECT id,email,full_name,role,active,must_change_password,session_version FROM staff_users WHERE id=$1 LIMIT 1',[payload.id]);
   if(!result.rowCount||!result.rows[0].active)return res.status(401).json({error:'This staff account is inactive or no longer exists.'});
   const user=result.rows[0],mustChangePassword=!!user.must_change_password;
-  req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,portal:'staff',must_change_password:mustChangePassword};
+  if(Number(payload.sv||0)!==Number(user.session_version||1))return res.status(401).json({error:'Your staff session has been revoked because your password or account access changed. Sign in again.'});
+  req.user={id:user.id,email:user.email,name:user.full_name,role:user.role,portal:'staff',must_change_password:mustChangePassword,session_version:user.session_version};
   req.staffAuthChecked=true;
   res.setHeader('Cache-Control','no-store, private');
   if(mustChangePassword&&!(req.method==='POST'&&req.originalUrl.split('?')[0]==='/api/auth/change-password'))return res.status(428).json({error:'You must change your temporary password before using the staff workspace.',must_change_password:true});

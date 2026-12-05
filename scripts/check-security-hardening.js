@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 
 const read = path => fs.readFileSync(path, 'utf8');
 const server = read('server.js');
+const security = read('staff-security.js');
 const operations = read('operations.js');
 const advocate = read('advocate-portal.js');
 const agent = read('agent-portal.js');
@@ -30,34 +31,34 @@ assert.ok(schema.includes('ALTER TABLE ai_case_interactions DROP CONSTRAINT IF E
   schema.includes("CHECK (mode IN ('ask','action_plan','evidence_review','chronology','correspondence','legal_analysis'));"),
   'Existing databases must be migrated to allow the legal_analysis interaction mode.');
 
-assert.match(server, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
+assert.match(security, /SELECT id FROM staff_users WHERE active=TRUE AND role='admin' ORDER BY id FOR UPDATE[\s\S]*?The last active administrator cannot be demoted or deactivated/,
   'Staff administration must preserve at least one active administrator.');
 
 
-assert.match(server, /async function auth\(req,res,next\)[\s\S]*?SELECT id,email,full_name,role,active,must_change_password FROM staff_users WHERE id=\$1[\s\S]*?if\(!result\.rowCount\|\|!result\.rows\[0\]\.active\)/,
+assert.match(server, /async function auth\(req,res,next\)[\s\S]*?SELECT id,email,full_name,role,active,must_change_password,session_version FROM staff_users WHERE id=\$1[\s\S]*?if\(!result\.rowCount\|\|!result\.rows\[0\]\.active\)[\s\S]*?payload\.sv[\s\S]*?user\.session_version/,
   'Staff JWTs must be checked against the live active account, current role and password-change state.');
 assert.match(server, /if\(mustChangePassword&&!\(req\.method==='POST'&&req\.originalUrl\.split\('\?'\)\[0\]==='\/api\/auth\/change-password'\)\)return res\.status\(428\)/,
   'Staff with temporary passwords must be blocked from all staff APIs except the password-change endpoint.');
 assert.match(server, /app\.post\('\/api\/auth\/change-password',auth,[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE/,
   'First-login password changes must verify the current password and clear the mandatory-change flag.');
-assert.match(server, /const setupToken=crypto\.randomBytes\(32\)\.toString\('base64url'\)[\s\S]*?INSERT INTO staff_password_setup_tokens\(staff_user_id,token_hash,expires_at\)[\s\S]*?YOUR ACCOUNT SETUP[\s\S]*?queueEmailNotification\(client,null,e,subject,emailBody\)[\s\S]*?password_setup_link_emailed:true/,
-  'New staff accounts must receive a single-use password setup link through the encrypted welcome email.');
+assert.match(security, /const initialRandomPassword=crypto\.randomBytes\(48\)\.toString\('base64url'\)[\s\S]*?bcrypt\.hash\(initialRandomPassword,12\)[\s\S]*?INSERT INTO staff_password_setup_tokens\(staff_user_id,token_hash,expires_at\)[\s\S]*?staffPasswordResetEmail\([\s\S]*?queueEmailNotification\(client,null,email,subject,body,html\)/,
+  'New staff accounts must use a random initial credential and a single-use reset email with an HTML button.');
 assert.doesNotMatch(server, /Temporary password: '\+temporaryPassword/,
   'Staff welcome emails must never contain a temporary password.');
-assert.match(server, /app\.post\('\/api\/auth\/password-setup',[\s\S]*?staff_password_setup_tokens[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE[\s\S]*?used_at=NOW\(\)/,
-  'Staff setup links must be single-use and activate the account only after password creation.');
-assert.match(server, /SELECT expires_at,used_at FROM staff_password_setup_tokens WHERE staff_user_id=\$1 ORDER BY created_at DESC LIMIT 1[\s\S]*?password setup link has expired/,
-  'Expired or previously used staff setup links must not fall back to the unusable password; login must direct the user to request administrator assistance.');
+assert.match(server, /async function completeStaffPasswordReset\([\s\S]*?WHERE t\.token_hash=\$1 AND t\.used_at IS NULL AND t\.expires_at>NOW\(\)[\s\S]*?UPDATE staff_users SET password_hash=\$2,must_change_password=FALSE[\s\S]*?used_at=NOW\(\)/,
+  'Staff reset links must be account-bound, single-use, expiring and activate the account only after password creation.');
+assert.match(server, /SELECT expires_at FROM staff_password_setup_tokens WHERE staff_user_id=\$1 AND used_at IS NULL ORDER BY created_at DESC LIMIT 1[\s\S]*?password reset link has expired/,
+  'Expired or consumed reset links must not allow login with the random initial credential.');
 assert.match(schema, /CREATE TABLE IF NOT EXISTS staff_password_setup_tokens[\s\S]*?token_hash TEXT NOT NULL UNIQUE[\s\S]*?expires_at TIMESTAMPTZ NOT NULL[\s\S]*?used_at TIMESTAMPTZ/);
 assert.match(schema, /preferences JSONB NOT NULL DEFAULT/);
 assert.match(server, /app\.get\('\/api\/auth\/profile'/);
 assert.match(server, /app\.patch\('\/api\/auth\/profile\/preferences'/);
 assert.match(server, /app\.post\('\/api\/staff\/users\/:id\/password-setup\/resend',auth,roles\('admin'\)/);
-assert.match(server, /UPDATE staff_password_setup_tokens SET used_at=NOW\(\) WHERE staff_user_id=\$1 AND used_at IS NULL[\s\S]*?staff\.password_setup_reissued/,
-  'Administrators must be able to reissue a setup link while invalidating earlier ones.');
+assert.match(server, /UPDATE staff_password_setup_tokens SET used_at=NOW\(\) WHERE staff_user_id=\$1 AND used_at IS NULL[\s\S]*?staff\.password_reset_issued/,
+  'Administrators must be able to issue a fresh reset link while invalidating earlier ones.');
 assert.match(server, /UPDATE notifications SET status='cancelled',next_attempt_at=NULL[\s\S]*?Task due soon[\s\S]*?Overdue task/,
   'Queued task reminder emails must be cancelled after a staff member opts out.');
-assert.match(operationsPage, /Reissue password setup link[\s\S]*?resendStaffSetup/);
+assert.match(operationsPage, /Send password reset[\s\S]*?resendStaffSetup/);
 assert.match(operations, /u\.preferences->>'email_notifications'[\s\S]*?u\.preferences->>'task_reminders'/);
 assert.match(staff, /data-suite="profile"/);
 assert.match(agentHtml, /data-view="profile"/);
@@ -117,7 +118,7 @@ assert.match(server, /UPDATE case_tasks SET assigned_to=\$1,reminder_sent_at=NUL
   'Direct case edits must also transfer the previous handler’s open tasks.');
 assert.match(operations, /async function queueTaskReminder[\s\S]*?FOR UPDATE OF t,c,u[\s\S]*?INSERT INTO notifications\(case_id,recipient,subject,body,body_enc,channel,status\)[\s\S]*?COMMIT/,
   'Reminder state and the encrypted outbox entry must be committed together.');
-assert.match(server, /Buffer\.byteLength\(pw,'utf8'\)>72/,
+assert.match(server, /Buffer\.byteLength\(password,'utf8'\)>72/,
   'Staff login must reject passwords exceeding bcrypt’s 72-byte input limit.');
 assert.match(server, /Buffer\.byteLength\(currentPassword,'utf8'\)>72\|\|Buffer\.byteLength\(newPassword,'utf8'\)<12\|\|Buffer\.byteLength\(newPassword,'utf8'\)>72/,
   'Staff password changes must enforce bcrypt’s 72-byte limit for both passwords and a 12-byte minimum for the new password.');
@@ -138,8 +139,8 @@ assert.match(server, /complaintSubmissionLimit,upload\.array\('evidence',5\)/,
 assert.match(server, /max_completion_tokens:options\.maxTokens\|\|1400/);
 assert.match(server, /max_completion_tokens:maxTokens/);
 assert.doesNotMatch(server, /max_tokens:/, 'All application Groq calls must use the current completion token parameter.');
-assert.match(server, /function queueEmailNotification[\s\S]*?body_enc[\s\S]*?enc\(\{body:String\(textBody\|\|''\)\}\)/,
-  'New transactional email bodies must be encrypted at rest.');
+assert.match(server, /function queueEmailNotification[\s\S]*?body_enc[\s\S]*?enc\(content\)/,
+  'New transactional email bodies, including optional HTML, must be encrypted at rest.');
 assert.match(server, /migrateLegacyNotificationBodies\(\)/,
   'Legacy queued email bodies must be encrypted during startup migration.');
 assert.doesNotMatch(server, /INSERT INTO notifications\(case_id,recipient,subject,body,channel,status\)/,
