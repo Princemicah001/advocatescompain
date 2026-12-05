@@ -28,7 +28,58 @@ assert.match(agent, /roles\("officer","investigator"\)/);
 assert.match(agent, /WHERE c\.assigned_to=\$1/);
 
 // Task list, creation and updates must all enforce current case, division and assignment ownership.
-assert.match(workflow, /if\(!supervisor\(req\.user\)\)\{[\s\S]*?c\.assigned_to=\$\+values\.length[\s\S]*?c\.handling_office=\$\+values\.length[\s\S]*?t\.assigned_to=\$\+values\.length/);
+assert.ok(
+ workflow.includes("values.push(req.user.id);where.push('c.assigned_to=
+assert.ok(
+ workflow.includes("JOIN cases c ON c.id=t.case_id") &&
+ workflow.includes("(where.length?'WHERE '+where.join(' AND '):'')"),
+ 'Task list SQL must apply its role-scoped case and division filters.'
+);
+assert.match(workflow, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/);
+assert.match(workflow, /Only the current case handler can add work to this complaint/);
+assert.match(workflow, /This task is outside your assigned case or division/);
+assert.match(workflow, /taskTransitions=supervisorUser/);
+assert.match(workflow, /Only a supervisor may accept or cancel a task/);
+
+// Advocate APIs use a separate portal identity and active case-access record.
+assert.match(advocate, /payload\.portal!==["']advocate["']/);
+assert.match(advocate, /a\.advocate_id=\$2 AND a\.status='active'/);
+assert.match(advocate, /WHERE a\.advocate_id=\$1 AND a\.status='active'/);
+
+process.stdout.write('Access-control regression checks passed: case routes, documents, agent queues, tasks and advocate isolation.\\n');
++values.length)") &&
+ workflow.includes("values.push(req.user.office);where.push('c.handling_office=
+assert.match(workflow, /JOIN cases c ON c\.id=t\.case_id[\s\S]*?\+\(where\.length\?'WHERE '\+where\.join\(' AND '\):''\)/);
+assert.match(workflow, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/);
+assert.match(workflow, /Only the current case handler can add work to this complaint/);
+assert.match(workflow, /This task is outside your assigned case or division/);
+assert.match(workflow, /taskTransitions=supervisorUser/);
+assert.match(workflow, /Only a supervisor may accept or cancel a task/);
+
+// Advocate APIs use a separate portal identity and active case-access record.
+assert.match(advocate, /payload\.portal!==["']advocate["']/);
+assert.match(advocate, /a\.advocate_id=\$2 AND a\.status='active'/);
+assert.match(advocate, /WHERE a\.advocate_id=\$1 AND a\.status='active'/);
+
+process.stdout.write('Access-control regression checks passed: case routes, documents, agent queues, tasks and advocate isolation.\\n');
++values.length)") &&
+ workflow.includes("where.push('(t.assigned_to=
+assert.match(workflow, /JOIN cases c ON c\.id=t\.case_id[\s\S]*?\+\(where\.length\?'WHERE '\+where\.join\(' AND '\):''\)/);
+assert.match(workflow, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/);
+assert.match(workflow, /Only the current case handler can add work to this complaint/);
+assert.match(workflow, /This task is outside your assigned case or division/);
+assert.match(workflow, /taskTransitions=supervisorUser/);
+assert.match(workflow, /Only a supervisor may accept or cancel a task/);
+
+// Advocate APIs use a separate portal identity and active case-access record.
+assert.match(advocate, /payload\.portal!==["']advocate["']/);
+assert.match(advocate, /a\.advocate_id=\$2 AND a\.status='active'/);
+assert.match(advocate, /WHERE a\.advocate_id=\$1 AND a\.status='active'/);
+
+process.stdout.write('Access-control regression checks passed: case routes, documents, agent queues, tasks and advocate isolation.\\n');
++values.length+' OR t.assigned_to IS NULL)')"),
+ 'Task lists must be scoped by current case handler, ACC division and individual task assignee.'
+);
 assert.match(workflow, /JOIN cases c ON c\.id=t\.case_id[\s\S]*?\+\(where\.length\?'WHERE '\+where\.join\(' AND '\):''\)/);
 assert.match(workflow, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/);
 assert.match(workflow, /Only the current case handler can add work to this complaint/);
