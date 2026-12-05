@@ -157,7 +157,8 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    }
    await ensureStageMilestones(client,current.id,to,req.user.id);
    for(const [title,description,type] of (TASKS[to]||[])){
-    await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[current.id,title,description,type,stageFor(to),req.user.id]);
+    const createdTask=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled')) RETURNING id",[current.id,title,description,type,stageFor(to),req.user.id]);
+   if(createdTask.rowCount)await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[createdTask.rows[0].id,current.id,req.user.id,enc({details:'Stage task created for '+to+'.'})]);
    }
    await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.workflow.transition','case',String(current.id),req.ip,JSON.stringify({from,to,from_office:current.handling_office,to_office:nextOffice,handoff,outcome_type:outcomeType||null})]);
    const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
@@ -326,7 +327,6 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    if(!supervisorUser&&(String(row.assigned_to||'')!==String(req.user.id)||String(row.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current case handler can add work to this complaint.'});}
    const assigned=supervisorUser?row.assigned_to:req.user.id;
    const created=await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,status,priority,assigned_to,created_by,due_at) VALUES($1,$2,$3,'review',$4,'Open',$5,$6,$7,$8) RETURNING *",[row.id,title,description,stageFor(row.status),priority,assigned,req.user.id,due]);
-   await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,row.id,req.user.id,enc({details:'Task created for the current workflow stage.'})]);
    await client.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,row.id,req.user.id,enc({details:'Task created for the current workflow stage.'})]);
    await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.id,req.user.id,'Task created','Task "'+title+'" was created for the current workflow stage.',JSON.stringify({visibility:'internal',task_id:created.rows[0].id})]);
    await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'task.create','case_task',String(created.rows[0].id),req.ip,JSON.stringify({case_id:row.id,assigned_to:assigned})]);
