@@ -41,7 +41,8 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
  }
  async function createStageTasks(db,caseId,status,actorId){
   for(const [title,description,type] of (TASKS[status]||[])){
-   await db.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[caseId,title,description,type,stageFor(status),actorId]);
+   const created=await db.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled')) RETURNING id",[caseId,title,description,type,stageFor(status),actorId]);
+   if(created.rowCount)await db.query("INSERT INTO case_task_events(task_id,case_id,actor_id,event_type,to_status,details_enc) VALUES($1,$2,$3,'created','Open',$4)",[created.rows[0].id,caseId,actorId,enc({details:'Stage task created for '+status+'.'})]);
   }
  }
  function decode(value,key){try{return value?dec(value)?.[key]||'':'';}catch{return '';}}
@@ -271,6 +272,8 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
     await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND status NOT IN ('Completed','Cancelled')",[target.id,caseRow.id]);
    }
    await client.query('UPDATE cases SET assigned_to=$1,updated_at=NOW() WHERE id=$2',[target.id,caseRow.id]);
+   // Create the current-stage task set in the same transaction as assignment.
+   await createStageTasks(client,caseRow.id,caseRow.status,req.user.id);
    const pendingHandoff=await client.query("SELECT id,status FROM case_handoffs WHERE case_id=$1 AND to_office=$2 AND status='awaiting_assignment' ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[caseRow.id,caseRow.handling_office]);
    let handoffId=null;
    if(pendingHandoff.rowCount){
@@ -361,6 +364,12 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    const status=clean(req.body?.status,40),note=clean(req.body?.note,3000),reference=clean(req.body?.completion_reference,240),documentId=clean(req.body?.deliverable_document_id,80)||null;
    const allowed=['Open','In progress','Blocked','Submitted for review','Completed','Cancelled'];
    if(!allowed.includes(status)){await client.query('ROLLBACK');return res.status(400).json({error:'Select a valid task status.'});}
+   if(CLOSED.includes(task.case_status)&&!['Completed','Cancelled'].includes(status)){await client.query('ROLLBACK');return res.status(409).json({error:'Concluded complaints only allow existing tasks to be completed or cancelled.'});}
+   if(['Completed','Cancelled'].includes(task.status)){await client.query('ROLLBACK');return res.status(409).json({error:'A completed or cancelled task is closed and cannot be reopened or reassigned.'});}
+   const taskTransitions=supervisorUser
+    ? {'Open':['In progress','Blocked','Cancelled'],'In progress':['In progress','Blocked','Cancelled'],'Blocked':['In progress','Blocked','Cancelled'],'Submitted for review':['Completed','Blocked','Cancelled'],'Completed':[],'Cancelled':[]}
+    : {'Open':['In progress','Blocked','Submitted for review'],'In progress':['In progress','Blocked','Submitted for review'],'Blocked':['In progress','Blocked','Submitted for review'],'Submitted for review':[],'Completed':[],'Cancelled':[]};
+   if(!taskTransitions[task.status]?.includes(status)){await client.query('ROLLBACK');return res.status(409).json({error:'This task cannot move from '+task.status+' to '+status+'. Submitted work can only be accepted or returned by a supervisor.'});}
    if(['Completed','Cancelled'].includes(status)&&!supervisorUser){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may accept or cancel a task. Submit work for review instead.'});}
    if(status==='Submitted for review'&&!supervisorUser&&note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record at least twenty characters describing the work completed before submitting it for review.'});}
    if(status==='Blocked'&&note.length<12){await client.query('ROLLBACK');return res.status(400).json({error:'Explain what is blocking the task or what correction is required.'});}
