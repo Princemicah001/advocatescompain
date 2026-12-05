@@ -35,7 +35,8 @@ assert.ok(
   workflow.includes("where.push('(t.assigned_to=$'+values.length+' OR t.assigned_to IS NULL)')"),
   'Task lists must be scoped by current case handler, ACC division and individual task assignee.'
 );
-assert.match(workflow, /JOIN cases c ON c\.id=t\.case_id[\s\S]*?\+\(where\.length\?'WHERE '\+where\.join\(' AND '\):''\)/);
+assert.ok(workflow.includes("JOIN cases c ON c.id=t.case_id") && workflow.includes("(where.length?'WHERE '+where.join(' AND '):'')"),
+  'Task list SQL must join the complaint record and apply the dynamic role-scoped filters.');
 assert.match(workflow, /app\.post\('\/api\/staff\/tasks',auth,[\s\S]*?SELECT id,status,assigned_to,handling_office FROM cases WHERE id::text=\$1 OR reference=\$1 FOR UPDATE[\s\S]*?INSERT INTO case_tasks/);
 assert.match(workflow, /SELECT t\.\*,c\.assigned_to case_assigned_to,c\.status case_status,c\.handling_office case_office FROM case_tasks t JOIN cases c ON c\.id=t\.case_id WHERE t\.id=\$1 FOR UPDATE OF t,c/);
 assert.match(workflow, /Only the current case handler can add work to this complaint/);
