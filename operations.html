@@ -488,7 +488,7 @@ async function loadStaff(){
  }catch(e){$('staffDirectory').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
 async function resendStaffSetup(id){
- if(!await confirmDialog('Reissue a secure password setup email? Any earlier setup link will stop working.','Reissue password setup'))return;
+ if(!await confirmDialog('Send a password reset email? This immediately invalidates the existing password, current sessions and all earlier reset links. The staff member must choose a new password before signing in.','Send password reset'))return;
  try{const d=await api('/staff/users/'+encodeURIComponent(id)+'/password-reset/send',{method:'POST',body:'{}'});notify(d.message||'Password reset email queued.','success');await loadStaff();}
  catch(e){notify(e.message,'error');}
 }
