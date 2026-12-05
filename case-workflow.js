@@ -137,7 +137,7 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
     if(!prior.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'A human-recorded outcome is required before final closure.'});}
    }
    if(to==='Resolved'||(to==='Closed'&&from!=='Resolved'))await client.query('INSERT INTO case_outcomes(case_id,outcome_type,outcome_note_enc,recorded_by) VALUES($1,$2,$3,$4)',[current.id,outcomeType,enc({note:outcomeNote}),req.user.id]);
-   const nextOffice=officeFor(to);handoff=!CLOSED.includes(to)&&nextOffice!==String(current.handling_office||'');
+   const nextOffice=officeFor(to);handoff=!['Closed','Withdrawn'].includes(to)&&nextOffice!==String(current.handling_office||'');
    const changed=await client.query("UPDATE cases SET status=$1,handling_office=$2,assigned_to=CASE WHEN $5 THEN NULL ELSE assigned_to END,updated_at=NOW(),resolved_at=CASE WHEN $1 IN ('Resolved','Closed','Withdrawn') THEN NOW() ELSE NULL END WHERE id=$3 AND status=$4 RETURNING id,reference,status,handling_office,assigned_to,updated_at,resolved_at",[to,nextOffice,current.id,from,handoff]);
    if(!changed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'The case changed before this action was saved. Refresh and review it.'});}
    updated=changed.rows[0];
@@ -261,7 +261,7 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
    caseRow=found.rows[0];
-   if(['Resolved','Closed','Withdrawn'].includes(caseRow.status)){await client.query('ROLLBACK');return res.status(409).json({error:'A concluded complaint cannot be reassigned.'});}
+   if(['Closed','Withdrawn'].includes(caseRow.status)||(caseRow.status==='Resolved'&&caseRow.handling_office!=='Commission')){await client.query('ROLLBACK');return res.status(409).json({error:'Only a Resolved file awaiting Commission closure review may receive a final Commission assignment; closed or withdrawn files cannot be reassigned.'});}
    const user=await client.query("SELECT id,full_name,email,office FROM staff_users WHERE id=$1 AND active=TRUE AND office=$2 AND role IN ('officer','investigator') AND (role<>'investigator' OR office='Review & Investigations') FOR SHARE",[clean(req.body.assigned_to,50),caseRow.handling_office]);
    if(!user.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active handler in the complaint’s current division.'});}
    target=user.rows[0];
