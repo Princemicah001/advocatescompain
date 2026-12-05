@@ -90,8 +90,9 @@ module.exports=function registerStaffSecurity({
   }catch(error){console.error('[staff directory]',error.message);res.status(503).json({error:'The staff directory is unavailable.'});}
  });
 
- // Create accounts with a single-use, expiring password setup link. No human-readable
- // temporary password is generated or sent. Roles and offices are validated as a pair.
+ // Create accounts with a cryptographically random initial credential and a
+ // single-use password-reset link. The random credential is never emailed; the
+ // recipient chooses their own password through the account-bound reset token.
  app.post('/api/staff/users',secureAuth,roles('admin'),async(req,res)=>{
   const name=clean(req.body?.name,150),email=clean(req.body?.email,180).toLowerCase(),role=clean(req.body?.role,20),office=clean(req.body?.office,80)||(role==='admin'?'Administration':'Review & Investigations'),supervisorId=clean(req.body?.supervisor_id,50)||null;
   if(!name||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!validPair(role,office))return res.status(400).json({error:'Enter a valid name and email, and choose a permitted role and ACC division.'});
