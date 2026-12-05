@@ -123,7 +123,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         pool.query("SELECT r.id,r.record_type,r.source_channel,r.occurred_at,r.location,r.official_reference,r.physical_locator,r.summary_enc,r.participants_enc,r.document_id,r.recorded_by,r.verified_by,r.verified_at,r.created_at,u.full_name recorded_by_name FROM case_office_records r LEFT JOIN staff_users u ON u.id=r.recorded_by WHERE r.case_id=$1 ORDER BY r.occurred_at DESC,r.created_at DESC LIMIT 250",[c.id]),
         pool.query("SELECT m.*,q.full_name requested_by_name,l.full_name released_by_name,g.full_name received_by_name FROM case_file_movements m LEFT JOIN staff_users q ON q.id=m.requested_by LEFT JOIN staff_users l ON l.id=m.released_by LEFT JOIN staff_users g ON g.id=m.received_by WHERE m.case_id=$1 ORDER BY m.occurred_at DESC LIMIT 150",[c.id]),
         pool.query("SELECT h.*,a.full_name from_staff_name,b.full_name to_staff_name,u.full_name accepted_by_name FROM case_handoffs h LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id LEFT JOIN staff_users u ON u.id=h.accepted_by WHERE h.case_id=$1 ORDER BY h.created_at DESC LIMIT 50",[c.id]),
-        registryStaff(req.user) ? pool.query("SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count FROM case_manual_intakes i WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY i.received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]}),
+        registryStaff(req.user) ? pool.query("SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count,COALESCE((SELECT json_agg(json_build_object('id',d.id,'filename',d.filename,'mime_type',d.mime_type,'byte_size',d.byte_size,'uploaded_at',d.uploaded_at) ORDER BY d.uploaded_at) FROM case_manual_intake_documents d WHERE d.intake_id=i.id),'[]'::json) documents FROM case_manual_intakes i WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY i.received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]}),
         pool.query("SELECT e.id,e.milestone_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name FROM case_milestone_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
         pool.query("SELECT e.id,e.movement_id,e.event_type,e.from_status,e.to_status,e.location,e.created_at,u.full_name actor_name FROM case_file_movement_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
         pool.query("SELECT e.id,e.handoff_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name FROM case_handoff_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
@@ -300,6 +300,26 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
     }
   });
 
+
+
+  app.get('/api/staff/intake/:id/documents/:documentId/content',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    if (!registryStaff(req.user)) return res.status(403).json({error:'Only Registry & Intake staff or supervisors can retrieve pre-classification intake scans.'});
+    try {
+      const found=await pool.query('SELECT d.filename,d.mime_type,d.content,d.iv,d.auth_tag FROM case_manual_intake_documents d JOIN case_manual_intakes i ON i.id=d.intake_id WHERE i.id=$1 AND d.id=$2',[req.params.id,req.params.documentId]);
+      if(!found.rowCount)return res.status(404).json({error:'Intake scan not found.'});
+      const file=found.rows[0],buffer=decryptFile(file);
+      const safeName=require('node:path').basename(file.filename).replace(/[^a-zA-Z0-9._-]/g,'_')||'registry-scan';
+      res.setHeader('Content-Type',file.mime_type);
+      res.setHeader('Content-Disposition','attachment; filename="'+safeName+'"');
+      res.setHeader('Content-Length',String(buffer.length));
+      res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Cache-Control','no-store, private');
+      res.end(buffer);
+    } catch(error) {
+      console.error('[manual intake scan download]',error.message);
+      res.status(503).json({error:'The Registry scan could not be retrieved.'});
+    }
+  });
 
   app.post('/api/staff/intake/:id/documents',auth,roles('admin','reviewer','officer','investigator'),upload.array('evidence',5),validateUploads,async(req,res)=>{
     if (!registryStaff(req.user)) return res.status(403).json({error:'Only Registry & Intake staff or supervisors can scan incoming material into the intake register.'});
@@ -494,6 +514,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         "INSERT INTO case_file_movements(case_id,movement_type,status,from_location,to_location,requested_by,expected_return_at,official_reference,notes_enc) VALUES($1,'retrieval_request','requested',$2,$3,$4,$5,$6,$7) RETURNING *",
         [c.id,from,to,req.user.id,expected,clean(req.body?.official_reference,180)||null,note?enc({details:note}):null]
       );
+      await pool.query("INSERT INTO case_file_movement_events(case_id,movement_id,actor_id,event_type,from_status,to_status,location) VALUES($1,$2,$3,'requested',NULL,'requested',$4)",[c.id,inserted.rows[0].id,req.user.id,from]);
       await addCaseEvent(pool,c.id,req.user.id,'Physical file retrieval requested','A physical file movement was requested from '+from+' to '+to+'.',{movement_id:inserted.rows[0].id});
       await audit(req,'case.file.retrieval.request','case_file_movement',inserted.rows[0].id,{case_id:c.id,from_location:from,to_location:to});
       res.status(201).json({movement:inserted.rows[0],message:'Retrieval request recorded. The physical file still has to be located and moved by the responsible records officer.'});
