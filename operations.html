@@ -393,7 +393,7 @@ body.embedded-operations .footer{padding-bottom:28px}
     <div class="section-intro"><div><h2>Staff & offices</h2><p>Organise Registry, Review & Investigations, IHADR, Prosecution and Commission teams.</p></div><button class="btn secondary" onclick="loadStaff()">Refresh directory</button></div>
     <div class="panel">
       <h2>Add a staff member</h2>
-      <p class="muted">Roles determine permissions. Office determines where the person works; reporting lines determine who supervises them. The system generates a temporary password and emails the welcome and assignment details directly to the new staff member.</p>
+      <p class="muted">Roles determine permissions. Office determines where the person works; reporting lines determine who supervises them. The system creates a random initial credential and emails a secure one-time password setup button. The staff member chooses their own password before signing in.</p>
       <form id="staffForm" class="form-card">
         <div class="formgrid">
           <div class="field"><label>Full name</label><input name="name" required maxlength="150"></div>
@@ -483,13 +483,13 @@ async function loadStaff(){
   const supervisors=users.filter(u=>u.active&&['admin','reviewer'].includes(u.role));
   const officeOptions=selected=>offices.map(o=>'<option value="'+esc(o)+'" '+(o===(selected||'Review & Investigations')?'selected':'')+'>'+esc(o)+'</option>').join('');
   const supervisorOptions=(selected,staffId)=>'<option value="">No supervisor selected</option>'+supervisors.filter(u=>u.id!==staffId).map(u=>'<option value="'+esc(u.id)+'" '+(u.id===selected?'selected':'')+'>'+esc(u.full_name)+' · '+esc(u.office||'')+'</option>').join('');
-  $('staffDirectory').innerHTML=users.length?users.map(u=>'<article class="staff-card"><div class="staff-card-head"><div><strong>'+esc(u.full_name)+'</strong><small>'+esc(u.email)+' · '+esc(u.office||'Office not set')+(u.supervisor_name?' · Reports to '+esc(u.supervisor_name):'')+'</small></div><span class="pill '+(u.active?'ok':'overdue')+'">'+(u.active?'Active':'Inactive')+'</span></div><div class="staff-card-controls"><div class="field"><label>Role</label><select id="staff-role-'+esc(u.id)+'">'+[['officer','Case officer'],['investigator','Investigator'],['reviewer','Supervisor / reviewer'],['admin','Platform administrator']].map(([v,t])=>'<option value="'+v+'" '+(u.role===v?'selected':'')+'>'+t+'</option>').join('')+'</select></div><div class="field"><label>Office / division</label><select id="staff-office-'+esc(u.id)+'">'+officeOptions(u.office)+'</select></div><div class="field"><label>Reports to</label><select id="staff-supervisor-'+esc(u.id)+'">'+supervisorOptions(u.supervisor_id,u.id)+'</select></div><div class="field"><label>Maximum active cases</label><input id="staff-capacity-'+esc(u.id)+'" type="number" min="1" max="200" value="'+Number(u.max_active_cases||25)+'"></div><div class="field" style="grid-column:1/-1"><label>Speciality / experience (optional)</label><input id="staff-speciality-'+esc(u.id)+'" maxlength="180" value="'+esc(u.speciality||'')+'" placeholder="e.g. Client accounts, litigation, conveyancing"></div></div><div class="staff-card-actions"><button class="btn secondary" onclick="saveStaff(\''+esc(u.id)+'\')">Save changes</button>'+(u.must_change_password&&u.active?'<button class="btn secondary" onclick="resendStaffSetup(\''+esc(u.id)+'\')">Reissue password setup link</button>':'')+(u.id===operationsUserId?'<span class="muted">Current account</span>':'<button class="btn '+(u.active?'red':'secondary')+'" onclick="setStaffActive(\''+esc(u.id)+'\','+(!u.active)+')">'+(u.active?'Deactivate':'Reactivate')+'</button>')+'</div></article>').join(''):'<p class="muted">No staff accounts found.</p>';
+  $('staffDirectory').innerHTML=users.length?users.map(u=>'<article class="staff-card"><div class="staff-card-head"><div><strong>'+esc(u.full_name)+'</strong><small>'+esc(u.email)+' · '+esc(u.office||'Office not set')+(u.supervisor_name?' · Reports to '+esc(u.supervisor_name):'')+'</small></div><span class="pill '+(u.active?'ok':'overdue')+'">'+(u.active?'Active':'Inactive')+'</span></div><div class="staff-card-controls"><div class="field"><label>Role</label><select id="staff-role-'+esc(u.id)+'">'+[['officer','Case officer'],['investigator','Investigator'],['reviewer','Supervisor / reviewer'],['admin','Platform administrator']].map(([v,t])=>'<option value="'+v+'" '+(u.role===v?'selected':'')+'>'+t+'</option>').join('')+'</select></div><div class="field"><label>Office / division</label><select id="staff-office-'+esc(u.id)+'">'+officeOptions(u.office)+'</select></div><div class="field"><label>Reports to</label><select id="staff-supervisor-'+esc(u.id)+'">'+supervisorOptions(u.supervisor_id,u.id)+'</select></div><div class="field"><label>Maximum active cases</label><input id="staff-capacity-'+esc(u.id)+'" type="number" min="1" max="200" value="'+Number(u.max_active_cases||25)+'"></div><div class="field" style="grid-column:1/-1"><label>Speciality / experience (optional)</label><input id="staff-speciality-'+esc(u.id)+'" maxlength="180" value="'+esc(u.speciality||'')+'" placeholder="e.g. Client accounts, litigation, conveyancing"></div></div><div class="staff-card-actions"><button class="btn secondary" onclick="saveStaff(\''+esc(u.id)+'\')">Save changes</button>'+(u.active&&u.id!==operationsUserId?'<button class="btn secondary" onclick="resendStaffSetup(\''+esc(u.id)+'\')">'+(u.must_change_password?'Reissue setup link':'Send password reset')+'</button>':'')+(u.id===operationsUserId?'<span class="muted">Current account</span>':'<button class="btn '+(u.active?'red':'secondary')+'" onclick="setStaffActive(\''+esc(u.id)+'\','+(!u.active)+')">'+(u.active?'Deactivate':'Reactivate')+'</button><button class="btn red" onclick="deleteStaff(\''+esc(u.id)+'\')">Delete permanently</button>')+'</div></article>').join(''):'<p class="muted">No staff accounts found.</p>';
   await loadSupervisorOptions();
  }catch(e){$('staffDirectory').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
 async function resendStaffSetup(id){
  if(!await confirmDialog('Reissue a secure password setup email? Any earlier setup link will stop working.','Reissue password setup'))return;
- try{const d=await api('/staff/users/'+encodeURIComponent(id)+'/password-setup/resend',{method:'POST',body:'{}'});notify(d.message||'Password setup link queued.','success');await loadStaff();}
+ try{const d=await api('/staff/users/'+encodeURIComponent(id)+'/password-reset/send',{method:'POST',body:'{}'});notify(d.message||'Password reset email queued.','success');await loadStaff();}
  catch(e){notify(e.message,'error');}
 }
 async function saveStaff(id){
@@ -502,7 +502,12 @@ async function setStaffActive(id,active){
  try{await api('/staff/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({active})});await loadStaff();}
  catch(e){notify(e.message);}
 }
-async function loadSupervisorOptions(){
+async function deleteStaff(id){
+  if(!await confirmDialog('Permanently delete this staff account? This cannot be undone. Reassign active complaints and direct reports first.','Delete staff account'))return;
+  try{const result=await api('/staff/users/'+encodeURIComponent(id),{method:'DELETE'});notify(result.message||'Staff account deleted.','success');await loadStaff();await loadSupervisorOptions();}
+  catch(error){notify(error.message,'error');}
+ }
+ async function loadSupervisorOptions(){
  const host=$('newStaffSupervisor');if(!host)return;
  try{const d=await api('/staff/users');const supervisors=(d.users||[]).filter(u=>u.active&&u.id!==operationsUserId&&['admin','reviewer'].includes(u.role));
   host.innerHTML='<option value="">No supervisor selected</option>'+supervisors.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.full_name)+' · '+esc(u.office||'')+'</option>').join('');
@@ -512,7 +517,7 @@ $('staffForm').addEventListener('submit',async e=>{
  e.preventDefault();const message=$('staffFormMessage'),payload=Object.fromEntries(new FormData(e.target));
  if(!payload.supervisor_id)delete payload.supervisor_id;
  message.textContent='Creating account…';
- try{const result=await api('/staff/users',{method:'POST',body:JSON.stringify(payload)});message.textContent='Created '+result.user.full_name+'. Welcome email '+(result.email?.provider_configured?'queued for':'is queued until email service is configured for')+' '+result.user.email+'. They must change the temporary password at first sign-in.';e.target.reset();await loadStaff();await loadSupervisorOptions();}
+ try{const result=await api('/staff/users',{method:'POST',body:JSON.stringify(payload)});message.textContent='Created '+result.user.full_name+'. Password setup email '+(result.email?.provider_configured?'queued for':'is queued until email service is configured for')+' '+result.user.email+'. They must use the secure button to choose a password before signing in.';e.target.reset();await loadStaff();await loadSupervisorOptions();}
  catch(error){message.textContent=error.message;}
 });
 
