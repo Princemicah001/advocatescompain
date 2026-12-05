@@ -146,7 +146,7 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Status changed',$3,$4)",[current.id,req.user.id,'Stage changed from '+from+' to '+to+'. '+reason,JSON.stringify({from,to,reason,visibility:'internal'})]);
    if(handoff){
     if(current.assigned_to)await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND recipient=(SELECT email FROM staff_users WHERE id=$2) AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[current.id,current.assigned_to]);
-    await client.query("UPDATE case_tasks SET assigned_to=NULL,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled')",[current.id]);
+    await client.query("UPDATE case_tasks SET assigned_to=NULL,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled','Submitted for review')",[current.id]);
     const [docs,tasks]=await Promise.all([
      client.query('SELECT id,filename,mime_type,byte_size,uploaded_at FROM case_documents WHERE case_id=$1 ORDER BY uploaded_at',[current.id]),
      client.query("SELECT id,title,status,priority,due_at,assigned_to FROM case_tasks WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled') ORDER BY due_at NULLS LAST,created_at",[current.id])
@@ -269,9 +269,12 @@ module.exports=function registerCaseWorkflow({app,pool,auth,roles,clean,audit,se
    target=user.rows[0];
    if(String(target.id)!==String(caseRow.assigned_to||'')){
     if(caseRow.assigned_to)await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND recipient=(SELECT email FROM staff_users WHERE id=$2) AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[caseRow.id,caseRow.assigned_to]);
-    await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND status NOT IN ('Completed','Cancelled')",[target.id,caseRow.id]);
+    await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND assigned_to IS DISTINCT FROM $1 AND status NOT IN ('Completed','Cancelled','Submitted for review')",[target.id,caseRow.id]);
    }
    await client.query('UPDATE cases SET assigned_to=$1,updated_at=NOW() WHERE id=$2',[target.id,caseRow.id]);
+   // Recover stage tasks created while a division handover waited for assignment.
+   // Submitted-for-review tasks remain under independent supervisory review.
+   await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND assigned_to IS NULL AND status NOT IN ('Completed','Cancelled','Submitted for review')",[target.id,caseRow.id]);
    // Create the current-stage task set in the same transaction as assignment.
    await createStageTasks(client,caseRow.id,caseRow.status,req.user.id);
    const pendingHandoff=await client.query("SELECT id,status FROM case_handoffs WHERE case_id=$1 AND to_office=$2 AND status='awaiting_assignment' ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[caseRow.id,caseRow.handling_office]);
