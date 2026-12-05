@@ -1003,3 +1003,4 @@ CREATE TRIGGER case_task_events_append_only
 
 ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_by UUID REFERENCES staff_users(id) ON DELETE SET NULL;
 ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
+ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS verification_note_enc TEXT;
