@@ -118,7 +118,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
     try {
       const c = await requireCase(req,res,req.params.id); if (!c) return;
       await ensureStageMilestones(pool,c.id,c.status,req.user.id);
-      const [milestones,records,movements,handoffs,intakes,milestoneEvents,movementEvents,handoffEvents,intakeEvents] = await Promise.all([
+      const [milestones,records,movements,handoffs,intakes,milestoneEvents,movementEvents,handoffEvents,intakeEvents,evidenceItems,evidenceEvents,evidenceTransfers,evidenceTransferEvents] = await Promise.all([
         pool.query("SELECT m.*,u.full_name created_by_name,v.full_name verified_by_name,z.full_name completed_by_name FROM case_milestones m LEFT JOIN staff_users u ON u.id=m.created_by LEFT JOIN staff_users v ON v.id=m.verified_by LEFT JOIN staff_users z ON z.id=m.completed_by WHERE m.case_id=$1 ORDER BY m.created_at,m.title",[c.id]),
         pool.query("SELECT r.id,r.record_type,r.source_channel,r.occurred_at,r.location,r.official_reference,r.physical_locator,r.summary_enc,r.participants_enc,r.document_id,r.recorded_by,r.verified_by,r.verified_at,r.created_at,u.full_name recorded_by_name FROM case_office_records r LEFT JOIN staff_users u ON u.id=r.recorded_by WHERE r.case_id=$1 ORDER BY r.occurred_at DESC,r.created_at DESC LIMIT 250",[c.id]),
         pool.query("SELECT m.*,q.full_name requested_by_name,l.full_name released_by_name,g.full_name received_by_name FROM case_file_movements m LEFT JOIN staff_users q ON q.id=m.requested_by LEFT JOIN staff_users l ON l.id=m.released_by LEFT JOIN staff_users g ON g.id=m.received_by WHERE m.case_id=$1 ORDER BY m.occurred_at DESC LIMIT 150",[c.id]),
@@ -127,7 +127,11 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         pool.query("SELECT e.id,e.milestone_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name FROM case_milestone_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
         pool.query("SELECT e.id,e.movement_id,e.event_type,e.from_status,e.to_status,e.location,e.created_at,u.full_name actor_name FROM case_file_movement_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
         pool.query("SELECT e.id,e.handoff_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name FROM case_handoff_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id]),
-        registryStaff(req.user) ? pool.query("SELECT e.id,e.intake_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name,i.intake_reference FROM case_manual_intake_events e JOIN case_manual_intakes i ON i.id=e.intake_id LEFT JOIN staff_users u ON u.id=e.actor_id WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY e.created_at,e.id",[c.id]) : Promise.resolve({rows:[]})
+        registryStaff(req.user) ? pool.query("SELECT e.id,e.intake_id,e.event_type,e.from_status,e.to_status,e.details_enc,e.metadata,e.created_at,u.full_name actor_name,i.intake_reference FROM case_manual_intake_events e JOIN case_manual_intakes i ON i.id=e.intake_id LEFT JOIN staff_users u ON u.id=e.actor_id WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY e.created_at,e.id",[c.id]) : Promise.resolve({rows:[]}),
+        pool.query("SELECT e.*,u.full_name received_by_name,v.full_name custodian_name,d.filename document_filename FROM case_evidence_items e LEFT JOIN staff_users u ON u.id=e.received_by LEFT JOIN staff_users v ON v.id=e.current_custodian LEFT JOIN case_documents d ON d.id=e.linked_document_id WHERE e.case_id=$1 ORDER BY e.received_at DESC",[c.id]),
+        pool.query("SELECT e.*,u.full_name actor_name FROM case_evidence_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.event_at,e.id",[c.id]),
+        pool.query("SELECT t.*,a.full_name from_custodian_name,b.full_name to_custodian_name FROM case_evidence_transfers t LEFT JOIN staff_users a ON a.id=t.from_custodian LEFT JOIN staff_users b ON b.id=t.to_custodian WHERE t.case_id=$1 ORDER BY t.requested_at DESC",[c.id]),
+        pool.query("SELECT e.*,u.full_name actor_name FROM case_evidence_transfer_events e LEFT JOIN staff_users u ON u.id=e.actor_id WHERE e.case_id=$1 ORDER BY e.created_at,e.id",[c.id])
       ]);
       const decryptDetails=value=>{try{return value?dec(value)?.details||'':'';}catch{return '';}}
       const milestoneRows = milestones.rows.map(({completion_note_enc,...m})=>({...m,completion_note:decryptDetails(completion_note_enc)}));
@@ -137,8 +141,12 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const milestoneEventRows=milestoneEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
       const handoffEventRows=handoffEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
       const intakeEventRows=intakeEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
+      const evidenceRows=evidenceItems.rows.map(({description_enc,source_details_enc,...e})=>({...e,description:decryptDetails(description_enc),source_details:decryptDetails(source_details_enc)}));
+      const evidenceEventRows=evidenceEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
+      const evidenceTransferRows=evidenceTransfers.rows.map(({release_note_enc,receipt_note_enc,...e})=>({...e,release_note:decryptDetails(release_note_enc),receipt_note:decryptDetails(receipt_note_enc)}));
+      const evidenceTransferEventRows=evidenceTransferEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
       res.setHeader('Cache-Control','no-store, private');
-      res.json({case:{id:c.id,reference:c.reference,status:c.status,division:c.handling_office},milestones:milestoneRows,milestone_events:milestoneEventRows,records:recordRows,movements:movementRows,movement_events:movementEvents.rows,handoffs:handoffRows,handoff_events:handoffEventRows,intakes:intakes.rows,intake_events:intakeEventRows,permissions:{supervisor:supervisors(req.user),registry:registryStaff(req.user)}});
+      res.json({case:{id:c.id,reference:c.reference,status:c.status,division:c.handling_office},milestones:milestoneRows,milestone_events:milestoneEventRows,records:recordRows,movements:movementRows,movement_events:movementEvents.rows,handoffs:handoffRows,handoff_events:handoffEventRows,intakes:intakes.rows,intake_events:intakeEventRows,evidence_items:evidenceRows,evidence_events:evidenceEventRows,evidence_transfers:evidenceTransferRows,evidence_transfer_events:evidenceTransferEventRows,permissions:{supervisor:supervisors(req.user),registry:registryStaff(req.user)}});
     } catch(error) {
       console.error('[digital office read]',error.message);
       res.status(503).json({error:'The digital office register could not be loaded.'});
@@ -547,6 +555,125 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       try { await client.query('ROLLBACK'); } catch {}
       console.error('[file movement update]',error.message); res.status(503).json({error:'Physical file movement could not be updated.'});
     } finally { client.release(); }
+  });
+
+
+  // Physical evidence must be received, identified and held by an accountable person.
+  // Uploading a scan is not treated as physical receipt or transfer of custody.
+  app.post('/api/staff/cases/:id/evidence-items',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    const c=await requireCase(req,res,req.params.id);if(!c)return;
+    const type=clean(req.body?.item_type,40),title=clean(req.body?.title,180),condition=clean(req.body?.condition_on_receipt,1200);
+    const receivedAt=req.body?.received_at?new Date(req.body.received_at):null;
+    const location=clean(req.body?.current_location,240),details=clean(req.body?.description,3000),source=clean(req.body?.source_details,1800),documentId=clean(req.body?.linked_document_id,80)||null;
+    const types=['original_document','certified_copy','ordinary_copy','electronic_media','physical_object','photograph','audio_video','witness_material','court_record','other'];
+    if(!types.includes(type)||title.length<4||condition.length<15||!receivedAt||Number.isNaN(receivedAt.getTime())||!location)return res.status(400).json({error:'Record the evidence type, description, actual receipt time, condition and physical or secure storage location.'});
+    if(documentId&&!await validateDocument(c.id,documentId))return res.status(400).json({error:'The linked scan must already belong to this complaint.'});
+    const reference=await pool.query("SELECT 'ACC-EV-'||to_char(NOW(),'YYYY')||'-'||lpad(nextval('case_evidence_ref_seq')::text,7,'0') AS ref");
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const inserted=await client.query(
+        "INSERT INTO case_evidence_items(case_id,evidence_reference,item_type,title,description_enc,source_details_enc,received_at,received_by,original_status,condition_on_receipt,seal_reference,current_location,current_custodian,linked_document_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$8,$13,$8) RETURNING *",
+        [c.id,reference.rows[0].ref,type,title,details?enc({details}):null,source?enc({details:source}):null,receivedAt,req.user.id,['original','certified_copy','ordinary_copy','digital_only','unknown'].includes(req.body?.original_status)?req.body.original_status:'unknown',condition,clean(req.body?.seal_reference,160)||null,location,documentId]
+      );
+      await client.query("INSERT INTO case_evidence_events(evidence_item_id,case_id,actor_id,event_type,to_status,to_location,to_custodian,event_at,details_enc,metadata) VALUES($1,$2,$3,'physical_receipt','registered',$4,$5,$6,$7,$8)",[inserted.rows[0].id,c.id,req.user.id,location,req.user.id,receivedAt,enc({details:condition}),JSON.stringify({evidence_reference:reference.rows[0].ref,item_type:type,original_status:req.body?.original_status||'unknown',linked_document_id:documentId})]);
+      await addCaseEvent(client,c.id,req.user.id,'Physical evidence received','Evidence item '+reference.rows[0].ref+' was registered with an initial condition and custody record.',{evidence_item_id:inserted.rows[0].id,evidence_reference:reference.rows[0].ref});
+      await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.evidence.receive','case_evidence_item',String(inserted.rows[0].id),req.ip,JSON.stringify({case_id:c.id,evidence_reference:reference.rows[0].ref,location})]);
+      await client.query('COMMIT');
+      res.status(201).json({item:inserted.rows[0],message:'Evidence receipt recorded. Keep the original under the recorded custody and storage controls; a linked scan is only a digital copy.'});
+    }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[evidence register]',error.message);res.status(503).json({error:'Evidence could not be registered.'});}
+    finally{client.release();}
+  });
+
+  app.post('/api/staff/evidence-items/:id/events',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const found=await client.query('SELECT e.*,c.assigned_to,c.handling_office FROM case_evidence_items e JOIN cases c ON c.id=e.case_id WHERE e.id=$1 FOR UPDATE OF e,c',[req.params.id]);
+      if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Evidence item not found.'});}
+      const item=found.rows[0],sup=supervisors(req.user);
+      if(!sup&&(String(item.assigned_to||'')!==String(req.user.id)||String(item.handling_office||'')!==String(req.user.office||''))){await client.query('ROLLBACK');return res.status(403).json({error:'This evidence belongs to a case outside your current assignment or division.'});}
+      const status=clean(req.body?.status,40),eventAt=req.body?.event_at?new Date(req.body.event_at):null,location=clean(req.body?.location,240),reference=clean(req.body?.official_reference,180),note=clean(req.body?.note,3000);
+      const allowed=['sealed','under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported','disposed_by_authority'];
+      if(!allowed.includes(status)||!eventAt||Number.isNaN(eventAt.getTime())||note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the evidence action, actual date/time and factual details.'});}
+      if(['submitted_to_court','submitted_to_tribunal'].includes(status)&&!reference){await client.query('ROLLBACK');return res.status(400).json({error:'Record the official court or Tribunal receipt / case reference.'});}
+      if(['sealed','returned','released','disposed_by_authority'].includes(status)&&!location){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual storage, receiving or release location.'});}
+      if(status==='disposed_by_authority'&&!sup){await client.query('ROLLBACK');return res.status(403).json({error:'Only a supervisor may record disposal under a documented authority.'});}
+      const next={registered:['sealed','under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported'],sealed:['under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported'],under_review:['sealed','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported'],submitted_to_court:['returned','under_review'],submitted_to_tribunal:['returned','under_review'],released:[],returned:['under_review','sealed'],lost_reported:['under_review'],disposed_by_authority:[]};
+      if(!next[item.evidence_status]?.includes(status)){await client.query('ROLLBACK');return res.status(409).json({error:'This evidence item cannot move from '+item.evidence_status+' to '+status+'.'});}
+      const saved=await client.query('UPDATE case_evidence_items SET evidence_status=$2,current_location=COALESCE(NULLIF($3,\'\'),current_location),seal_reference=COALESCE(NULLIF($4,\'\'),seal_reference),updated_at=NOW() WHERE id=$1 RETURNING *',[item.id,status,location,clean(req.body?.seal_reference,160)]);
+      await client.query('INSERT INTO case_evidence_events(evidence_item_id,case_id,actor_id,event_type,from_status,to_status,from_location,to_location,from_custodian,to_custodian,event_at,details_enc,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',[item.id,item.case_id,req.user.id,status,item.evidence_status,status,item.current_location,location||item.current_location,item.current_custodian,item.current_custodian,eventAt,enc({details:note}),JSON.stringify({official_reference:reference||null})]);
+      await addCaseEvent(client,item.case_id,req.user.id,'Evidence custody event',item.evidence_reference+' — '+status.replaceAll('_',' ')+'.',{evidence_item_id:item.id,evidence_reference:item.evidence_reference});
+      await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.evidence.'+status,'case_evidence_item',String(item.id),req.ip,JSON.stringify({case_id:item.case_id,from:item.evidence_status,to:status,official_reference:reference||null})]);
+      await client.query('COMMIT');
+      res.json({item:saved.rows[0],message:'Evidence action recorded with a separate audit event.'});
+    }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[evidence event]',error.message);res.status(503).json({error:'Evidence action could not be recorded.'});}
+    finally{client.release();}
+  });
+
+  app.post('/api/staff/evidence-items/:id/transfers',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const found=await client.query('SELECT e.*,c.assigned_to,c.handling_office FROM case_evidence_items e JOIN cases c ON c.id=e.case_id WHERE e.id=$1 FOR UPDATE OF e,c',[req.params.id]);
+      if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Evidence item not found.'});}
+      const item=found.rows[0],sup=supervisors(req.user);
+      if(!sup&&String(item.current_custodian||'')!==String(req.user.id)){await client.query('ROLLBACK');return res.status(403).json({error:'Only the recorded current custodian or a supervisor can request an evidence transfer.'});}
+      if(['released','disposed_by_authority','lost_reported'].includes(item.evidence_status)){await client.query('ROLLBACK');return res.status(409).json({error:'This item is not available for custody transfer.'});}
+      const recipient=await client.query("SELECT id,full_name,office FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[clean(req.body?.to_custodian,50)]);
+      if(!recipient.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Select an active staff recipient.'});}
+      const destination=clean(req.body?.to_location,240),note=clean(req.body?.note,1800);
+      if(!destination||note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record the physical destination and reason for the transfer.'});}
+      const pending=await client.query("SELECT id FROM case_evidence_transfers WHERE evidence_item_id=$1 AND status IN ('awaiting_release','in_transit','awaiting_receipt') FOR UPDATE",[item.id]);
+      if(pending.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'There is already an active custody transfer for this item.'});}
+      const transfer=await client.query("INSERT INTO case_evidence_transfers(evidence_item_id,case_id,from_custodian,to_custodian,from_location,to_location,status,requested_by,release_note_enc) VALUES($1,$2,$3,$4,$5,$6,'awaiting_release',$7,$8) RETURNING *",[item.id,item.case_id,item.current_custodian,recipient.rows[0].id,item.current_location,destination,req.user.id,enc({details:note})]);
+      await client.query("INSERT INTO case_evidence_transfer_events(transfer_id,evidence_item_id,case_id,actor_id,event_type,from_status,to_status,details_enc) VALUES($1,$2,$3,$4,'requested',NULL,'awaiting_release',$5)",[transfer.rows[0].id,item.id,item.case_id,req.user.id,enc({details:note})]);
+      await client.query('COMMIT');
+      await audit(req,'case.evidence.transfer.request','case_evidence_transfer',transfer.rows[0].id,{case_id:item.case_id,evidence_reference:item.evidence_reference,to_custodian:recipient.rows[0].id});
+      res.status(201).json({transfer:transfer.rows[0],message:'Custody transfer requested. The current custodian must record physical release, and the recipient must separately acknowledge actual receipt.'});
+    }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[evidence transfer request]',error.message);res.status(503).json({error:'Evidence transfer could not be requested.'});}
+    finally{client.release();}
+  });
+
+  app.post('/api/staff/evidence-transfers/:id/release',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const found=await client.query('SELECT t.*,e.current_custodian,e.current_location,e.evidence_reference FROM case_evidence_transfers t JOIN case_evidence_items e ON e.id=t.evidence_item_id WHERE t.id=$1 FOR UPDATE OF t,e',[req.params.id]);
+      if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Custody transfer not found.'});}
+      const t=found.rows[0],sup=supervisors(req.user),note=clean(req.body?.note,1800);
+      if(t.status!=='awaiting_release'||(!sup&&String(t.from_custodian||'')!==String(req.user.id))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current custodian or a supervisor can record physical release.'});}
+      if(String(t.current_custodian||'')!==String(t.from_custodian||'')||String(t.current_location||'')!==String(t.from_location||'')){await client.query('ROLLBACK');return res.status(409).json({error:'Current custody differs from the proposed transfer. Reconcile the register first.'});}
+      if(note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual physical release and handover details.'});}
+      await client.query("UPDATE case_evidence_transfers SET status='awaiting_receipt',released_by=$2,released_at=NOW(),updated_at=NOW(),receipt_note_enc=$3 WHERE id=$1",[t.id,req.user.id,enc({details:note})]);
+      await client.query("INSERT INTO case_evidence_transfer_events(transfer_id,evidence_item_id,case_id,actor_id,event_type,from_status,to_status,details_enc) VALUES($1,$2,$3,$4,'released','awaiting_release','awaiting_receipt',$5)",[t.id,t.evidence_item_id,t.case_id,req.user.id,enc({details:note})]);
+      await client.query('COMMIT');
+      await audit(req,'case.evidence.transfer.release','case_evidence_transfer',t.id,{case_id:t.case_id,evidence_reference:t.evidence_reference});
+      res.json({message:'Physical release recorded. The item remains assigned to the outgoing custodian until the receiving person acknowledges actual receipt.'});
+    }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[evidence transfer release]',error.message);res.status(503).json({error:'Physical evidence release could not be recorded.'});}
+    finally{client.release();}
+  });
+
+  app.post('/api/staff/evidence-transfers/:id/accept',auth,roles('officer','investigator','reviewer'),async(req,res)=>{
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const found=await client.query('SELECT t.*,e.current_custodian,e.current_location,e.evidence_reference FROM case_evidence_transfers t JOIN case_evidence_items e ON e.id=t.evidence_item_id WHERE t.id=$1 FOR UPDATE OF t,e',[req.params.id]);
+      if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Custody transfer not found.'});}
+      const t=found.rows[0],note=clean(req.body?.note,1800);
+      if(t.status!=='awaiting_receipt'||String(t.to_custodian)!==String(req.user.id)){await client.query('ROLLBACK');return res.status(403).json({error:'Only the nominated receiving custodian may acknowledge this transfer.'});}
+      if(note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual condition and receipt of the physical evidence.'});}
+      const item=await client.query("UPDATE case_evidence_items SET current_custodian=$2,current_location=$3,updated_at=NOW() WHERE id=$1 AND current_custodian IS NOT DISTINCT FROM $4 RETURNING *",[t.evidence_item_id,req.user.id,t.to_location,t.from_custodian]);
+      if(!item.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Evidence current custodian changed; supervisor reconciliation is required.'});}
+      await client.query("UPDATE case_evidence_transfers SET status='accepted',received_by=$2,received_at=NOW(),receipt_note_enc=$3,updated_at=NOW() WHERE id=$1",[t.id,req.user.id,enc({details:note})]);
+      await client.query("INSERT INTO case_evidence_transfer_events(transfer_id,evidence_item_id,case_id,actor_id,event_type,from_status,to_status,details_enc) VALUES($1,$2,$3,$4,'accepted','awaiting_receipt','accepted',$5)",[t.id,t.evidence_item_id,t.case_id,req.user.id,enc({details:note})]);
+      await client.query("INSERT INTO case_evidence_events(evidence_item_id,case_id,actor_id,event_type,from_status,to_status,from_location,to_location,from_custodian,to_custodian,details_enc,metadata) VALUES($1,$2,$3,'custody_transferred',NULL,NULL,$4,$5,$6,$7,$8,$9)",[t.evidence_item_id,t.case_id,req.user.id,t.from_location,t.to_location,t.from_custodian,req.user.id,enc({details:note}),JSON.stringify({transfer_id:t.id})]);
+      await addCaseEvent(client,t.case_id,req.user.id,'Evidence custody accepted','Custody of '+t.evidence_reference+' was physically acknowledged by the receiving staff member.',{evidence_item_id:t.evidence_item_id,transfer_id:t.id});
+      await client.query('COMMIT');
+      await audit(req,'case.evidence.transfer.accept','case_evidence_transfer',t.id,{case_id:t.case_id,evidence_reference:t.evidence_reference});
+      res.json({message:'Physical receipt acknowledged. The evidence register now records you as the responsible custodian.'});
+    }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[evidence transfer accept]',error.message);res.status(503).json({error:'Evidence receipt could not be acknowledged.'});}
+    finally{client.release();}
   });
 
   return {ensureStageMilestones};
