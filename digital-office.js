@@ -182,58 +182,175 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
     }
   });
 
+
   app.patch('/api/staff/milestones/:id',auth,roles('admin','reviewer','officer','investigator'),async(req,res)=>{
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const found = await client.query('SELECT m.*,c.assigned_to,c.handling_office FROM case_milestones m JOIN cases c ON c.id=m.case_id WHERE m.id=$1 FOR UPDATE OF m,c',[req.params.id]);
+      const found = await client.query(
+        'SELECT m.*,c.assigned_to,c.handling_office FROM case_milestones m JOIN cases c ON c.id=m.case_id WHERE m.id=$1 FOR UPDATE OF m,c',
+        [req.params.id]
+      );
       if (!found.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Milestone not found.'}); }
+
       const m = found.rows[0], supervisor = supervisors(req.user);
-      if (!supervisor && (String(m.assigned_to||'')!==String(req.user.id) || String(m.handling_office||'')!==String(req.user.office||'') || m.division!==req.user.office)) {
-        await client.query('ROLLBACK'); return res.status(403).json({error:'This milestone is outside your assigned case or division.'});
+      if (!supervisor && (
+        String(m.assigned_to||'') !== String(req.user.id) ||
+        String(m.handling_office||'') !== String(req.user.office||'') ||
+        m.division !== req.user.office
+      )) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({error:'This milestone is outside your assigned case or division.'});
       }
+
       const status = clean(req.body?.status,30);
       const allowed = ['pending','in_progress','awaiting_external','blocked','submitted_for_review','completed','not_applicable'];
-      if (!allowed.includes(status)) { await client.query('ROLLBACK'); return res.status(400).json({error:'Choose a valid milestone status.'}); }
-      if (m.status === 'completed' && status !== 'completed' && !supervisor) { await client.query('ROLLBACK'); return res.status(403).json({error:'Only a supervisor may reopen a completed milestone.'}); }
+      if (!allowed.includes(status)) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({error:'Choose a valid milestone status.'});
+      }
+
+      if (['completed','not_applicable'].includes(m.status)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'This milestone is closed. Any correction must be recorded as a new, separately authorised milestone.'});
+      }
+
       const note = clean(req.body?.completion_note,3000);
       const externalReference = clean(req.body?.external_reference,180);
       const location = clean(req.body?.location,240);
       const physicalLocator = clean(req.body?.physical_locator,240);
       const occurredAt = req.body?.occurred_at ? new Date(req.body.occurred_at) : null;
       const documentId = clean(req.body?.document_id,80) || null;
-      if (occurredAt && Number.isNaN(occurredAt.getTime())) { await client.query('ROLLBACK'); return res.status(400).json({error:'Enter a valid date and time for the recorded action.'}); }
+
+      if (occurredAt && Number.isNaN(occurredAt.getTime())) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({error:'Enter a valid date and time for the recorded action.'});
+      }
       if (documentId) {
         const doc = await client.query('SELECT id FROM case_documents WHERE id=$1 AND case_id=$2',[documentId,m.case_id]);
-        if (!doc.rowCount) { await client.query('ROLLBACK'); return res.status(400).json({error:'The evidence document must belong to this complaint.'}); }
-      }
-      if (status === 'not_applicable' && (!supervisor || note.length < 20)) { await client.query('ROLLBACK'); return res.status(403).json({error:'Only a supervisor may mark a required milestone not applicable, with written reasons.'}); }
-      if (status === 'blocked' && note.length < 12) { await client.query('ROLLBACK'); return res.status(400).json({error:'Explain what is blocking this milestone.'}); }
-      if (status === 'submitted_for_review' || status === 'completed') {
-        if (note.length < 20) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record what was actually done and where its proof can be found.'}); }
-        if (['physical_record','in_person','official_filing','manual_report','tribunal_record','external_action'].includes(m.completion_mode)) {
-          if (!occurredAt) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record the actual date and time of the physical or external action.'}); }
-          if (['physical_record','in_person'].includes(m.completion_mode) && !location && !physicalLocator) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record the physical location or file locator.'}); }
-          if (['official_filing','tribunal_record'].includes(m.completion_mode) && !externalReference) { await client.query('ROLLBACK'); return res.status(400).json({error:'Record the official court/Tribunal filing reference or registry receipt number.'}); }
-          if (!documentId && !physicalLocator && !externalReference) { await client.query('ROLLBACK'); return res.status(400).json({error:'Attach the supporting record or record its physical/official retrieval reference.'}); }
-        }
-        if (['physical_record','in_person','official_filing','manual_report','tribunal_record','external_action'].includes(m.completion_mode) && status === 'completed' && !supervisor) {
-          await client.query('ROLLBACK'); return res.status(403).json({error:'Submit this milestone for supervisory verification; a staff member cannot self-certify a formal or physical milestone.'});
-        }
-        if (status === 'completed' && !['submitted_for_review','completed'].includes(m.status) && !supervisor) {
-          await client.query('ROLLBACK'); return res.status(409).json({error:'Submit the milestone for supervisory review before completing it.'});
+        if (!doc.rowCount) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'The evidence document must belong to this complaint.'});
         }
       }
+
+      if (status === 'not_applicable') {
+        if (!supervisor || note.length < 20) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({error:'Only a supervisor may waive a milestone, and written reasons of at least twenty characters are required.'});
+        }
+      } else if (status === 'completed') {
+        if (!supervisor) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({error:'Only a different supervisor may verify a submitted milestone.'});
+        }
+        if (m.status !== 'submitted_for_review' || !m.submitted_by) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({error:'The responsible officer must submit the milestone before supervisory verification.'});
+        }
+        if (String(m.submitted_by) === String(req.user.id)) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({error:'The officer who submitted this work cannot verify their own milestone.'});
+        }
+        if (note.length < 20) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'Record the supervisory verification basis and supporting record.'});
+        }
+        if (!occurredAt && !m.occurred_at) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'The original action must have an actual occurrence date before it can be verified.'});
+        }
+      } else if (status === 'submitted_for_review') {
+        if (supervisor) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({error:'A supervisor cannot submit work on behalf of the responsible officer.'});
+        }
+        if (!['pending','in_progress','awaiting_external','blocked'].includes(m.status)) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({error:'This milestone is not in a state that can be submitted for review.'});
+        }
+        if (note.length < 20) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'Record what was actually done and where its proof can be found.'});
+        }
+        if (!occurredAt) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'Record the actual date and time when this milestone work was performed.'});
+        }
+        if (['physical_record','in_person'].includes(m.completion_mode) && !location && !physicalLocator) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'Record the physical location or file locator.'});
+        }
+        if (['official_filing','tribunal_record'].includes(m.completion_mode) && !externalReference) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'Record the official court/Tribunal filing reference or registry receipt number.'});
+        }
+        if (['physical_record','in_person','official_filing','manual_report','tribunal_record','external_action'].includes(m.completion_mode) && !documentId && !physicalLocator && !externalReference) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'Attach the supporting record or record its physical/official retrieval reference.'});
+        }
+      } else if (status === 'blocked') {
+        if (m.status === 'submitted_for_review' && !supervisor) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({error:'This submission is awaiting supervisory review.'});
+        }
+        if (note.length < 12) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'Explain what is blocking the milestone or what correction is required.'});
+        }
+        if (m.status === 'submitted_for_review' && note.length < 20) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({error:'A supervisor must give a reason of at least twenty characters when returning evidence for correction.'});
+        }
+      } else {
+        if (supervisor) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({error:'Supervisors may verify, return or waive submitted milestones; the assigned officer records operational progress.'});
+        }
+        if (m.status === 'submitted_for_review') {
+          await client.query('ROLLBACK');
+          return res.status(409).json({error:'This milestone is awaiting supervisory review and cannot be edited by its submitter.'});
+        }
+        if (!['pending','in_progress','awaiting_external','blocked'].includes(m.status) ||
+            !['in_progress','awaiting_external'].includes(status)) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({error:'This milestone cannot move from '+m.status+' to '+status+'.'});
+        }
+      }
+
       const fromStatus = m.status;
+      const workerNote = status === 'submitted_for_review' ? enc({details:note}) :
+        (status === 'blocked' && !supervisor ? enc({details:note}) : null);
+      const reviewerNote = ['completed','not_applicable'].includes(status) ||
+        (status === 'blocked' && supervisor) ? enc({details:note}) : null;
+
       const saved = await client.query(
-        "UPDATE case_milestones SET status=$2,occurred_at=COALESCE($3,occurred_at),location=COALESCE(NULLIF($4,''),location),external_reference=COALESCE(NULLIF($5,''),external_reference),physical_locator=COALESCE(NULLIF($6,''),physical_locator),completion_note_enc=COALESCE($7,completion_note_enc),evidence_document_id=COALESCE($8::uuid,evidence_document_id),completed_by=CASE WHEN $2='completed' THEN $9 ELSE completed_by END,verified_by=CASE WHEN $2 IN ('completed','not_applicable') THEN CASE WHEN $10 THEN $9 ELSE verified_by END ELSE verified_by END,verified_at=CASE WHEN $2 IN ('completed','not_applicable') AND $10 THEN NOW() ELSE verified_at END,updated_at=NOW() WHERE id=$1 RETURNING *",
-        [m.id,status,occurredAt,location,externalReference,physicalLocator,note?enc({details:note}):null,documentId,req.user.id,supervisor]
+        "UPDATE case_milestones SET status=$2,occurred_at=COALESCE($3,occurred_at),location=COALESCE(NULLIF($4,''),location),external_reference=COALESCE(NULLIF($5,''),external_reference),physical_locator=COALESCE(NULLIF($6,''),physical_locator),completion_note_enc=CASE WHEN $2 IN ('submitted_for_review','blocked') AND NOT $10 THEN COALESCE($7,completion_note_enc) ELSE completion_note_enc END,verification_note_enc=CASE WHEN $2 IN ('completed','not_applicable') OR ($2='blocked' AND $10) THEN $11 WHEN $2='submitted_for_review' THEN NULL ELSE verification_note_enc END,evidence_document_id=CASE WHEN $2='submitted_for_review' THEN COALESCE($8::uuid,evidence_document_id) ELSE evidence_document_id END,submitted_by=CASE WHEN $2='submitted_for_review' THEN $9 ELSE submitted_by END,submitted_at=CASE WHEN $2='submitted_for_review' THEN NOW() ELSE submitted_at END,completed_by=CASE WHEN $2='completed' THEN $9 ELSE completed_by END,verified_by=CASE WHEN $2 IN ('completed','not_applicable') THEN $9 WHEN $2='submitted_for_review' THEN NULL ELSE verified_by END,verified_at=CASE WHEN $2 IN ('completed','not_applicable') THEN NOW() WHEN $2='submitted_for_review' THEN NULL ELSE verified_at END,updated_at=NOW() WHERE id=$1 RETURNING *",
+        [m.id,status,occurredAt,location,externalReference,physicalLocator,workerNote,documentId,req.user.id,supervisor,reviewerNote]
       );
-      await appendMilestoneEvent(client,saved.rows[0],req.user.id,status==='completed'?'verified':status==='not_applicable'?'waived':'updated',fromStatus,status,note,{completion_mode:m.completion_mode,external_reference:externalReference||m.external_reference||null,document_id:documentId||m.evidence_document_id||null,occurred_at:occurredAt||m.occurred_at||null,location:location||m.location||null});
+
+      const eventType = status === 'completed' ? 'verified' :
+        status === 'not_applicable' ? 'waived' :
+        status === 'submitted_for_review' ? 'submitted_for_review' :
+        status === 'blocked' && supervisor ? 'returned_for_correction' : 'updated';
+      await appendMilestoneEvent(client,saved.rows[0],req.user.id,eventType,fromStatus,status,note,{
+        completion_mode:m.completion_mode,
+        submitter_id:status==='submitted_for_review'?req.user.id:(m.submitted_by||null),
+        verifier_id:['completed','not_applicable'].includes(status)?req.user.id:null,
+        external_reference:externalReference||m.external_reference||null,
+        document_id:documentId||m.evidence_document_id||null,
+        occurred_at:occurredAt||m.occurred_at||null,
+        location:location||m.location||null
+      });
       await addCaseEvent(client,m.case_id,req.user.id,'Milestone '+status,m.title+' — '+(note||status)+'.',{milestone_id:m.id,status});
-      await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.milestone.'+status,'case_milestone',String(m.id),req.ip,JSON.stringify({case_id:m.case_id,from:fromStatus,to:status,completion_mode:m.completion_mode})]);
+      await client.query(
+        'INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',
+        [req.user.id,'case.milestone.'+status,'case_milestone',String(m.id),req.ip,JSON.stringify({case_id:m.case_id,from:fromStatus,to:status,completion_mode:m.completion_mode,submitted_by:saved.rows[0].submitted_by||null,verified_by:saved.rows[0].verified_by||null})]
+      );
       await client.query('COMMIT');
-      res.json({milestone:saved.rows[0]});
+      const {completion_note_enc,verification_note_enc,...safeMilestone}=saved.rows[0];
+      const decrypt = value => { try { return value ? dec(value)?.details || '' : ''; } catch { return ''; } };
+      res.json({milestone:{...safeMilestone,completion_note:decrypt(completion_note_enc),verification_note:decrypt(verification_note_enc)}});
     } catch(error) {
       try { await client.query('ROLLBACK'); } catch {}
       console.error('[digital office milestone update]',error.message);
