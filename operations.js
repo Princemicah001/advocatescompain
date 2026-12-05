@@ -196,81 +196,8 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   const ranked=users.rows.map(u=>{const cap=Math.max(1,Number(u.max_active_cases)||25),ratio=Number(u.active_cases)/cap,officeMatch=String(u.office||'')===String(c.rows[0].handling_office||'')?25:0,specialityMatch=String(u.speciality||'').toLowerCase().includes(String(c.rows[0].category||'').toLowerCase())?12:0,loadPenalty=Math.min(100,ratio*100),taskPenalty=Math.min(25,Number(u.open_tasks)*2),score=Math.max(0,Math.min(100,Math.round(100-loadPenalty-taskPenalty+officeMatch+specialityMatch)));return{...u,workload_percent:Math.min(100,Math.round(ratio*100)),office_match:officeMatch>0,speciality_match:specialityMatch>0,recommendation_score:score,explanation:u.office+' office; '+u.active_cases+' active cases against capacity '+cap+'; '+u.open_tasks+' open tasks'+(officeMatch?'; matches the case office':'; different office')+(specialityMatch?'; speciality match':'')+'.'};}).sort((a,b)=>b.recommendation_score-a.recommendation_score);
   res.json({case:{id:c.rows[0].id,reference:caseId,category:c.rows[0].category,county:c.rows[0].county,priority:c.rows[0].priority,handling_office:c.rows[0].handling_office},recommendations:ranked,disclaimer:'Recommendations use recorded active-case counts, task load and declared speciality only. A supervisor must approve assignment.'});
  });
- app.post('/api/staff/cases/:id/assign',auth,roles('admin','reviewer'),async(req,res)=>{
-  if(req.body.confirm!==true)return res.status(400).json({error:'Supervisor confirmation is required.'});
-  const assignee=clean(req.body.assigned_to,50);
-  if(!assignee)return res.status(400).json({error:'Choose an active case-handling officer.'});
-  const client=await pool.connect();let assigned=null,caseRow=null;
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
-   caseRow=found.rows[0];
-   const user=await client.query("SELECT id,full_name,email,office FROM staff_users WHERE id=$1 AND active=TRUE AND role IN ('officer','investigator','reviewer') FOR SHARE",[assignee]);
-   if(!user.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Choose an active officer, investigator or reviewer.'});}
-   assigned=user.rows[0];
-   await client.query('UPDATE cases SET assigned_to=$1,handling_office=$2,updated_at=NOW() WHERE id=$3',[assignee,assigned.office,caseRow.id]);
-   if(String(assignee)!==String(caseRow.assigned_to||'')){
-    if(caseRow.assigned_to)await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND recipient=(SELECT email FROM staff_users WHERE id=$2) AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[caseRow.id,caseRow.assigned_to]);
-    await client.query("UPDATE case_tasks SET assigned_to=$1,reminder_sent_at=NULL,overdue_notice_sent_at=NULL,updated_at=NOW() WHERE case_id=$2 AND status NOT IN ('Completed','Cancelled')",[assignee,caseRow.id]);
-   }
-   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Case assigned',$3,$4)",[caseRow.id,req.user.id,'Case assigned to '+assigned.full_name+'.',JSON.stringify({from_assigned_to:caseRow.assigned_to||null,to_assigned_to:assignee,supervisor_approved:true})]);
-   await ensureStageTasks(caseRow.id,caseRow.status,req.user.id,client);
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.assign.recommended','case',String(caseRow.id),req.ip,JSON.stringify({from_assigned_to:caseRow.assigned_to||null,to_assigned_to:assignee})]);
-   await client.query('COMMIT');
-  }catch(error){
-   try{await client.query('ROLLBACK');}catch{}
-   console.error('[case assignment]',error.message);
-   return res.status(503).json({error:'The case assignment could not be saved.'});
-  }finally{client.release();}
-  let mail={sent:false,queued:true};
-  try{mail=await sendCaseEmail(caseRow.id,assigned.email,'Case assigned — '+caseRow.reference,'A case has been assigned to you: '+caseRow.reference+'. Sign in to the staff workspace to review the record and tasks.');}
-  catch(error){console.error('[case assignment email]',error.message);}
-  res.json({assigned_to:assigned,email:mail});
- });
- app.post('/api/staff/cases/:id/workflow/transition',auth,roles('admin','reviewer'),async(req,res)=>{
-  const to=clean(req.body.to_status,40),reason=clean(req.body.reason,1200);
-  if(reason.length<10)return res.status(400).json({error:'Record a reason of at least ten characters for the stage transition.'});
-  const client=await pool.connect();let committed=false,caseEmail=null,notificationId=null,emailSubject=null,emailBody=null,reference=null,from=null,updated=null,isDemoCase=false;
-  try{
-   await client.query('BEGIN');
-   const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
-   if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Case not found.'});}
-   const current=found.rows[0];from=current.status;isDemoCase=!!current.is_demo_data;
-   if(!ALLOWED_TRANSITIONS[from]?.includes(to)){await client.query('ROLLBACK');return res.status(409).json({error:'This case-stage transition is not permitted. Current stage: '+from+'.'});}
-   const changed=await client.query("UPDATE cases SET status=$1,handling_office=$2,updated_at=NOW(),resolved_at=CASE WHEN $1 IN ('Resolved','Closed','Withdrawn') THEN NOW() ELSE NULL END WHERE id=$3 AND status=$4 RETURNING id,reference,status,handling_office,updated_at,resolved_at",[to,officeForWorkflowStage(to),current.id,from]);
-   if(!changed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'The case stage changed before this update could be saved. Refresh and review the current record.'});}
-   updated=changed.rows[0];reference=current.reference;
-   await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[current.id,req.user.id,from,to,reason]);
-   await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Status changed',$3,$4)",[current.id,req.user.id,'Stage changed from '+from+' to '+to+'. '+reason,JSON.stringify({from,to,reason})]);
-   for(const [title,description,type] of (WORKFLOW_TASKS[to]||[])){
-    await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[current.id,title,description,type,workflowStage(to),req.user.id]);
-   }
-   const auditDetails=JSON.stringify({from,to});
-   await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.workflow.transition','case',String(current.id),req.ip,auditDetails]);
-   try{
-    const form=dec(current.complaint_data_enc),email=clean(form.s1_email||form.complainant_email,180).toLowerCase();
-    if(!current.is_demo_data&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
-     caseEmail=email;emailSubject='Case stage update — '+reference;
-     emailBody='The recorded status of your complaint '+reference+' has changed from '+from+' to '+to+'.\n\nThis is an administrative status notification only and is not a determination on the merits. Sign in to the secure tracking portal with your reference and email verification code to view published updates.';
-     const queued=await client.query("INSERT INTO notifications(case_id,recipient,subject,body,body_enc,channel,status) VALUES($1,$2,$3,'',$4,'email','queued') RETURNING id",[current.id,caseEmail,emailSubject,enc({body:emailBody})]);
-     notificationId=queued.rows[0].id;
-    }
-   }catch(error){console.error('[workflow email recipient/outbox]',error.message);throw error;}
-   await client.query('COMMIT');committed=true;
-  }catch(error){
-   if(!committed){try{await client.query('ROLLBACK');}catch{}}
-   console.error('[workflow transition]',error.message);
-   return res.status(500).json({error:'The workflow transition could not be saved.'});
-  }finally{client.release();}
-  let complainantNotification={sent:false,queued:false,reason:isDemoCase?'Synthetic demonstration records do not receive outbound email.':caseEmail?'The notification could not be confirmed. Check the email queue.':'No valid complainant email address is recorded.'};
-  if(caseEmail){
-   try{complainantNotification=await sendCaseEmail(updated.id,caseEmail,emailSubject,'',notificationId);}
-   catch(error){console.error('[workflow email]',error.message);complainantNotification={sent:false,queued:true,reason:'The status change was saved. Email delivery is pending retry; check the email queue.'};}
-  }
-  res.json({case:updated,created_tasks:(WORKFLOW_TASKS[to]||[]).length,complainant_notification:complainantNotification});
- });
- app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
+ // Case assignment and stage transitions are registered once by case-workflow.js.
+app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
   try{
    const c=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
    const docs=await pool.query('SELECT extraction_status FROM case_documents WHERE case_id=$1',[c.rows[0].id]),score=operationalScores(c.rows[0],dec(c.rows[0].complaint_data_enc),docs.rows);
