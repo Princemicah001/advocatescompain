@@ -142,7 +142,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const milestoneEventRows=milestoneEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
       const handoffEventRows=handoffEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
       const intakeEventRows=intakeEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
-      const evidenceRows=evidenceItems.rows.map(({description_enc,source_details_enc,...e})=>({...e,description:decryptDetails(description_enc),source_details:decryptDetails(source_details_enc)}));
+      const evidenceRows=evidenceItems.rows.map(({description_enc,source_details_enc,condition_on_receipt,...e})=>({...e,description:decryptDetails(description_enc),source_details:decryptDetails(source_details_enc),condition_on_receipt:decryptDetails(condition_on_receipt)}));
       const evidenceEventRows=evidenceEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
       const evidenceTransferRows=evidenceTransfers.rows.map(({release_note_enc,receipt_note_enc,...e})=>({...e,release_note:decryptDetails(release_note_enc),receipt_note:decryptDetails(receipt_note_enc)}));
       const evidenceTransferEventRows=evidenceTransferEvents.rows.map(({details_enc,...e})=>({...e,details:decryptDetails(details_enc)}));
@@ -575,13 +575,14 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       await client.query('BEGIN');
       const inserted=await client.query(
         "INSERT INTO case_evidence_items(case_id,evidence_reference,item_type,title,description_enc,source_details_enc,received_at,received_by,original_status,condition_on_receipt,seal_reference,current_location,current_custodian,linked_document_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$8,$13,$8) RETURNING *",
-        [c.id,reference.rows[0].ref,type,title,details?enc({details}):null,source?enc({details:source}):null,receivedAt,req.user.id,['original','certified_copy','ordinary_copy','digital_only','unknown'].includes(req.body?.original_status)?req.body.original_status:'unknown',condition,clean(req.body?.seal_reference,160)||null,location,documentId]
+        [c.id,reference.rows[0].ref,type,title,details?enc({details}):null,source?enc({details:source}):null,receivedAt,req.user.id,['original','certified_copy','ordinary_copy','digital_only','unknown'].includes(req.body?.original_status)?req.body.original_status:'unknown',enc({details:condition}),clean(req.body?.seal_reference,160)||null,location,documentId]
       );
       await client.query("INSERT INTO case_evidence_events(evidence_item_id,case_id,actor_id,event_type,to_status,to_location,to_custodian,event_at,details_enc,metadata) VALUES($1,$2,$3,'physical_receipt','registered',$4,$5,$6,$7,$8)",[inserted.rows[0].id,c.id,req.user.id,location,req.user.id,receivedAt,enc({details:condition}),JSON.stringify({evidence_reference:reference.rows[0].ref,item_type:type,original_status:req.body?.original_status||'unknown',linked_document_id:documentId})]);
       await addCaseEvent(client,c.id,req.user.id,'Physical evidence received','Evidence item '+reference.rows[0].ref+' was registered with an initial condition and custody record.',{evidence_item_id:inserted.rows[0].id,evidence_reference:reference.rows[0].ref});
       await client.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,ip_address,details) VALUES($1,$2,$3,$4,$5,$6)',[req.user.id,'case.evidence.receive','case_evidence_item',String(inserted.rows[0].id),req.ip,JSON.stringify({case_id:c.id,evidence_reference:reference.rows[0].ref,location})]);
       await client.query('COMMIT');
-      res.status(201).json({item:inserted.rows[0],message:'Evidence receipt recorded. Keep the original under the recorded custody and storage controls; a linked scan is only a digital copy.'});
+      const {description_enc,source_details_enc,condition_on_receipt,...safeItem}=inserted.rows[0];
+      res.status(201).json({item:{...safeItem,description:decryptDetails(description_enc),source_details:decryptDetails(source_details_enc),condition_on_receipt:decryptDetails(condition_on_receipt)},message:'Evidence receipt recorded. Keep the original under the recorded custody and storage controls; a linked scan is only a digital copy.'});
     }catch(error){try{await client.query('ROLLBACK');}catch{}console.error('[evidence register]',error.message);res.status(503).json({error:'Evidence could not be registered.'});}
     finally{client.release();}
   });
