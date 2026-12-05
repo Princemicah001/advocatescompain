@@ -591,6 +591,16 @@ CREATE TABLE IF NOT EXISTS case_outcomes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS case_outcomes_case_idx ON case_outcomes(case_id,created_at DESC);
+ALTER TABLE case_outcomes DROP CONSTRAINT IF EXISTS case_outcomes_outcome_type_check;
+ALTER TABLE case_outcomes ADD CONSTRAINT case_outcomes_outcome_type_check CHECK (outcome_type IN (
+  'rejected_no_substance',
+  'outside_acc_mandate',
+  'no_misconduct_established',
+  'amicable_settlement_complied',
+  'tribunal_outcome_recorded',
+  'other_authorised_outcome',
+  'complainant_withdrawal_approved'
+));
 
 
 -- Digital office: auditable milestones, human-performed actions, physical records and custody handovers.
