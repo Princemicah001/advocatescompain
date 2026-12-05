@@ -45,6 +45,7 @@ assert(loginStart >= 0 && loginEnd > loginStart, 'Login route should precede res
 const loginHandler = server.slice(loginStart, loginEnd);
 before(loginHandler, 'if(user.must_change_password)', 'const token=jwt.sign', 'Login must block an account pending password reset.');
 assert.match(loginHandler, /password_reset_required:true/);
+assert.match(server,/async function auth\(req,res,next\)[\s\S]*?payload\.sv[\s\S]*?user\.session_version/,'The shared staff authentication middleware must reject revoked sessions on every protected API.');
 
 // Admin-triggered reset invalidates previous sessions and outstanding links.
 assert.match(server, /app\.post\('\/api\/staff\/users\/:id\/password-reset\/send',auth,roles\('admin'\)/);
