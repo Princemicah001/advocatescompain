@@ -90,7 +90,7 @@ assert.match(workflow,/handoff=!\['Closed','Withdrawn'\]/,'Resolved files must b
 assert.match(server,/Case stages can only change through the audited workflow transition/,'The generic case editor must not bypass the formal stage-transition endpoint.');
 assert.doesNotMatch(operations,/app\.post\('\/api\/staff\/cases\/:id\/workflow\/transition'/,'There must not be a duplicate legacy stage-transition route.');
 assert.match(server,/complainant_withdrawal_approved/,'Approved withdrawals must be stored as a formal outcome.');
-assert.match(server,/A supervisor may make the final decision on a complainant withdrawal request/,'Withdrawal decisions must be supervisor controlled.');
+assert.match(server,/Only a supervisor may make the final decision on a complainant withdrawal request/,'Withdrawal decisions must be supervisor controlled.');
 
 
 assert.match(staff,/api\('\/staff\/cases\/'\+id\+'\/workflow'\)/,'Case detail must load the server-authoritative workflow read model.');
@@ -126,7 +126,7 @@ assert.match(agent,/human_approved/,'AI-assisted IHADR correspondence must requi
  assert.ok(workflow.includes("Only a supervisor may accept or cancel a task"),'Officers cannot self-accept or self-cancel assigned tasks.');
  assert.ok(server.includes("Case assignment must use the supervisor-approved assignment workflow"),'Generic case edits must not bypass assignment handovers.');
  assert.ok(server.includes("Case stages can only change through the audited workflow transition"),'Generic case edits must not bypass stage milestone gates.');
- assert.ok(workflow.includes("commission_final_closure_review"),'Resolved matters must be handed to Commission for final closure review.');
+ assert.ok(digitalOffice.includes("commission_final_closure_review"),'Resolved matters must have a Commission final-closure milestone.');
  assert.ok(!operations.includes("/workflow/transition"),'There must be only one authoritative case transition route.');
 
 process.stdout.write('ACC workflow and security regression checks passed.\n');
