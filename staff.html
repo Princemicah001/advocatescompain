@@ -495,11 +495,21 @@ async function waiveCaseMilestone(id){
  catch(error){toast(error.message,'error');}
 }
 function renderOfficeLogPanel(c){
- const o=c.officeRegister||{},records=o.records||[],moves=o.movements||[],handoffs=o.handoffs||[],intakes=o.intakes||[];
- const events=records.length?records.map(x=>'<article class="source"><b>'+esc(x.record_type.replaceAll('_',' '))+'</b><p>'+esc(x.summary||'')+'</p><p class="sub">'+new Date(x.occurred_at).toLocaleString()+' · '+esc(x.location||'No venue')+' · '+esc(x.official_reference||'No external ref')+'</p></article>').join(''):'<p class="sub">No physical or manual office actions have been recorded yet.</p>';
- const movement=moves.length?moves.map(x=>'<article class="source"><b>'+esc(x.movement_type.replaceAll('_',' '))+' · '+esc(x.status)+'</b><p class="sub">'+esc(x.from_location||'Unknown')+' → '+esc(x.to_location||'Unknown')+' · '+new Date(x.occurred_at).toLocaleString()+'</p></article>').join(''):'<p class="sub">No physical file movements recorded.</p>';
- const handover=handoffs.length?handoffs.map(x=>'<article class="source"><b>'+esc(x.from_office||'')+' → '+esc(x.to_office)+'</b><p class="sub">'+esc(x.status.replaceAll('_',' '))+' · '+new Date(x.created_at).toLocaleString()+' · '+esc(x.from_staff_name||'Registry')+' → '+esc(x.to_staff_name||'Awaiting assignment')+'</p></article>').join(''):'<p class="sub">No formal handovers recorded.</p>';
- const intake=intakes.length?intakes.map(x=>'<article class="source"><b>'+esc(x.intake_reference)+' · '+esc(x.title)+'</b><p class="sub">'+esc(x.status)+' · '+esc(x.intake_channel)+' · '+new Date(x.received_at).toLocaleString()+'</p></article>').join(''):'';
+ const o=c.officeRegister||{},records=o.records||[],moves=o.movements||[],handoffs=o.handoffs||[],intakes=o.intakes||[],movementEvents=o.movement_events||[],handoffEvents=o.handoff_events||[],intakeEvents=o.intake_events||[];
+ const events=records.length?records.map(x=>'<article class="source"><b>'+esc(x.record_type.replaceAll('_',' '))+'</b><p>'+esc(x.summary||'')+'</p><p class="sub">'+new Date(x.occurred_at).toLocaleString()+' · '+esc(x.recorded_by_name||'Staff')+' · '+esc(x.location||'No venue')+' · '+esc(x.official_reference||'No external ref')+'</p></article>').join(''):'<p class="sub">No physical or manual office actions have been recorded yet.</p>';
+ const movement=moves.length?moves.map(x=>{
+  const history=movementEvents.filter(e=>String(e.movement_id)===String(x.id)).map(e=>'<p class="sub">'+new Date(e.created_at).toLocaleString()+' · '+esc(e.actor_name||'Staff')+' · '+esc(e.event_type.replaceAll('_',' '))+' · '+esc((e.from_status||'—')+' → '+(e.to_status||'—'))+' · '+esc(e.location||'')+'</p>').join('');
+  return '<article class="source"><b>'+esc(x.movement_type.replaceAll('_',' '))+' · '+esc(x.status)+'</b><p class="sub">'+esc(x.from_location||'Unknown')+' → '+esc(x.to_location||'Unknown')+' · '+new Date(x.occurred_at).toLocaleString()+'</p>'+(history?'<div class="source"><b>Custody event history</b>'+history+'</div>':'')+'</article>';
+ }).join(''):'<p class="sub">No physical file movements recorded.</p>';
+ const handover=handoffs.length?handoffs.map(x=>{
+  const history=handoffEvents.filter(e=>String(e.handoff_id)===String(x.id)).map(e=>'<p class="sub">'+new Date(e.created_at).toLocaleString()+' · '+esc(e.actor_name||'Staff')+' · '+esc(e.event_type.replaceAll('_',' '))+' · '+esc((e.from_status||'—')+' → '+(e.to_status||'—'))+(e.details?' · '+esc(e.details):'')+'</p>').join('');
+  return '<article class="source"><b>'+esc(x.from_office||'')+' → '+esc(x.to_office)+'</b><p class="sub">'+esc(x.status.replaceAll('_',' '))+' · '+new Date(x.created_at).toLocaleString()+' · '+esc(x.from_staff_name||'Registry')+' → '+esc(x.to_staff_name||'Awaiting assignment')+'</p>'+(history?'<div class="source"><b>Handover event history</b>'+history+'</div>':'')+'</article>';
+ }).join(''):'<p class="sub">No formal handovers recorded.</p>';
+ const intake=intakes.length?intakes.map(x=>{
+  const history=intakeEvents.filter(e=>String(e.intake_id)===String(x.id)).map(e=>'<p class="sub">'+new Date(e.created_at).toLocaleString()+' · '+esc(e.actor_name||'Registry staff')+' · '+esc(e.event_type.replaceAll('_',' '))+' · '+esc((e.from_status||'—')+' → '+(e.to_status||'—'))+(e.details?' · '+esc(e.details):'')+'</p>').join('');
+  const docs=Array.isArray(x.documents)?x.documents.length:Number(x.document_count||0);
+  return '<article class="source"><b>'+esc(x.intake_reference)+' · '+esc(x.title)+'</b><p class="sub">'+esc(x.status)+' · '+esc(x.intake_channel)+' · '+new Date(x.received_at).toLocaleString()+' · '+docs+' scan(s)</p>'+(history?'<div class="source"><b>Intake audit history</b>'+history+'</div>':'')+'</article>';
+ }).join(''):'';
  return '<section class="section"><h3>Physical office register</h3><p class="notice">This register records actions and custody; it does not electronically perform them.</p><h4>Manual reports and incoming documents</h4>'+intake+'<h4>Physical file movement</h4>'+movement+'<h4>Division and officer handovers</h4>'+handover+'<h4>Meetings, evidence receipt, interviews and proceedings</h4>'+events+'</section>';
 }
 function renderWorkflowPanel(c){
