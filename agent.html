@@ -289,6 +289,166 @@ async function updateTask(id,status){
  try{await api('/staff/tasks/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status})});await loadOverview();}
  catch(error){toast(error.message);await loadOverview();}
 }
+
+function localInputDate(value){
+ const d=value?new Date(value):new Date();if(Number.isNaN(d.getTime()))return '';
+ const p=n=>String(n).padStart(2,'0');
+ return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());
+}
+async function loadHandoffs(){
+ const host=$('handoffList');if(!host)return;
+ host.innerHTML='<div class="empty">Loading handovers…</div>';
+ try{
+  const data=await api('/staff/handoffs'),items=data.handoffs||[];
+  host.innerHTML=items.length?items.map(h=>{
+   const canRespond=h.status==='awaiting_acceptance'&&String(h.to_staff_id||'')===String(currentUser?.id||'');
+   const manifest=h.manifest||{},docs=Array.isArray(manifest.documents)?manifest.documents.length:0,tasks=Array.isArray(manifest.tasks)?manifest.tasks.length:0;
+   return '<article class="doc"><div class="row"><strong>'+esc(h.reference||manifest.reference||'Complaint file')+'</strong><span class="tag">'+esc(h.status.replaceAll('_',' '))+'</span></div><p class="muted">'+esc(h.from_office||'New assignment')+' → '+esc(h.to_office)+' · From '+esc(h.from_staff_name||'Registry / supervisor')+' · To '+esc(h.to_staff_name||'Awaiting assignment')+'</p><p class="muted">Bundle snapshot: '+docs+' documents · '+tasks+' open tasks</p>'+(canRespond?'<div class="field"><label>Receipt note (optional)</label><textarea id="handoff-note-'+esc(h.id)+'" maxlength="1200" placeholder="Confirm the file bundle, outstanding tasks and any visible exception."></textarea></div><div class="row"><button class="btn" onclick="acceptHandoff(\''+esc(h.id)+'\')">Acknowledge and accept</button><button class="btn secondary" onclick="rejectHandoff(\''+esc(h.id)+'\')">Decline with reasons</button></div>':'<p class="muted">'+(h.status==='awaiting_assignment'?'Waiting for a supervisor to nominate the receiving officer.':h.status==='accepted'?'Received and acknowledged.':h.status==='rejected'?'Declined; supervisor reassignment required.':'Handover record.')+'</p>')+'</article>';
+  }).join(''):'<div class="empty">No handovers are waiting for your office.</div>';
+ }catch(error){host.innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+async function acceptHandoff(id){
+ const note=$('handoff-note-'+id)?.value.trim()||'';
+ try{await api('/staff/handoffs/'+encodeURIComponent(id)+'/accept',{method:'POST',body:JSON.stringify({note})});toast('Handover accepted.');await loadHandoffs();await loadOverview();}
+ catch(error){toast(error.message);await loadHandoffs();}
+}
+async function rejectHandoff(id){
+ const note=$('handoff-note-'+id)?.value.trim()||'';
+ if(note.length<15)return toast('Explain why you cannot accept this handover.');
+ try{await api('/staff/handoffs/'+encodeURIComponent(id)+'/reject',{method:'POST',body:JSON.stringify({note})});toast('Handover declined. Supervisor reassignment is required.');await loadHandoffs();await loadOverview();}
+ catch(error){toast(error.message);await loadHandoffs();}
+}
+async function createManualIntake(event){
+ event.preventDefault();
+ const button=event.target.querySelector('button[type="submit"],button:not([type])');if(button){button.disabled=true;button.textContent='Registering…';}
+ try{
+  const sender={full_name:$('intakeSender').value.trim(),email:$('intakeSenderEmail').value.trim()};
+  const data=await api('/staff/intake',{method:'POST',body:JSON.stringify({
+   intake_channel:$('intakeChannel').value,item_type:$('intakeType').value,title:$('intakeTitle').value.trim(),
+   sender_details:sender,summary:$('intakeSummary').value.trim(),
+   received_at:new Date($('intakeReceivedAt').value).toISOString(),
+   received_location:$('intakeLocation').value.trim(),original_status:$('intakeOriginal').value,
+   physical_locator:$('intakeLocator').value.trim(),external_reference:$('intakeExternalRef').value.trim()
+  })});
+  $('intakeMessage').textContent=(data.item?.intake_reference||'Incoming item')+' registered.';
+  $('manualIntakeForm').reset();$('intakeReceivedAt').value=localInputDate();$('intakeOriginal').value='unknown';
+  await loadManualIntake();
+ }catch(error){$('intakeMessage').textContent=error.message;}
+ finally{if(button){button.disabled=false;button.textContent='Register incoming item';}}
+}
+async function loadManualIntake(){
+ if(currentUser?.office!=='Registry & Intake')return;
+ const host=$('manualIntakeList');if(!host)return;
+ host.innerHTML='<div class="empty">Loading incoming register…</div>';
+ try{
+  const data=await api('/staff/intake'),items=data.items||[];
+  host.innerHTML=items.length?items.map(item=>{
+   const base='<article class="doc"><div class="row"><strong>'+esc(item.intake_reference)+'</strong><span class="tag">'+esc(item.status.replaceAll('_',' '))+'</span></div><h3>'+esc(item.title)+'</h3><p class="muted">'+esc(item.item_type.replaceAll('_',' '))+' · '+esc(item.intake_channel.replaceAll('_',' '))+' · Received '+fmtDate(item.received_at)+'</p><p class="muted">'+esc(item.original_status.replaceAll('_',' '))+' · '+esc(item.received_location||'Receiving location not recorded')+' · '+esc(item.physical_locator||'No physical locator recorded')+'</p>';
+   if(item.status!=='awaiting_review')return base+'<p class="muted">Linked complaint: '+esc(item.case_id||item.duplicate_of_case_id||'Not applicable')+'</p></article>';
+   if(item.item_type==='new_complaint')return base+
+    '<div class="field"><label>Respondent / advocate</label><input id="intake-respondent-'+esc(item.id)+'" maxlength="180"></div>'+
+    '<div class="field"><label>Firm</label><input id="intake-firm-'+esc(item.id)+'" maxlength="180"></div>'+
+    '<div class="field"><label>Category</label><select id="intake-category-'+esc(item.id)+'"><option>Other</option><option>Professional misconduct</option><option>Negligence / incompetence</option><option>Misappropriation of client funds</option><option>Conflict of interest</option><option>Failure to communicate</option><option>Delay / failure to act</option><option>Overcharging / fee dispute</option><option>Breach of undertaking</option></select></div>'+
+    '<div class="field"><label>Complaint summary</label><textarea id="intake-summary-'+esc(item.id)+'" maxlength="6000"></textarea></div>'+
+    '<button class="btn" onclick="openManualIntake(\''+esc(item.id)+'\')">Open one complaint file</button></article>';
+   return base+
+    '<div class="field"><label>Existing ACC reference</label><input id="intake-case-ref-'+esc(item.id)+'" maxlength="80" placeholder="ACC-…"></div>'+
+    '<div class="field"><label>Reason / link note</label><input id="intake-link-note-'+esc(item.id)+'" maxlength="1000"></div>'+
+    '<div class="row"><button class="btn" onclick="linkManualIntake(\''+esc(item.id)+'\',\'link\')">Attach to existing case</button><button class="btn secondary" onclick="linkManualIntake(\''+esc(item.id)+'\',\'duplicate\')">Mark duplicate</button></div></article>';
+  }).join(''):'<div class="empty">No unprocessed incoming items.</div>';
+ }catch(error){host.innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+async function openManualIntake(id){
+ const payload={
+  respondent_name:$('intake-respondent-'+id)?.value.trim()||'',
+  firm_name:$('intake-firm-'+id)?.value.trim()||'',
+  category:$('intake-category-'+id)?.value||'Other',
+  complaint_summary:$('intake-summary-'+id)?.value.trim()||''
+ };
+ if(payload.complaint_summary.length<10)return toast('Enter a short factual summary before opening the file.');
+ try{
+  const data=await api('/staff/intake/'+encodeURIComponent(id)+'/open-case',{method:'POST',body:JSON.stringify(payload)});
+  toast('Complaint file opened: '+data.case.reference);await loadManualIntake();await loadOverview();
+ }catch(error){toast(error.message);}
+}
+async function linkManualIntake(id,action){
+ const reference=$('intake-case-ref-'+id)?.value.trim()||'',reason=$('intake-link-note-'+id)?.value.trim()||'';
+ if(!reference)return toast('Enter the existing ACC file reference.');
+ if(action==='duplicate'&&reason.length<10)return toast('Record why this incoming item is a duplicate.');
+ try{
+  const data=await api('/staff/intake/'+encodeURIComponent(id)+'/link',{method:'PATCH',body:JSON.stringify({action,case_reference:reference,reason})});
+  toast(data.message||'Incoming item linked.');await loadManualIntake();
+ }catch(error){toast(error.message);}
+}
+function renderOfficeRegister(data,docs,caseId){
+ const milestones=data.milestones||[],records=data.records||[],moves=data.movements||[],handoffs=data.handoffs||[];
+ const milestoneHtml=milestones.length?milestones.map(m=>{
+  const terminal=['completed','not_applicable'].includes(m.status);
+  const docOptions='<option value="">No scanned document selected</option>'+(docs||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.filename)+'</option>').join('');
+  return '<article class="doc"><div class="row"><strong>'+esc(m.title)+'</strong><span class="tag '+(m.status==='completed'?'done':'')+'">'+esc(m.status.replaceAll('_',' '))+'</span></div><p class="muted">'+esc(m.division)+' · '+esc(m.stage)+' · '+esc(m.completion_mode.replaceAll('_',' '))+(m.required?' · Required':' · Optional')+'</p>'+(terminal?'<p class="muted">'+(m.verified_by_name?'Verified by '+esc(m.verified_by_name):'Supervisor decision recorded')+'</p>':
+  '<div class="field"><label>What actually happened? (minimum 20 characters)</label><textarea id="ms-note-'+esc(m.id)+'" maxlength="3000" placeholder="Record the action taken and where its proof can be found."></textarea></div>'+
+  '<div class="field"><label>Actual date and time</label><input id="ms-date-'+esc(m.id)+'" type="datetime-local" value="'+localInputDate(m.occurred_at)+'"></div>'+
+  '<div class="field"><label>Physical location / venue</label><input id="ms-location-'+esc(m.id)+'" maxlength="240" value="'+esc(m.location||'')+'"></div>'+
+  '<div class="field"><label>Official reference / filing number</label><input id="ms-ref-'+esc(m.id)+'" maxlength="180" value="'+esc(m.external_reference||'')+'"></div>'+
+  '<div class="field"><label>Physical locator / original record location</label><input id="ms-locator-'+esc(m.id)+'" maxlength="240" value="'+esc(m.physical_locator||'')+'"></div>'+
+  '<div class="field"><label>Scanned supporting document</label><select id="ms-doc-'+esc(m.id)+'">'+docOptions+'</select></div>'+
+  '<div class="row"><button class="btn secondary" onclick="startMilestone(\''+esc(m.id)+'\')">Start / continue</button><button class="btn" onclick="submitMilestone(\''+esc(m.id)+'\')">Submit proof for review</button></div>')+'</article>';
+ }).join(''):'<p class="muted">No stage milestones are configured.</p>';
+ const recordHtml=records.length?records.map(r=>'<article class="event"><strong>'+esc(r.record_type.replaceAll('_',' '))+'</strong><p>'+esc(r.summary||'')+'</p><p>'+fmtDate(r.occurred_at)+' · '+esc(r.location||'No venue recorded')+' · '+esc(r.official_reference||'No external reference')+'</p></article>').join(''):'<p class="muted">No physical/manual office actions recorded yet.</p>';
+ const movementHtml=moves.length?moves.map(m=>'<article class="doc"><strong>'+esc(m.movement_type.replaceAll('_',' '))+' · '+esc(m.status)+'</strong><p class="muted">'+esc(m.from_location||'Unknown')+' → '+esc(m.to_location||'Unknown')+' · '+fmtDate(m.occurred_at)+'</p></article>').join(''):'<p class="muted">No physical file movements recorded.</p>';
+ const handoffHtml=handoffs.length?handoffs.map(h=>'<article class="doc"><strong>'+esc(h.from_office||'')+' → '+esc(h.to_office)+'</strong><p class="muted">'+esc(h.status.replaceAll('_',' '))+' · '+fmtDate(h.created_at)+'</p></article>').join(''):'<p class="muted">No formal handovers recorded.</p>';
+ return '<section class="section"><h3>Milestones and mandatory human actions</h3><p class="muted">Milestones do not perform physical acts. Officers record what occurred; formal, in-person, external and filing milestones require supporting references and supervisory verification before they can be completed.</p>'+milestoneHtml+'</section>'+
+ '<section class="section"><h3>Record an office action</h3><form onsubmit="recordOfficeAction(event,\''+esc(caseId)+'\')"><div class="field"><label>Action type</label><select id="officeRecordType"><option value="physical_meeting">Physical meeting</option><option value="interview">Interview</option><option value="witness_statement">Witness statement</option><option value="evidence_received">Evidence received</option><option value="evidence_inspection">Evidence inspection</option><option value="site_visit">Site visit</option><option value="adr_session">IHADR session</option><option value="conciliation_session">Conciliation session</option><option value="court_filing">Court / Tribunal filing</option><option value="tribunal_hearing">Tribunal hearing</option><option value="official_correspondence">Official correspondence</option><option value="manual_report">Manual report received</option><option value="telephone_call">Telephone call</option><option value="other">Other official action</option></select></div>'+
+ '<div class="field"><label>Source channel</label><select id="officeRecordChannel"><option value="staff_record">Recorded by officer</option><option value="hand_delivery">Hand delivery</option><option value="courier">Courier</option><option value="email">Email</option><option value="external_office">External office</option><option value="telephone">Telephone</option><option value="other">Other</option></select></div>'+
+ '<div class="field"><label>Date and time of actual event</label><input id="officeRecordDate" type="datetime-local" value="'+localInputDate()+'" required></div>'+
+ '<div class="field"><label>Physical venue / location</label><input id="officeRecordLocation" maxlength="240"></div>'+
+ '<div class="field"><label>Official reference / receipt number</label><input id="officeRecordRef" maxlength="180"></div>'+
+ '<div class="field"><label>Physical locator / original custody location</label><input id="officeRecordLocator" maxlength="240"></div>'+
+ '<div class="field"><label>Attach a scanned case document</label><select id="officeRecordDoc">'+docOptionsSafe(docs)+'</select></div>'+
+ '<div class="field"><label>People present / participants (restricted internal record)</label><textarea id="officeRecordParticipants" maxlength="2000"></textarea></div>'+
+ '<div class="field"><label>Factual record</label><textarea id="officeRecordSummary" minlength="15" maxlength="4000" required placeholder="Record what was done, who attended, what was received or filed, and the outcome without drawing unsupported conclusions."></textarea></div>'+
+ '<button class="btn">Save office record</button><span id="officeRecordMessage" class="muted" role="status"></span></form></section>'+
+ '<section class="section"><h3>Upload a scanned report or evidence</h3><p class="muted">Uploading a scan preserves a digital copy; it does not replace or change custody of an original paper document.</p><input id="officeEvidenceFiles" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx" style="width:100%;margin:8px 0"><button class="btn secondary" onclick="uploadCaseEvidence(\''+esc(caseId)+'\')">Upload to this case file</button><span id="officeUploadMessage" class="muted" role="status"></span></section>'+
+ '<section class="section"><h3>Request physical file retrieval / movement</h3><div class="field"><label>Current shelf / office / custodian</label><input id="fileMoveFrom" maxlength="240"></div><div class="field"><label>Requested destination</label><input id="fileMoveTo" maxlength="240"></div><div class="field"><label>Expected return</label><input id="fileMoveDue" type="datetime-local"></div><div class="field"><label>Purpose and handling note</label><textarea id="fileMoveNote" maxlength="1800"></textarea></div><button class="btn secondary" onclick="requestFileMovement(\''+esc(caseId)+'\')">Request physical file</button><div id="fileMoveMessage" class="muted"></div>'+movementHtml+'</section>'+
+ '<section class="section"><h3>Handover history</h3>'+handoffHtml+'</section>'+
+ '<section class="section"><h3>Recorded physical and manual actions</h3><div class="timeline">'+recordHtml+'</div></section>';
+}
+function docOptionsSafe(docs){return '<option value="">No scanned document selected</option>'+(docs||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.filename)+'</option>').join('');}
+async function startMilestone(id){
+ try{await api('/staff/milestones/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status:'in_progress'})});await openCase(currentCase.id);}
+ catch(error){toast(error.message);}
+}
+async function submitMilestone(id){
+ const get=suffix=>$('ms-'+suffix+'-'+id)?.value?.trim()||'';
+ const note=get('note');if(note.length<20)return toast('Record at least 20 characters describing the actual work and its proof.');
+ const payload={status:'submitted_for_review',completion_note:note,occurred_at:get('date'),location:get('location'),external_reference:get('ref'),physical_locator:get('locator'),document_id:get('doc')||null};
+ try{await api('/staff/milestones/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(payload)});toast('Milestone submitted for supervisory verification.');await openCase(currentCase.id);}
+ catch(error){toast(error.message);}
+}
+async function recordOfficeAction(event,id){
+ event.preventDefault();
+ const payload={record_type:$('officeRecordType').value,source_channel:$('officeRecordChannel').value,occurred_at:$('officeRecordDate').value,location:$('officeRecordLocation').value.trim(),official_reference:$('officeRecordRef').value.trim(),physical_locator:$('officeRecordLocator').value.trim(),document_id:$('officeRecordDoc').value||null,participants:$('officeRecordParticipants').value.trim(),summary:$('officeRecordSummary').value.trim()};
+ const host=$('officeRecordMessage');
+ try{await api('/staff/cases/'+encodeURIComponent(id)+'/office-records',{method:'POST',body:JSON.stringify(payload)});host.textContent='Recorded. The physical/official action itself remains a human responsibility.';await openCase(id);}
+ catch(error){host.textContent=error.message;}
+}
+async function uploadCaseEvidence(id){
+ const files=$('officeEvidenceFiles')?.files;if(!files?.length)return toast('Choose one or more files to upload.');
+ const form=new FormData();for(const file of files)form.append('evidence',file);
+ const host=$('officeUploadMessage');host.textContent='Uploading…';
+ try{
+  const response=await fetch(API+'/staff/cases/'+encodeURIComponent(id)+'/documents',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'The files could not be uploaded.');
+  host.textContent=(data.documents?.length||files.length)+' file(s) added to the digital case file.';await openCase(id);
+ }catch(error){host.textContent=error.message;}
+}
+async function requestFileMovement(id){
+ const from=$('fileMoveFrom')?.value.trim()||'',to=$('fileMoveTo')?.value.trim()||'';
+ if(!from||!to)return toast('Enter both the current and requested physical file locations.');
+ try{const data=await api('/staff/cases/'+encodeURIComponent(id)+'/file-movements',{method:'POST',body:JSON.stringify({from_location:from,to_location:to,expected_return_at:$('fileMoveDue')?.value||null,notes:$('fileMoveNote')?.value.trim()||''})});toast(data.message||'Physical file request recorded.');await openCase(id);}
+ catch(error){toast(error.message);}
+}
+
 function showDocs(docs){
  if(!docs.length)return'<p class="muted">No evidence files are recorded for this case.</p>';
  return docs.map(d=>'<div class="doc"><strong>'+esc(d.filename)+'</strong><p class="muted">'+esc(d.mime_type)+' · '+Math.round(Number(d.byte_size||0)/1024)+' KB · '+esc(d.extraction_status||'not requested')+'</p><div class="row"><button class="btn secondary" onclick="downloadEvidence(\''+esc(d.id)+'\',\''+esc(d.filename)+'\')">Download securely</button>'+(d.extraction_status==='completed'?'<button class="btn secondary" onclick="viewExtracted(\''+esc(d.id)+'\')">View extracted text</button>':'')+'</div><pre id="text-'+esc(d.id)+'" class="hidden" style="white-space:pre-wrap;overflow:auto;max-height:250px;padding:10px;background:#f6f8f7;font-size:11px"></pre></div>').join('');
