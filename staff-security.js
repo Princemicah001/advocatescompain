@@ -36,10 +36,12 @@ module.exports=function registerStaffSecurity({
  app.use('/api/staff/cases/:id',secureAuth,async(req,res,next)=>{
   try{
    if(isSupervisor(req.user))return next();
-   const result=await pool.query('SELECT assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1',[clean(req.params.id,80)]);
+   const result=await pool.query('SELECT id,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1',[clean(req.params.id,80)]);
    if(!result.rowCount)return res.status(404).json({error:'Case not found.'});
    const c=result.rows[0];
    if(String(c.assigned_to||'')!==String(req.user.id)||String(c.handling_office||'')!==String(req.user.office||''))return res.status(403).json({error:'This complaint is not assigned to your account in your current ACC division.'});
+   const pending=await pool.query("SELECT id FROM case_handoffs WHERE case_id=$1 AND to_staff_id=$2 AND status='awaiting_acceptance' ORDER BY created_at DESC LIMIT 1",[c.id,req.user.id]);
+   if(pending.rowCount)return res.status(409).json({error:'A case handover is waiting for your acknowledgement. Accept it from the Handover queue before opening the casework.',handoff_required:true,handoff_id:pending.rows[0].id});
    next();
   }catch(error){console.error('[case division guard]',error.message);res.status(503).json({error:'Case division access could not be verified.'});}
  });
