@@ -82,10 +82,10 @@ assert.match(digitalOffice,/app\.post\('\/api\/staff\/evidence-transfers\/:id\/a
 assert.match(digitalOffice,/app\.get\('\/api\/staff\/evidence-transfers\/incoming'/,'Staff must have a queue for evidence custody transfers.');
 assert.match(agentUi,/Physical evidence register and chain of custody/,'Agents must be able to use an item-level evidence register.');
 assert.match(agentUi,/Evidence custody/,'Agents must have a dedicated incoming evidence transfer queue.');
-assert.match(agentUi,/acknowledge actual receipt/,'The interface must distinguish an upload from actual physical evidence receipt.');
+assert.match(agentUi,/Acknowledge physical receipt/,'The interface must distinguish an upload from actual physical evidence receipt.');
 assert.match(staff,/Evidence chain-of-custody history/,'Supervisors must be able to review the evidence custody history.');
 assert.match(digitalOffice,/Only the recorded physical custodian or a supervisor/,'Evidence status changes must be restricted to the custodian or supervisor.');
-assert.match(workflow,/commission_final_closure_review/,'Resolved cases must have a Commission final-closure milestone.');
+assert.match(digitalOffice,/commission_final_closure_review/,'Resolved cases must have a Commission final-closure milestone.');
 assert.match(workflow,/handoff=!\['Closed','Withdrawn'\]/,'Resolved files must be handed to Commission for final review.');
 assert.match(server,/Case stages can only change through the audited workflow transition/,'The generic case editor must not bypass the formal stage-transition endpoint.');
 assert.doesNotMatch(operations,/app\.post\('\/api\/staff\/cases\/:id\/workflow\/transition'/,'There must not be a duplicate legacy stage-transition route.');
