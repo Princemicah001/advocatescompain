@@ -852,12 +852,13 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   if(!['Acknowledged','Under review','Action taken','Declined','Approved'].includes(status))return res.status(400).json({error:'Choose a valid request outcome.'});
   if(response.length<10)return res.status(400).json({error:'Provide a public response of at least 10 characters.'});
   client=await pool.connect();await client.query('BEGIN');
-  const found=await client.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc,c.assigned_to FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1 FOR UPDATE OF r,c',[req.params.id]);
+  const found=await client.query('SELECT r.*,c.reference,c.status case_status,c.complaint_data_enc,c.assigned_to,c.handling_office FROM case_public_requests r JOIN cases c ON c.id=r.case_id WHERE r.id=$1 FOR UPDATE OF r,c',[req.params.id]);
   if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'Public request not found.'});}
   const row=found.rows[0],supervisor=['admin','reviewer'].includes(req.user.role);
   if(!supervisor&&!['officer','investigator'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Your account cannot respond to case follow-up requests.'});}
   if(!supervisor&&String(row.assigned_to||'')!==String(req.user.id)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'This request belongs to a case not assigned to your account.'});}
   const withdrawal=row.request_type==='withdrawal';
+  if(withdrawal&&['Approved','Declined'].includes(status)&&!supervisor){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only a supervisor may make the final decision on a complainant withdrawal request.'});}
   if(['Action taken','Declined','Approved'].includes(row.status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This request has already received a final outcome.'});}
   if(withdrawal&&status==='Approved'&&['Resolved','Closed','Withdrawn'].includes(row.case_status)){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'This case is already concluded and cannot be changed to withdrawn.'});}
   if(status==='Approved'&&!withdrawal){await client.query('ROLLBACK');client.release();client=null;return res.status(400).json({error:'Only a withdrawal request can be approved.'});}
@@ -865,9 +866,19 @@ app.patch('/api/staff/public-requests/:id',auth,async(req,res)=>{
   const form=dec(row.complaint_data_enc)||{},complainantEmail=clean(form.s1_email||form.complainant_email,180).toLowerCase();
   await client.query('UPDATE case_public_requests SET status=$2,response_enc=$3,responded_by=$4,updated_at=NOW(),resolved_at=CASE WHEN $2 = ANY($5::text[]) THEN NOW() ELSE NULL END WHERE id=$1',[row.id,status,enc({response}),req.user.id,['Action taken','Declined','Approved']]);
   if(withdrawal&&status==='Approved'){
-   await client.query("UPDATE cases SET status='Withdrawn',updated_at=NOW(),resolved_at=NOW() WHERE id=$1",[row.case_id]);
-   await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,row.case_status,'Withdrawn','Withdrawal request approved by an authorised staff member.']);
-   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','The complaint was marked withdrawn following approval of the complainant request.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id})]);
+   const withdrawalReason='Withdrawal request '+row.id+' was reviewed and approved by an authorised supervisor. '+response;
+   const occurrence=await client.query("SELECT COALESCE(MAX(occurrence_number),0)+1 AS next_occurrence FROM case_milestones WHERE case_id=$1 AND milestone_key='withdrawal_request_decision'",[row.case_id]);
+   const milestone=await client.query(
+    "INSERT INTO case_milestones(case_id,milestone_key,title,division,stage,completion_mode,required,status,occurred_at,completion_note_enc,created_by,completed_by,verified_by,verified_at,occurrence_number) VALUES($1,'withdrawal_request_decision','Review and approve complainant withdrawal request',$2,$3,'human_record',TRUE,'completed',NOW(),$4,$5,$5,$5,NOW(),$6) RETURNING id",
+    [row.case_id,row.handling_office||'Commission',row.case_status,enc({details:withdrawalReason}),req.user.id,occurrence.rows[0].next_occurrence]
+   );
+   await client.query("INSERT INTO case_milestone_events(milestone_id,case_id,actor_id,event_type,from_status,to_status,details_enc,metadata) VALUES($1,$2,$3,'approved_withdrawal',NULL,'completed',$4,$5)",[milestone.rows[0].id,row.case_id,req.user.id,enc({details:withdrawalReason}),JSON.stringify({request_id:row.id,decision:'approved',supervisor_reviewed:true})]);
+   await client.query("INSERT INTO case_outcomes(case_id,outcome_type,outcome_note_enc,recorded_by) VALUES($1,'complainant_withdrawal_approved',$2,$3)",[row.case_id,enc({note:withdrawalReason}),req.user.id]);
+   await client.query("UPDATE cases SET status='Withdrawn',handling_office='Commission',assigned_to=NULL,updated_at=NOW(),resolved_at=NOW() WHERE id=$1",[row.case_id]);
+   await client.query("UPDATE case_tasks SET status='Cancelled',assigned_to=NULL,completed_at=NULL,updated_at=NOW() WHERE case_id=$1 AND status NOT IN ('Completed','Cancelled')",[row.case_id]);
+   await client.query("UPDATE notifications SET status='cancelled',next_attempt_at=NULL,updated_at=NOW() WHERE case_id=$1 AND channel='email' AND status IN ('queued','failed') AND (subject LIKE 'Task due soon — %' OR subject LIKE 'Overdue task — %')",[row.case_id]);
+   await client.query('INSERT INTO case_workflow_transitions(case_id,actor_id,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,row.case_status,'Withdrawn',withdrawalReason]);
+   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Status changed','The complaint was marked withdrawn following supervisory approval of the complainant request.',JSON.stringify({from:row.case_status,to:'Withdrawn',request_id:row.id,milestone_id:milestone.rows[0].id})]);
   }
   await client.query('INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,$3,$4,$5)',[row.case_id,req.user.id,'Public response',response,JSON.stringify({visibility:'public',request_id:row.id,request_status:status})]);
   await client.query('UPDATE cases SET updated_at=NOW() WHERE id=$1',[row.case_id]);
