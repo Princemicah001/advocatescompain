@@ -64,6 +64,10 @@ assert.match(agentUi,/Incoming register/,'Registry agents must have a manual inc
 assert.match(agentUi,/Submit proof for review/,'Agents must be able to submit milestone evidence for supervisor verification.');
 assert.match(staff,/renderMilestoneLedger/,'Supervisors must have a milestone verification interface.');
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_manual_intakes/,'The database must store manually received complaints and supporting reports.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/intake\/:id\/documents'/,'Registry must preserve scanned documents against the incoming item before classification.');
+assert.match(digitalOffice,/case_manual_intake_documents/,'Scanned intake documents must be retained against their Registry intake reference.');
+assert.match(digitalOffice,/attachIntakeDocuments/,'Scanned Registry material must link into the permanent case file after classification.');
+assert.match(agentUi,/uploadManualIntakeDocuments/,'Registry staff must be able to upload scans before classifying incoming material.');
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_file_movements/,'The database must store physical file movement and custody records.');
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_handoffs/,'The database must store case handover records.');
 
