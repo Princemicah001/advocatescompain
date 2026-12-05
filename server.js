@@ -768,7 +768,8 @@ app.post('/api/staff/cases/:id/documents',auth,upload.array('evidence',5),valida
 });
 app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
  const body=req.body||{};
- if(['officer','investigator'].includes(req.user.role)&&(body.status!==undefined||body.priority!==undefined||body.assigned_to!==undefined||body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may change the formal case stage, priority, assignment or due date.'});
+ if(body.status!==undefined)return res.status(409).json({error:'Case stages can only change through the audited workflow transition, after required milestones are verified.'});
+ if(['officer','investigator'].includes(req.user.role)&&(body.priority!==undefined||body.assigned_to!==undefined||body.due_at!==undefined))return res.status(403).json({error:'Only a supervisor may change the case priority, assignment or due date.'});
  if(body.due_at!==undefined&&body.due_at!==null&&body.due_at!==''&&Number.isNaN(Date.parse(body.due_at)))return res.status(400).json({error:'Enter a valid due date.'});
  if(body.priority!==undefined&&!PRIORITIES.includes(body.priority))return res.status(400).json({error:'Choose a valid priority.'});
  let client;
@@ -777,7 +778,6 @@ app.patch('/api/staff/cases/:id',auth,async(req,res)=>{
   const found=await client.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1 FOR UPDATE',[req.params.id]);
   if(!found.rowCount){await client.query('ROLLBACK');client.release();client=null;return res.status(404).json({error:'Case not found.'});}
   const current=found.rows[0];
-  if(body.status!==undefined&&body.status!==current.status){await client.query('ROLLBACK');client.release();client=null;return res.status(409).json({error:'Use the formal workflow transition endpoint to change the case stage and record the required reason.'});}
   if(body.assigned_to!==undefined){
    if(!['admin','reviewer'].includes(req.user.role)){await client.query('ROLLBACK');client.release();client=null;return res.status(403).json({error:'Only a supervisor may assign a case.'});}
    if(body.assigned_to){
