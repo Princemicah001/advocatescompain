@@ -5,6 +5,8 @@ const read=path=>fs.readFileSync(path,'utf8');
 const server=read('server.js');
 const security=read('staff-security.js');
 const workflow=read('case-workflow.js');
+const digitalOffice=read('digital-office.js');
+const agentUi=read('agent.html');
 const operations=read('operations.js');
 const agent=read('agent-portal.js');
 const schema=read('schema.sql');
@@ -41,6 +43,30 @@ assert.match(schema,/session_version INTEGER NOT NULL DEFAULT 1/,'The database m
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_adr_assessments/,'The database must store IHADR suitability, consent and compliance.');
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_outcomes/,'The database must store human-recorded outcomes.');
 assert.match(schema,/DO \$\$\s*BEGIN/,'PostgreSQL migration block must use a valid dollar quote.');
+
+assert.match(workflow,/ensureStageMilestones/,'Stage transitions must seed and check mandatory milestones.');
+assert.match(workflow,/required=TRUE AND status NOT IN \('completed','not_applicable'\)/,'A stage must not progress while required milestones remain outstanding.');
+assert.match(workflow,/case_handoffs/,'Division and person transfers must create an auditable handover bundle.');
+assert.match(workflow,/awaiting_acceptance/,'Incoming case handlers must acknowledge a handover before work.');
+assert.match(digitalOffice,/app\.get\('\/api\/staff\/cases\/:id\/office-register'/,'The shared digital office register must be readable by authorised case handlers.');
+assert.match(digitalOffice,/case_milestone_events/,'Milestone changes must have a dedicated event history.');
+assert.match(digitalOffice,/completion_mode/,'Milestones must distinguish administrative, physical and official actions.');
+assert.match(digitalOffice,/official court\/Tribunal filing reference/,'Official filing milestones must require an external registry reference.');
+assert.match(digitalOffice,/supervisory verification/,'Physical and official actions must require a separate human verification step.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/intake'/,'Registry must be able to register hand-delivered, couriered and scanned material.');
+assert.match(digitalOffice,/app\.post\('\/api\/staff\/intake\/:id\/open-case'/,'A Registry intake item must be convertible into one permanent complaint file.');
+assert.match(digitalOffice,/app\.patch\('\/api\/staff\/intake\/:id\/link'/,'Supplementary submissions must link to an existing case instead of opening duplicates.');
+assert.match(digitalOffice,/case_file_movements/,'Physical file retrieval, release, receipt, return and shelving must be tracked.');
+assert.match(digitalOffice,/case_handoff_events/,'Handover acceptance and rejection must be recorded.');
+assert.match(digitalOffice,/does not itself perform or replace the physical or official action/,'A digital log must not be represented as the physical or official act itself.');
+assert.match(agentUi,/Handover queue/,'Agents must have a receiving handover workspace.');
+assert.match(agentUi,/Incoming register/,'Registry agents must have a manual incoming-material register.');
+assert.match(agentUi,/Submit proof for review/,'Agents must be able to submit milestone evidence for supervisor verification.');
+assert.match(staff,/renderMilestoneLedger/,'Supervisors must have a milestone verification interface.');
+assert.match(schema,/CREATE TABLE IF NOT EXISTS case_manual_intakes/,'The database must store manually received complaints and supporting reports.');
+assert.match(schema,/CREATE TABLE IF NOT EXISTS case_file_movements/,'The database must store physical file movement and custody records.');
+assert.match(schema,/CREATE TABLE IF NOT EXISTS case_handoffs/,'The database must store case handover records.');
+
 
 assert.match(staff,/api\('\/staff\/cases\/'\+id\+'\/workflow'\)/,'Case detail must load the server-authoritative workflow read model.');
 assert.match(staff,/function renderWorkflowPanel/,'Case detail must show formal stage progression and history.');
