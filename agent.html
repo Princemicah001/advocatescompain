@@ -95,6 +95,7 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
     <button class="active" data-view="cases" onclick="showView('cases')">My cases</button>
     <button data-view="tasks" onclick="showView('tasks')">My tasks</button>
     <button data-view="handoffs" onclick="showView('handoffs')">Handover queue</button>
+    <button data-view="evidence" onclick="showView('evidence')">Evidence custody</button>
     <button id="intakeNav" class="hidden" data-view="intake" onclick="showView('intake')">Incoming register</button>
     <button data-view="assistant" onclick="showView('assistant')">AI work organiser</button>
     <button data-view="profile" onclick="showView('profile')">My profile</button>
@@ -114,6 +115,13 @@ h1{margin:5px 0;color:var(--navy);font-size:25px;letter-spacing:-.03em}h2{margin
     <div class="panel">
       <div class="panel-head"><div><h2>Case handover queue</h2><p class="muted">A case assigned to you remains locked until you acknowledge the handover bundle.</p></div><button class="btn secondary" onclick="loadHandoffs()">Refresh</button></div>
       <div id="handoffList"><div class="empty">Loading handovers…</div></div>
+    </div>
+  </section>
+
+  <section id="view-evidence" class="view hidden">
+    <div class="panel">
+      <div class="panel-head"><div><h2>Evidence custody transfers</h2><p class="muted">The sending officer records physical release; the receiving officer separately acknowledges actual receipt and condition.</p></div><button class="btn secondary" onclick="loadEvidenceTransfers()">Refresh</button></div>
+      <div id="evidenceTransferQueue"><div class="empty">Loading evidence custody transfers…</div></div>
     </div>
   </section>
 
@@ -222,7 +230,7 @@ async function api(path,options={}){
  return data;
 }
 function logout(){localStorage.removeItem(TOKEN_KEY);token=null;currentUser=null;$('app').classList.add('hidden');$('logoutBtn').classList.add('hidden');$('loginView').classList.remove('hidden');}
-function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Officer');$('intakeNav').classList.toggle('hidden',user.office!=='Registry & Intake');if($('intakeReceivedAt'))$('intakeReceivedAt').value=localInputDate();loadOverview();loadHandoffs();loadAgentProfile();if(user.office==='Registry & Intake')loadManualIntake();}
+function showApp(user){currentUser=user;$('loginView').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('welcome').textContent='Welcome, '+(user.name||'Officer');$('intakeNav').classList.toggle('hidden',user.office!=='Registry & Intake');if($('intakeReceivedAt'))$('intakeReceivedAt').value=localInputDate();loadOverview();loadHandoffs();loadEvidenceTransfers();loadAgentProfile();if(user.office==='Registry & Intake')loadManualIntake();}
 $('loginForm').addEventListener('submit',async event=>{
  event.preventDefault();$('loginError').textContent='Signing in…';
  try{
@@ -237,6 +245,7 @@ function showView(name){
  document.querySelectorAll('.view').forEach(section=>section.classList.toggle('hidden',section.id!=='view-'+name));
  if(name==='profile')loadAgentProfile();
  if(name==='handoffs')loadHandoffs();
+ if(name==='evidence')loadEvidenceTransfers();
  if(name==='intake'&&currentUser?.office==='Registry & Intake')loadManualIntake();
 }
 function applyAgentPreferences(preferences={}){document.body.classList.toggle('compact-workspace',!!preferences.compact_layout);}
