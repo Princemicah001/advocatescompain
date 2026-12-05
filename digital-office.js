@@ -597,6 +597,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const status=clean(req.body?.status,40),eventAt=req.body?.event_at?new Date(req.body.event_at):null,location=clean(req.body?.location,240),reference=clean(req.body?.official_reference,180),note=clean(req.body?.note,3000);
       const allowed=['sealed','under_review','submitted_to_court','submitted_to_tribunal','released','returned','lost_reported','disposed_by_authority'];
       if(!allowed.includes(status)||!eventAt||Number.isNaN(eventAt.getTime())||note.length<20){await client.query('ROLLBACK');return res.status(400).json({error:'Record the evidence action, actual date/time and factual details.'});}
+      if(!sup&&status!=='returned'&&status!=='lost_reported'&&String(item.current_custodian||'')!==String(req.user.id)){await client.query('ROLLBACK');return res.status(403).json({error:'Only the recorded physical custodian or a supervisor can change this evidence custody state.'});}
       const sealReference=clean(req.body?.seal_reference,160),externalRecipient=clean(req.body?.external_recipient,240),authorityReference=clean(req.body?.authority_reference,180);
       if(['submitted_to_court','submitted_to_tribunal'].includes(status)&&(!reference||!externalRecipient||!location)){await client.query('ROLLBACK');return res.status(400).json({error:'Record the official receipt/reference, the court or Tribunal recipient, and the physical filing location.'});}
       if(['sealed','returned'].includes(status)&&!location){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual storage or receiving location.'});}
@@ -661,7 +662,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       if(t.status!=='awaiting_release'||(!sup&&String(t.from_custodian||'')!==String(req.user.id))){await client.query('ROLLBACK');return res.status(403).json({error:'Only the current custodian or a supervisor can record physical release.'});}
       if(String(t.current_custodian||'')!==String(t.from_custodian||'')||String(t.current_location||'')!==String(t.from_location||'')){await client.query('ROLLBACK');return res.status(409).json({error:'Current custody differs from the proposed transfer. Reconcile the register first.'});}
       if(note.length<15){await client.query('ROLLBACK');return res.status(400).json({error:'Record the actual physical release and handover details.'});}
-      await client.query("UPDATE case_evidence_transfers SET status='awaiting_receipt',released_by=$2,released_at=NOW(),updated_at=NOW(),receipt_note_enc=$3 WHERE id=$1",[t.id,req.user.id,enc({details:note})]);
+      await client.query("UPDATE case_evidence_transfers SET status='awaiting_receipt',released_by=$2,released_at=NOW(),updated_at=NOW(),release_note_enc=$3 WHERE id=$1",[t.id,req.user.id,enc({details:note})]);
       await client.query("INSERT INTO case_evidence_transfer_events(transfer_id,evidence_item_id,case_id,actor_id,event_type,from_status,to_status,details_enc) VALUES($1,$2,$3,$4,'released','awaiting_release','awaiting_receipt',$5)",[t.id,t.evidence_item_id,t.case_id,req.user.id,enc({details:note})]);
       await client.query('COMMIT');
       await audit(req,'case.evidence.transfer.release','case_evidence_transfer',t.id,{case_id:t.case_id,evidence_reference:t.evidence_reference});
