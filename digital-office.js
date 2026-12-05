@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 
-module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit,enc,dec}) {
+module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit,enc,dec,upload,validateUploads,encryptFile,queueDocumentExtraction=()=>{}}) {
   const supervisors = user => ['admin','reviewer'].includes(user?.role);
   const registryStaff = user => supervisors(user) || (['officer','investigator'].includes(user?.role) && user.office === 'Registry & Intake');
   const modes = ['human_record','registry_check','physical_record','in_person','external_action','official_filing','manual_report','tribunal_record'];
@@ -79,6 +79,26 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
     );
   }
 
+  async function attachIntakeDocuments(db,intakeId,caseId,actorId) {
+    const incoming = await db.query(
+      'SELECT * FROM case_manual_intake_documents WHERE intake_id=$1 AND case_document_id IS NULL ORDER BY uploaded_at,id FOR UPDATE',
+      [intakeId]
+    );
+    const attached=[];
+    for (const file of incoming.rows) {
+      const created = await db.query(
+        "INSERT INTO case_documents(case_id,filename,mime_type,byte_size,content,iv,auth_tag,extraction_status,extraction_progress,extraction_attempts,next_extraction_at) VALUES($1,$2,$3,$4,$5,$6,$7,'queued',0,0,NOW()) RETURNING id,filename,mime_type,byte_size,uploaded_at,extraction_status,extraction_progress",
+        [caseId,file.filename,file.mime_type,file.byte_size,file.content,file.iv,file.auth_tag]
+      );
+      await db.query('UPDATE case_manual_intake_documents SET case_document_id=$2 WHERE id=$1',[file.id,created.rows[0].id]);
+      attached.push(created.rows[0]);
+    }
+    if (attached.length) {
+      await addCaseEvent(db,caseId,actorId,'Registry scans attached',attached.length+' scanned Registry item(s) were linked to the permanent complaint file.',{intake_id:intakeId,document_ids:attached.map(x=>x.id)});
+    }
+    return attached;
+  }
+
   async function appendMilestoneEvent(db,milestone,actorId,eventType,fromStatus,toStatus,details,metadata={}) {
     await db.query(
       'INSERT INTO case_milestone_events(milestone_id,case_id,actor_id,event_type,from_status,to_status,details_enc,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
@@ -103,7 +123,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         pool.query("SELECT r.id,r.record_type,r.source_channel,r.occurred_at,r.location,r.official_reference,r.physical_locator,r.summary_enc,r.participants_enc,r.document_id,r.recorded_by,r.verified_by,r.verified_at,r.created_at,u.full_name recorded_by_name FROM case_office_records r LEFT JOIN staff_users u ON u.id=r.recorded_by WHERE r.case_id=$1 ORDER BY r.occurred_at DESC,r.created_at DESC LIMIT 250",[c.id]),
         pool.query("SELECT m.*,q.full_name requested_by_name,l.full_name released_by_name,g.full_name received_by_name FROM case_file_movements m LEFT JOIN staff_users q ON q.id=m.requested_by LEFT JOIN staff_users l ON l.id=m.released_by LEFT JOIN staff_users g ON g.id=m.received_by WHERE m.case_id=$1 ORDER BY m.occurred_at DESC LIMIT 150",[c.id]),
         pool.query("SELECT h.*,a.full_name from_staff_name,b.full_name to_staff_name,u.full_name accepted_by_name FROM case_handoffs h LEFT JOIN staff_users a ON a.id=h.from_staff_id LEFT JOIN staff_users b ON b.id=h.to_staff_id LEFT JOIN staff_users u ON u.id=h.accepted_by WHERE h.case_id=$1 ORDER BY h.created_at DESC LIMIT 50",[c.id]),
-        registryStaff(req.user) ? pool.query("SELECT id,intake_reference,intake_channel,item_type,title,received_at,received_location,original_status,physical_locator,external_reference,status,case_id,duplicate_of_case_id,created_at FROM case_manual_intakes WHERE case_id=$1 OR duplicate_of_case_id=$1 ORDER BY received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]})
+        registryStaff(req.user) ? pool.query("SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count FROM case_manual_intakes i WHERE i.case_id=$1 OR i.duplicate_of_case_id=$1 ORDER BY i.received_at DESC LIMIT 100",[c.id]) : Promise.resolve({rows:[]})
       ]);
       const milestoneRows = milestones.rows.map(({completion_note_enc,...m})=>({...m,completion_note:(()=>{try{return completion_note_enc?dec(completion_note_enc)?.details||'':'';}catch{return '';}})()}));
       const recordRows = records.rows.map(({summary_enc,participants_enc,...r})=>({...r,summary:(()=>{try{return dec(summary_enc)?.summary||'';}catch{return '';}})(),participants:(()=>{try{return participants_enc?dec(participants_enc)?.participants||'':'';}catch{return '';}})()}));
@@ -239,7 +259,7 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const status = clean(req.query.status,30), values = [], where = [];
       if (status) { values.push(status); where.push('status=$'+values.length); }
       const result = await pool.query(
-        'SELECT id,intake_reference,intake_channel,item_type,title,received_at,received_location,original_status,physical_locator,external_reference,status,case_id,duplicate_of_case_id,created_at FROM case_manual_intakes '+(where.length?'WHERE '+where.join(' AND '):'')+' ORDER BY received_at ASC LIMIT 300',
+        'SELECT i.id,i.intake_reference,i.intake_channel,i.item_type,i.title,i.received_at,i.received_location,i.original_status,i.physical_locator,i.external_reference,i.status,i.case_id,i.duplicate_of_case_id,i.created_at,(SELECT COUNT(*)::int FROM case_manual_intake_documents d WHERE d.intake_id=i.id) document_count FROM case_manual_intakes i '+(where.length?'WHERE '+where.join(' AND '):'')+' ORDER BY i.received_at ASC LIMIT 300',
         values
       );
       res.json({items:result.rows});
@@ -269,6 +289,44 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
         return res.status(409).json({error:'This document fingerprint is already registered.',existing_intake_reference:existing.rows[0]?.intake_reference||null});
       }
       console.error('[manual intake create]',error.message); res.status(503).json({error:'Incoming item could not be registered.'});
+    }
+  });
+
+
+  app.post('/api/staff/intake/:id/documents',auth,roles('admin','reviewer','officer','investigator'),upload.array('evidence',5),validateUploads,async(req,res)=>{
+    if (!registryStaff(req.user)) return res.status(403).json({error:'Only Registry & Intake staff or supervisors can scan incoming material into the intake register.'});
+    const files=Array.isArray(req.files)?req.files:[];
+    if (!files.length) return res.status(400).json({error:'Choose at least one scanned document.'});
+    const client=await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const intake=await client.query("SELECT id,status FROM case_manual_intakes WHERE id=$1 FOR UPDATE",[req.params.id]);
+      if (!intake.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Incoming item not found.'}); }
+      if (intake.rows[0].status!=='awaiting_review') { await client.query('ROLLBACK'); return res.status(409).json({error:'This intake item has already been classified. Upload further material to its linked complaint file.'}); }
+      const saved=[];
+      for (const file of files) {
+        const digest=crypto.createHash('sha256').update(file.buffer).digest('hex');
+        const encrypted=encryptFile(file.buffer);
+        const row=await client.query(
+          "INSERT INTO case_manual_intake_documents(intake_id,filename,mime_type,byte_size,content,iv,auth_tag,content_sha256,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(intake_id,content_sha256) DO NOTHING RETURNING id,filename,mime_type,byte_size,uploaded_at",
+          [intake.rows[0].id,clean(require('node:path').basename(file.originalname),180),file.mimetype,file.size,encrypted.data,encrypted.iv,encrypted.tag,digest,req.user.id]
+        );
+        if (row.rowCount) saved.push(row.rows[0]);
+        try { file.buffer.fill(0); } catch {}
+      }
+      await client.query("INSERT INTO case_manual_intake_events(intake_id,actor_id,event_type,to_status,metadata) VALUES($1,$2,'scans_uploaded','awaiting_review',$3)",[intake.rows[0].id,req.user.id,JSON.stringify({uploaded_count:saved.length,received_count:files.length,document_ids:saved.map(x=>x.id)})]);
+      await client.query('UPDATE case_manual_intakes SET updated_at=NOW() WHERE id=$1',[intake.rows[0].id]);
+      await client.query('COMMIT');
+      await audit(req,'case.intake.documents.upload','case_manual_intake',intake.rows[0].id,{uploaded_count:saved.length});
+      res.status(201).json({documents:saved,duplicates:files.length-saved.length,message:'Scans preserved against the Registry intake item. They will be linked to the permanent case file when Registry classifies the item.'});
+    } catch(error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      for (const file of files) { try { file.buffer?.fill(0); } catch {} }
+      console.error('[manual intake documents]',error.message);
+      res.status(503).json({error:'Scanned intake documents could not be saved.'});
+    } finally {
+      for (const file of files) { try { file.buffer?.fill(0); } catch {} }
+      client.release();
     }
   });
 
@@ -308,8 +366,10 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       await client.query("INSERT INTO case_events(case_id,actor_id,event_type,description,metadata) VALUES($1,$2,'Manual complaint registered',$3,$4)",[c.id,req.user.id,'A complaint file was opened from a Registry manual intake record.',JSON.stringify({source:'manual_intake',intake_reference:item.intake_reference})]);
       await ensureStageMilestones(client,c.id,'Received',req.user.id);
       await client.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,assigned_to,created_by) VALUES($1,'Verify manually received complaint','Check the signed form, authority to lodge and the registered physical/digital submission.','intake','Intake',$2,NULL,$3),($1,'Index manual submission','Link the received report, scanned copies and original custody location to the case file.','evidence','Intake',$2,NULL,$3)",[c.id,priority,req.user.id]);
+      const attachedDocuments=await attachIntakeDocuments(client,item.id,c.id,req.user.id);
       await client.query('COMMIT');
-      res.status(201).json({case:c,intake_reference:item.intake_reference,message:'Complaint file opened. The incoming item is linked to the one permanent case reference; upload/scan the documents into this file and retain any original under the recorded physical custody process.'});
+      if(attachedDocuments.length) setImmediate(()=>queueDocumentExtraction());
+      res.status(201).json({case:c,intake_reference:item.intake_reference,attached_documents:attachedDocuments.length,message:'Complaint file opened. The incoming scans have been linked to the one permanent case reference; retain any original paper under the recorded physical custody process.'});
     } catch(error) {
       try { await client.query('ROLLBACK'); } catch {}
       console.error('[manual intake open case]',error.message); res.status(503).json({error:'A complaint file could not be opened from this intake item.'});
@@ -337,10 +397,15 @@ module.exports = function registerDigitalOffice({app,pool,auth,roles,clean,audit
       const next = action === 'link' ? 'linked' : action === 'duplicate' ? 'duplicate' : action;
       await client.query('UPDATE case_manual_intakes SET case_id=$2,duplicate_of_case_id=$3,status=$4,linked_by=$5,linked_at=NOW(),updated_at=NOW() WHERE id=$1',[item.id,linked?.id||null,action==='duplicate'?linked?.id||null:null,next,req.user.id]);
       await client.query('INSERT INTO case_manual_intake_events(intake_id,actor_id,event_type,from_status,to_status,details_enc,metadata) VALUES($1,$2,$3,$4,$5,$6,$7)',[item.id,req.user.id,'classified',item.status,next,reason?enc({details:reason}):null,JSON.stringify({case_reference:linked?.reference||null,action})]);
-      if (linked) await addCaseEvent(client,linked.id,req.user.id,action==='duplicate'?'Duplicate submission linked':'Incoming item linked','Incoming item '+item.intake_reference+' was '+(action==='duplicate'?'identified as a duplicate of ':'linked to ')+linked.reference+'.',{intake_reference:item.intake_reference,intake_id:item.id});
+      let attachedDocuments=[];
+      if (linked && action==='link') {
+        attachedDocuments=await attachIntakeDocuments(client,item.id,linked.id,req.user.id);
+      }
+      if (linked) await addCaseEvent(client,linked.id,req.user.id,action==='duplicate'?'Duplicate submission linked':'Incoming item linked','Incoming item '+item.intake_reference+' was '+(action==='duplicate'?'identified as a duplicate of ':'linked to ')+linked.reference+'.',{intake_reference:item.intake_reference,intake_id:item.id,attached_documents:attachedDocuments.length});
       await client.query('COMMIT');
-      await audit(req,'case.intake.'+action,'case_manual_intake',item.id,{case_reference:linked?.reference||null});
-      res.json({status:next,case:linked,message:'Incoming item classified. It remains in the same registered intake history and is not recreated as another complaint.'});
+      if(attachedDocuments.length) setImmediate(()=>queueDocumentExtraction());
+      await audit(req,'case.intake.'+action,'case_manual_intake',item.id,{case_reference:linked?.reference||null,attached_documents:attachedDocuments.length});
+      res.json({status:next,case:linked,attached_documents:attachedDocuments.length,message:'Incoming item classified and its scanned material linked without creating a second complaint file.'});
     } catch(error) {
       try { await client.query('ROLLBACK'); } catch {}
       console.error('[manual intake link]',error.message); res.status(503).json({error:'The incoming item could not be classified.'});
