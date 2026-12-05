@@ -468,7 +468,7 @@ function renderMilestoneLedger(c){
    '<label>Official reference / filing number</label><input id="super-ms-ref-'+esc(m.id)+'" maxlength="180" value="'+esc(m.external_reference||'')+'">'+
    '<label>Physical locator</label><input id="super-ms-locator-'+esc(m.id)+'" maxlength="240" value="'+esc(m.physical_locator||'')+'">'+
    '<label>Supporting scanned document</label><select id="super-ms-doc-'+esc(m.id)+'">'+docOptions+'</select>'+
-   (verify?'<div class="actions"><button class="btn" onclick="verifyCaseMilestone(\''+esc(m.id)+'\')">Verify and complete</button><button class="btn secondary" onclick="waiveCaseMilestone(\''+esc(m.id)+'\')">Mark not applicable</button></div>':'<div class="actions"><button class="btn secondary" onclick="waiveCaseMilestone(\''+esc(m.id)+'\')">Mark not applicable with reasons</button><small class="sub">Formal milestones must first be submitted by the assigned officer.</small></div>')+'</div>':
+   (verify?'<div class="actions"><button class="btn" onclick="verifyCaseMilestone(\''+esc(m.id)+'\')">Verify and complete</button><button class="btn secondary" onclick="returnMilestoneForCorrection(\''+esc(m.id)+'\')">Return for correction</button><button class="btn secondary" onclick="waiveCaseMilestone(\''+esc(m.id)+'\')">Mark not applicable</button></div>':'<div class="actions"><button class="btn secondary" onclick="waiveCaseMilestone(\''+esc(m.id)+'\')">Mark not applicable with reasons</button><small class="sub">Formal milestones must first be submitted by the assigned officer.</small></div>')+'</div>':
    final?'<p class="sub">'+(m.status==='completed'?'Completed and verified':'Marked not applicable with a supervisor decision')+(m.verified_at?' · '+new Date(m.verified_at).toLocaleString():'')+'</p>':
    '<p class="sub">'+(m.status==='submitted_for_review'?'Evidence submitted; awaiting supervisor verification.':'The assigned officer must record the actual action and submit supporting proof.')+'</p>';
   return '<article class="source"><div class="actions" style="justify-content:space-between"><b>'+esc(m.title)+'</b><span class="pill">'+esc(m.status.replaceAll('_',' '))+'</span></div><p class="sub">'+esc(m.division)+' · '+esc(m.stage)+' · '+esc(m.completion_mode.replaceAll('_',' '))+(m.required?' · Required':' · Optional')+'</p>'+(m.external_reference?'<p class="sub">Official reference: '+esc(m.external_reference)+'</p>':'')+(m.physical_locator?'<p class="sub">Physical locator: '+esc(m.physical_locator)+'</p>':'')+controls+'</article>';
@@ -479,6 +479,12 @@ async function verifyCaseMilestone(id){
  const value=suffix=>$('super-ms-'+suffix+'-'+id)?.value?.trim()||'';
  const note=value('note');if(note.length<20)return toast('Record the verification basis and supporting record.','error');
  try{await api('/staff/milestones/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status:'completed',completion_note:note,occurred_at:value('date'),location:value('location'),external_reference:value('ref'),physical_locator:value('locator'),document_id:value('doc')||null})});toast('Milestone verified and completed.','success');await openCase(currentCaseId);}
+ catch(error){toast(error.message,'error');}
+}
+async function returnMilestoneForCorrection(id){
+ const note=$('super-ms-note-'+id)?.value.trim()||'';
+ if(note.length<20)return toast('Explain what proof is missing or why the submission needs correction.','error');
+ try{await api('/staff/milestones/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status:'blocked',completion_note:note})});toast('Milestone returned to the assigned officer for correction.','success');await openCase(currentCaseId);}
  catch(error){toast(error.message,'error');}
 }
 async function waiveCaseMilestone(id){
