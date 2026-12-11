@@ -1,7 +1,7 @@
 'use strict';
 
 module.exports=function registerWhatsAppBot({
- app,pool,auth,roles,clean,enc,dec,queueEmailNotification,sendCaseEmail,audit,
+ app,pool,auth,roles,clean,enc,dec,queueEmailNotification,sendCaseEmail,audit,askGroq,aiProcessingAllowed=()=>false,
  operationalScores,fallback,hashSecret
 }){
  const accessToken=process.env.WHATSAPP_ACCESS_TOKEN||process.env.WA_ACCESS_TOKEN||process.env.CLOUD_API_ACCESS_TOKEN||'';
@@ -377,126 +377,231 @@ module.exports=function registerWhatsAppBot({
  async function handleMessage(payload){
   const phone=String(payload.from||'').replace(/\D/g,'');
   if(!/^\d{8,20}$/.test(phone)||!payload.id)return;
-  const hash=phoneHash(phone),{state}=await loadConversation(phone,hash,payload.id);
+  const hash=phoneHash(phone),{state}=await loadConversation(phone,hash,payload.id,payload.timestamp);
   const message=String(payload.text||'').trim(),choice=String(payload.choice||'').trim().toLowerCase(),input=(choice||message).trim(),lower=input.toLowerCase();
+  state.language=detectLanguage(message,state.language||'en');
+  state.tone=detectTone(message,state.tone||'standard');
+  const sw=state.language==='sw',aiEnabled=process.env.WHATSAPP_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY&&typeof askGroq==='function'&&aiProcessingAllowed();
+  const send=body=>sendText(phone,hash,body);
+  const askQuestion=async question=>{
+   const answer=await answerQuestion(question,state);
+   if(answer){await send(answer);return true;}
+   if(aiEnabled&&!state.ai_consent){
+    state.pendingQuestion=clean(question,1200);state.step='ai_consent';await saveConversation(hash,state);
+    await send(sw
+     ?'Sina jibu katika vyanzo vilivyothibitishwa nilivyonavyo. Naweza kutumia AI kujibu kwa lugha na mtindo unaokufaa. Swali lako litatumwa kwa mtoa huduma wa AI baada ya kufichwa taarifa za kawaida za mawasiliano. Taarifa za kesi au vitambulisho hazitatumwa kwa hiari. Jibu AGREE AI kuruhusu, au SOURCES kupata majibu kutoka vyanzo rasmi pekee.'
+     :'I could not find an answer in the verified sources available to me. I can use the optional AI assistant to prepare a more conversational response. Your question will be redacted for common contact details before it is sent to the AI provider. No identity documents are sent. Reply AGREE AI to opt in, or SOURCES to use official-source answers only.');
+    return true;
+   }
+   await send(sw
+    ?'Sina chanzo rasmi kilichothibitishwa cha kujibu swali hilo. Unaweza kusoma FAQ ya ACC: '+OFFICIAL_LINKS.faqs+' au kuandika HUMAN kuomba msaada wa afisa.'
+    :'I do not have a verified source to answer that reliably. Please check the ACC FAQ at '+OFFICIAL_LINKS.faqs+' or type HUMAN to request assistance from an officer.');
+   return true;
+  };
+
   if(!message&&!choice){
-   await sendText(phone,hash,'I can currently process text and menu selections only. Please do not send ID images, passports or evidence documents here. Use the secure portal: '+publicUrl+'/');
+   await send(sw
+    ?'Kwa sasa ninaweza kuchakata maandishi na chaguo za menyu pekee. Usitume picha za kitambulisho au nyaraka za ushahidi hapa. Tumia tovuti salama: '+publicUrl+'/'
+    :'I can currently process text and menu selections only. Please do not send ID images, passports or evidence documents here. Use the secure portal: '+publicUrl+'/');
    return;
   }
-  if(lower==='help'){
-   const answer=faqAnswer(message)||'I can help you file a complaint, track published progress or request human assistance. Type MENU to see the available options.';
-   await sendText(phone,hash,answer+'\\n\\n'+(state.step==='menu'?'Type MENU to see the main options.':nextPrompt(state.step)));
+  if(['kiswahili','swahili','swa','english','ingereza'].includes(lower)){
+   state.language=['kiswahili','swahili','swa'].includes(lower)?'sw':'en';
+   await saveConversation(hash,state);
+   await send(state.language==='sw'?'Sawa. Nitaendelea kwa Kiswahili. Andika MENU kwa chaguo kuu.':'Understood. I will continue in English. Type MENU for the main options.');
    return;
   }
-  if(['menu','start','hi','hello','hey'].includes(lower)){
-   state.step='menu';state.data={};state.draftId=null;await saveConversation(hash,state,'active');await sendMenu(phone,hash);return;
-  }
-  if(['cancel','stop','discard'].includes(lower)){
-   state.step='menu';state.data={};state.draftId=null;await saveConversation(hash,state,'active');
-   await sendText(phone,hash,'Your unfinished WhatsApp draft has been discarded. Any complaint already submitted remains in the ACC case system. Type MENU to continue.');
+  if(lower==='help'||lower==='msaada'){
+   const answer=await answerQuestion(sw?'Naomba maelezo kuhusu ACC na utaratibu wake':'Tell me about ACC and its procedure',state);
+   await send((answer||'I can help with ACC information, law, complaint filing, tracking or human assistance.')+'\n\n'+(state.step==='menu'?(sw?'Andika MENU kwa chaguo kuu.':'Type MENU for the main options.'):(nextPrompt(state.step,state.language))));
    return;
   }
-  if(state.step==='menu'){
-   const faq=faqAnswer(message);
-   if(faq){await sendText(phone,hash,faq+'\n\nType MENU to choose a service.');return;}
-   if(['1','file','complaint','submit','file complaint'].includes(lower)){
-    state.step='consent';state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:false};
-    state.draftId=crypto.randomUUID();await saveConversation(hash,state);
-    await sendText(phone,hash,'Before we begin: this chat can collect the basic information needed to lodge a complaint. By replying AGREE, you ask the ACC system to store these details for complaint intake. Messages are transmitted through Meta’s WhatsApp Business Platform. Saved complaint and conversation details are encrypted in the ACC system. Do not send ID/passport numbers, passwords, PINs, bank details or evidence documents here. Use the secure portal for identity particulars and attachments: '+publicUrl+'/. This chatbot provides administrative filing support, not legal advice. Reply AGREE to continue or NO to return to the menu.');
+  if(['cancel','stop','discard','futa'].includes(lower)){
+   state.step='menu';state.data={};state.draftId=null;state.resumeStep=null;state.pendingQuestion=null;
+   await saveConversation(hash,state,'active');
+   await send(sw?'Rasimu ambayo haikuwasilishwa imefutwa. Malalamiko ambayo tayari yamewasilishwa hayafutwi. Andika MENU kuendelea.':'Your unfinished WhatsApp draft has been discarded. Any complaint already submitted remains in the ACC case system. Type MENU to continue.');
+   return;
+  }
+  if(['menu','start','hi','hello','hey','habari'].includes(lower)){
+   if(state.step!=='menu')state.resumeStep=state.step;
+   state.step='menu';await saveConversation(hash,state,'active');await sendMenu(phone,hash,state.language);return;
+  }
+  if(state.step==='ai_consent'){
+   if(['agree ai','ai yes','agree','ndiyo'].includes(lower)){
+    state.ai_consent=true;state.ai_consent_at=new Date().toISOString();
+    const pending=state.pendingQuestion;state.pendingQuestion=null;state.step='chat';await saveConversation(hash,state);
+    if(pending){
+     const answer=await answerQuestion(pending,state);
+     await send(answer|| (sw?'Sina jibu lililothibitishwa kwa swali hilo.':'I do not have a verified answer for that question.'));
+    }else await send(sw?'Idhini imerekodiwa. Uliza swali lako.':'Consent recorded. Ask your question.');
     return;
    }
-   if(['2','track','status','track complaint'].includes(lower)){
-    state.step='track_reference';await saveConversation(hash,state);
-    await sendText(phone,hash,'Please enter the complaint reference (for example ACC-2026- followed by the reference code). For privacy, I can only show public progress when this WhatsApp number matches the number recorded on that complaint.');return;
+   if(['sources','no','hapana'].includes(lower)){
+    state.ai_consent=false;const pending=state.pendingQuestion;state.pendingQuestion=null;state.step='chat';await saveConversation(hash,state);
+    if(pending){
+     const staticAnswer=faqAnswer(pending,state.language,state.tone),sources=staticAnswer?null:await searchVerifiedLaw(pending);
+     await send(staticAnswer||(sources.length?sources.map(x=>x.title+' — '+x.citation+'\n'+extractSourceSnippet(x,pending)+'\n'+x.source_url).join('\n\n'):(sw?'Hakuna chanzo kilichothibitishwa cha jibu hilo.':'No verified source is available for that question.')));
+    }else await send(sw?'Sawa. Nitatumia vyanzo rasmi pekee.':'Understood. I will use official sources only.');
+    return;
    }
-   if(['3','human','person','agent','support','human assistance'].includes(lower)){
-    state.step='handoff_message';await saveConversation(hash,state);
-    await sendText(phone,hash,'Please briefly describe the assistance you need. Include a complaint reference if you have one. Do not send ID numbers, passwords, payment credentials or documents.');return;
-   }
-   await sendMenu(phone,hash);return;
+   await send(sw?'Jibu AGREE AI kuruhusu majibu ya AI, au SOURCES kutumia vyanzo rasmi pekee.':'Reply AGREE AI to opt in, or SOURCES to use official-source answers only.');return;
   }
+  if(['menu','chat','info','information','question','ask','swali','taarifa'].includes(lower)&&state.step==='menu'){
+   if(['chat','info','information','question','ask','swali','taarifa'].includes(lower)){
+    state.step='chat';await saveConversation(hash,state);
+    await send(sw?'Uliza swali lako kuhusu ACC, utaratibu au sheria. Unaweza kuandika kwa Kiswahili au Kiingereza. Andika END CHAT kurudi kwenye menyu.':'Ask me about ACC, its process or the law. You can use English or Kiswahili. Type END CHAT to return to the menu.');
+    return;
+   }
+  }
+  if(state.step==='chat'){
+   if(['end chat','done','exit'].includes(lower)){state.step='menu';await saveConversation(hash,state);await sendMenu(phone,hash,state.language);return;}
+   await askQuestion(message);return;
+  }
+  if(state.step==='menu'){
+   if(['continue','continue draft','endelea'].includes(lower)&&state.resumeStep&&state.data&&Object.keys(state.data).length){
+    state.step=state.resumeStep;state.resumeStep=null;await saveConversation(hash,state);
+    await send(sw?'Tunaendelea na rasimu yako. ':'Continuing your saved draft. '+nextPrompt(state.step,state.language));return;
+   }
+   if(['1','file','complaint','submit','file complaint'].includes(lower)){
+    if(state.resumeStep&&state.data&&Object.keys(state.data).length){
+     state.step=state.resumeStep;state.resumeStep=null;await saveConversation(hash,state);await send(nextPrompt(state.step,state.language));return;
+    }
+    state.step='consent';state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:false,whatsapp_language:state.language};
+    state.draftId=crypto.randomUUID();await saveConversation(hash,state);
+    await send(sw
+     ?'Kabla ya kuanza: maelezo utakayotoa yatahifadhiwa katika mfumo wa ACC kwa madhumuni ya kupokea malalamiko. Ujumbe hupitia Meta WhatsApp Business Platform na taarifa zilizohifadhiwa katika mfumo wa ACC husimbwa kwa njia fiche. Usitume nambari za kitambulisho/pasipoti, PIN, nywila, taarifa za benki au nyaraka hapa. Tumia tovuti salama kuwasilisha vitambulisho na ushahidi: '+publicUrl+'/. Huduma hii ni ya kusaidia uwasilishaji tu, si ushauri wa kisheria. Jibu AGREE kuendelea au NO kurudi.'
+     :'Before we begin: the details you provide will be stored in the ACC system to receive your complaint. Messages pass through Meta WhatsApp Business Platform; complaint and conversation details stored in ACC are encrypted. Do not send ID/passport numbers, PINs, passwords, bank details or evidence documents here. Use the secure portal for identity particulars and attachments: '+publicUrl+'/. This service provides filing assistance, not legal advice. Reply AGREE to continue or NO to return.');
+    return;
+   }
+   if(['2','track','status','track complaint','fuatilia'].includes(lower)){
+    state.step='track_reference';await saveConversation(hash,state);
+    await send(sw?'Andika rejea kamili ya malalamiko. Kwa faragha, nitaonyesha taarifa za umma tu ikiwa nambari hii ya WhatsApp inalingana na nambari iliyorekodiwa kwenye malalamiko.':'Please enter the full complaint reference. For privacy, I will show public information only if this WhatsApp number matches the number recorded on that complaint.');return;
+   }
+   if(['3','human','person','agent','support','human assistance','afisa','mtu'].includes(lower)){
+    state.step='handoff_message';await saveConversation(hash,state);
+    await send(sw?'Eleza kwa ufupi msaada unaohitaji. Weka rejea ya malalamiko ikiwa unayo. Usitume nambari za kitambulisho, PIN, nywila, taarifa za malipo au nyaraka.':'Please briefly describe the assistance you need. Include a complaint reference if you have one. Do not send ID numbers, passwords, payment credentials or documents.');return;
+   }
+   const response=await answerQuestion(message,state);
+   if(response){await send(response);return;}
+   await sendMenu(phone,hash,state.language);return;
+  }
+
+  const questionLike=/\?/.test(message)||/\b(what|why|how|who|when|where|can i|does|is it|what is|explain|sheria|kwa nini|nini|lini|wapi|inawezekana|naweza|je)\b/i.test(message);
+  const knownAnswer=faqAnswer(message,state.language,state.tone);
+  if(questionLike&&knownAnswer){
+   await saveConversation(hash,state);
+   await send(knownAnswer+'\n\n'+nextPrompt(state.step,state.language));return;
+  }
+  if(!state.data)state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:true,whatsapp_language:state.language};
   if(state.step==='consent'){
-   if(['agree','yes','i agree'].includes(lower)){
+   if(['agree','yes','i agree','ndiyo'].includes(lower)){
     state.data.whatsapp_consent=true;state.data.whatsapp_consent_at=new Date().toISOString();state.step='name';
-    await saveConversation(hash,state);await sendText(phone,hash,nextPrompt(state.step));return;
+    await saveConversation(hash,state);await send(nextPrompt(state.step,state.language));return;
    }
-   if(['no','decline'].includes(lower)){
+   if(['no','decline','hapana'].includes(lower)){
     state.step='menu';state.data={};state.draftId=null;await saveConversation(hash,state);
-    await sendText(phone,hash,'No complaint details have been collected. You can use the online portal instead: '+publicUrl+'/ . Type MENU if you want another service.');return;
+    await send(sw?'Hakuna maelezo yaliyokusanywa. Unaweza kutumia tovuti ya ACC: '+publicUrl+'/ . Andika MENU kwa chaguo nyingine.':'No complaint details have been collected. You can use the online portal instead: '+publicUrl+'/ . Type MENU for another service.');return;
    }
-   await sendText(phone,hash,'Please reply AGREE to continue or NO to return to the menu.');return;
+   await send(sw?'Jibu AGREE kuendelea au NO kurudi kwenye menyu.':'Please reply AGREE to continue or NO to return to the menu.');return;
   }
   if(state.step==='track_reference'){
    const ref=message.toUpperCase().replace(/\s+/g,'');
    if(!/^(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})$/.test(ref)){
-    await sendText(phone,hash,'That reference format does not look right. Please send the full reference or type MENU.');return;
+    await send(sw?'Muundo wa rejea si sahihi. Tuma rejea kamili au andika MENU.':'That reference format does not look right. Please send the full reference or type MENU.');return;
    }
    await showTrackedCase(phone,hash,ref);state.step='menu';await saveConversation(hash,state);return;
   }
   if(state.step==='handoff_message'){
-   if(message.length<5){await sendText(phone,hash,'Please add a little more detail (at least five characters), or type CANCEL.');return;}
+   if(message.length<5){await send(sw?'Ongeza maelezo kidogo (angalau herufi tano), au andika CANCEL.':'Please add a little more detail (at least five characters), or type CANCEL.');return;}
    await queueHandoff(phone,hash,message,payload.profileName,payload.id);
    state.step='menu';await saveConversation(hash,state);return;
   }
-  if(!state.data)state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:true};
   if(state.step==='name'){
-   if(message.length<3){await sendText(phone,hash,'Please enter your full name (at least three characters).');return;}
+   if(message.length<3){await send(nextPrompt('name',state.language));return;}
    state.data.s1_fullname=clean(message,180);state.step='email';
   }else if(state.step==='email'){
    const email=message.toLowerCase();
-   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){await sendText(phone,hash,'That email address does not look valid. Please enter a valid email address.');return;}
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){await send(sw?'Tafadhali weka anwani sahihi ya barua pepe.':'That email address does not look valid. Please enter a valid email address.');return;}
    state.data.s1_email=clean(email,180);state.step='county';
   }else if(state.step==='county'){
-   if(message.length<2){await sendText(phone,hash,'Please enter the county name.');return;}
+   if(message.length<2){await send(nextPrompt('county',state.language));return;}
    state.data.s1_county=clean(message,100);state.step='town';
   }else if(state.step==='town'){
-   if(message.length<2){await sendText(phone,hash,'Please enter a town or locality.');return;}
+   if(message.length<2){await send(nextPrompt('town',state.language));return;}
    state.data.s1_town=clean(message,100);state.step='relationship';
   }else if(state.step==='relationship'){
    const mapping={'1':'I AM A CLIENT','client':'I AM A CLIENT','2':'I AM A FORMER CLIENT','former client':'I AM A FORMER CLIENT','3':'I AM AN OPPOSING ADVOCATE','opposing advocate':'I AM AN OPPOSING ADVOCATE','4':'OTHER','other':'OTHER'};
    const relationship=mapping[lower];
-   if(!relationship){await sendText(phone,hash,'Reply 1 for current client, 2 for former client, 3 for opposing advocate, or 4 for other.');return;}
+   if(!relationship){await send(nextPrompt('relationship',state.language));return;}
    state.data.s2_relationship=relationship;state.step='advocate';
   }else if(state.step==='advocate'){
-   if(message.length<3){await sendText(phone,hash,'Please enter the advocate’s full name.');return;}
-   state.data.s2_adv_fullname=clean(message,180);state.step='firm';
-  }else if(state.step==='firm'){
-   state.data.s2_firm_name=['skip','unknown','not known'].includes(lower)?'':clean(message,180);state.step='work';
+   if(message.length<3){await send(nextPrompt('advocate',state.language));return;}
+   state.data.s2_adv_fullname=clean(message,180);state.step='advocate_p105';
+  }else if(state.step==='advocate_p105'){
+   const p105=message.replace(/\s+/g,'').toUpperCase();
+   if(!['skip','unknown','not known','sijui'].includes(lower)&&!/^P?\.?105[\/-]\d{2,8}(?:[\/-]\d{2,4})?$/.test(p105)){
+    await send(sw?'Nambari hiyo haionekani kama P.105. Jaribu tena au jibu SKIP ikiwa huijui.':'That does not look like a P.105 number. Try again or reply SKIP if you do not know it.');return;
+   }
+   state.data.s2_adv_p105=['skip','unknown','not known','sijui'].includes(lower)?'':p105;state.step='advocate_firm';
+  }else if(state.step==='advocate_firm'){
+   state.data.s2_firm_name=['skip','unknown','not known','sijui'].includes(lower)?'':clean(message,180);state.step='advocate_status';
+  }else if(state.step==='advocate_status'){
+   const statusMap={active:'Active',inactive:'Inactive','not found':'Not found','notfound':'Not found','not checked':'Not checked','notchecked':'Not checked','sijakagua':'Not checked','sijapata':'Not found'};
+   const status=statusMap[lower];
+   if(!status){await send(nextPrompt('advocate_status',state.language));return;}
+   state.data.s2_adv_lsk_status=status;state.data.s2_adv_identity_source='Complainant self-report; not connected to LSK API';
+   state.step='advocate_court';
+  }else if(state.step==='advocate_court'){
+   state.data.s2_adv_court_reference=['skip','none','not known','unknown','sijui'].includes(lower)?'':clean(message,220);state.step='advocate_confirm';
+  }else if(state.step==='advocate_confirm'){
+   if(['restart','edit','no'].includes(lower)){
+    state.data.s2_adv_fullname='';state.data.s2_adv_p105='';state.data.s2_firm_name='';state.data.s2_adv_lsk_status='Not checked';state.data.s2_adv_court_reference='';
+    state.step='advocate';await saveConversation(hash,state);await send(nextPrompt('advocate',state.language));return;
+   }
+   if(['human','agent','afisa'].includes(lower)){state.step='handoff_message';await saveConversation(hash,state);await send(sw?'Eleza kwa ufupi msaada unaohitaji.':'Please briefly describe the assistance you need.');return;}
+   if(!['yes','confirm','ndiyo','sawa'].includes(lower)){await send(nextPrompt('advocate_confirm',state.language));return;}
+   state.data.s2_adv_identity_match_confirmed=true;
+   state.data.advocate_identity_status=state.data.s2_adv_lsk_status==='Active'&&state.data.s2_adv_p105
+    ?'Complainant reports Active on LSK; pending Registry verification'
+    :'Registry verification required';
+   state.step='work';
   }else if(state.step==='work'){
-   if(message.length<3){await sendText(phone,hash,'Please describe the legal work (or type “not sure”).');return;}
+   if(message.length<3){await send(nextPrompt('work',state.language));return;}
    state.data.s3_work_type=clean(message,300);state.step='narrative';
   }else if(state.step==='narrative'){
-   if(message.length<30){await sendText(phone,hash,'Please provide at least 30 characters so the Commission can understand what happened. Include dates where possible.');return;}
+   if(message.length<30){await send(sw?'Tafadhali eleza kilichotokea kwa angalau herufi 30.':'Please provide at least 30 characters so the Commission can understand what happened.');return;}
    state.data.s5_complaint_details=clean(message,6000);state.step='remedy';
   }else if(state.step==='remedy'){
-   state.data.s6_remedy=['skip','none','not sure'].includes(lower)?[]:[clean(message,800)];
+   state.data.s6_remedy=['skip','none','not sure','sijui'].includes(lower)?[]:[clean(message,800)];
    state.data.s1_on_behalf='NO';state.step='representative';
   }else if(state.step==='representative'){
-   if(['1','myself','me'].includes(lower)){state.data.s1_on_behalf='NO';state.step='confirm';}
-   else if(['2','another person','on behalf'].includes(lower)){state.data.s1_on_behalf='YES';state.step='representative_name';}
-   else{await sendText(phone,hash,'Reply 1 if you are filing for yourself or 2 if you are filing on behalf of someone else.');return;}
+   if(['1','myself','me','mimi'].includes(lower)){state.data.s1_on_behalf='NO';state.step='confirm';}
+   else if(['2','another person','on behalf','mtu mwingine'].includes(lower)){state.data.s1_on_behalf='YES';state.step='representative_name';}
+   else{await send(nextPrompt('representative',state.language));return;}
   }else if(state.step==='representative_name'){
-   if(message.length<3){await sendText(phone,hash,'Please enter the other person’s full name.');return;}
+   if(message.length<3){await send(nextPrompt('representative_name',state.language));return;}
    state.data.s1_behalf_name_address=clean(message,250);state.step='representative_authority';
   }else if(state.step==='representative_authority'){
-   if(message.length<5){await sendText(phone,hash,'Please describe your relationship and the status of written authority.');return;}
+   if(message.length<5){await send(nextPrompt('representative_authority',state.language));return;}
    state.data.s1_behalf_reason=clean(message,500);state.step='confirm';
   }else if(state.step==='confirm'){
    if(['edit','restart'].includes(lower)){
-    state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:true,whatsapp_consent_at:state.data.whatsapp_consent_at};
+    state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:true,whatsapp_consent_at:state.data.whatsapp_consent_at,whatsapp_language:state.language};
     state.step='name';state.draftId=crypto.randomUUID();await saveConversation(hash,state);
-    await sendText(phone,hash,'Let us restart the details. '+nextPrompt('name'));return;
+    await send(sw?'Tuanze upya. '+nextPrompt('name',state.language):'Let us restart the details. '+nextPrompt('name',state.language));return;
    }
-   if(['yes','submit','confirm'].includes(lower)){await createComplaint(phone,hash,state);return;}
-   await sendText(phone,hash,'Reply YES to lodge the complaint, EDIT to restart the details, or CANCEL to discard this unfinished draft.');return;
+   if(['yes','submit','confirm','ndiyo','wasilisha'].includes(lower)){await createComplaint(phone,hash,state);return;}
+   await send(sw?'Jibu YES kuwasilisha, EDIT kuanza upya au CANCEL kufuta rasimu.':'Reply YES to lodge the complaint, EDIT to restart the details, or CANCEL to discard this unfinished draft.');return;
   }else{
-   state.step='menu';state.data={};state.draftId=null;await saveConversation(hash,state);await sendMenu(phone,hash);return;
+   state.step='menu';state.data={};state.draftId=null;await saveConversation(hash,state);await sendMenu(phone,hash,state.language);return;
   }
   await saveConversation(hash,state);
-  await sendText(phone,hash,nextPrompt(state.step));
-  if(state.step==='confirm')await sendText(phone,hash,preview(state));
- }
- async function processInboxMessage(row){
+  await send(nextPrompt(state.step,state.language));
+  if(state.step==='confirm')await send(preview(state));
+  if(state.step==='advocate_status'&&state.language==='en'){
+   await send('Please do not rely on the bot’s records. The LSK lookup is here: '+OFFICIAL_LINKS.lsk+' . For digital certificate verification use: '+OFFICIAL_LINKS.jams+' . eKLR can be a supplementary reference only: '+OFFICIAL_LINKS.ekrl);
+  }
+ } async function processInboxMessage(row){
   const payload=dec(row.payload_enc);
   await handleMessage(payload);
   await pool.query("UPDATE whatsapp_inbox SET status='processed',payload_enc=NULL,processed_at=NOW(),updated_at=NOW(),last_error=NULL WHERE message_id=$1",[row.message_id]);
