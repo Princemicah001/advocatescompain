@@ -318,14 +318,14 @@ module.exports=function registerWhatsAppBot({
  function preview(state){
   const d=state.data||{},sw=state.language==='sw';
   return (sw?'Tafadhali kagua taarifa za malalamiko yako:':'Please review your complaint details:')+
-   '\\n\\n'+(sw?'Jina':'Name')+': '+d.s1_fullname+'\\n'+(sw?'Barua pepe':'Email')+': '+d.s1_email+'\\n'+(sw?'Kaunti / mji':'County / town')+': '+d.s1_county+' / '+d.s1_town+
-   '\\n'+(sw?'Wakili':'Advocate')+': '+d.s2_adv_fullname+'\\nP.105: '+(d.s2_adv_p105||'Not provided')+'\\n'+(sw?'Kampuni':'Firm')+': '+(d.s2_firm_name||'Not supplied')+
-   '\\n'+(sw?'Hali ya LSK iliyoripotiwa':'LSK status reported')+': '+(d.s2_adv_lsk_status||'Not checked')+'\\n'+(sw?'Rejea ya kesi':'Court/eKLR reference')+': '+(d.s2_adv_court_reference||'Not supplied')+
-   '\\n'+(sw?'Uhusiano':'Relationship')+': '+(d.s2_relationship||'Not supplied')+'\\n'+(sw?'Kazi ya kisheria':'Legal work')+': '+(d.s3_work_type||'Not supplied')+
-   '\\n\\n'+(sw?'Muhtasari wa malalamiko':'Complaint summary')+':\\n'+clean(d.s5_complaint_details,700)+
-   '\\n\\n'+(sw?'Jibu YES kuwasilisha malalamiko katika mfumo wa ACC, EDIT kuanza upya, au CANCEL kufuta rasimu.':'Reply YES to submit this complaint to the ACC case system, EDIT to restart, or CANCEL to discard this draft.');
+   '\n\n'+(sw?'Jina':'Name')+': '+d.s1_fullname+'\n'+(sw?'Barua pepe':'Email')+': '+d.s1_email+'\n'+(sw?'Kaunti / mji':'County / town')+': '+d.s1_county+' / '+d.s1_town+
+   '\n'+(sw?'Wakili':'Advocate')+': '+d.s2_adv_fullname+'\nP.105: '+(d.s2_adv_p105||'Not provided')+'\n'+(sw?'Kampuni':'Firm')+': '+(d.s2_firm_name||'Not supplied')+
+   '\n'+(sw?'Hali ya LSK iliyoripotiwa':'LSK status reported')+': '+(d.s2_adv_lsk_status||'Not checked')+'\n'+(sw?'Rejea ya kesi':'Court/eKLR reference')+': '+(d.s2_adv_court_reference||'Not supplied')+
+   '\n'+(sw?'Uhusiano':'Relationship')+': '+(d.s2_relationship||'Not supplied')+'\n'+(sw?'Kazi ya kisheria':'Legal work')+': '+(d.s3_work_type||'Not supplied')+
+   '\n\n'+(sw?'Muhtasari wa malalamiko':'Complaint summary')+':\n'+clean(d.s5_complaint_details,700)+
+   '\n\n'+(sw?'Jibu YES kuwasilisha malalamiko katika mfumo wa ACC, EDIT kuanza upya, au CANCEL kufuta rasimu.':'Reply YES to submit this complaint to the ACC case system, EDIT to restart, or CANCEL to discard this draft.');
  }
- async function createComplaint(phone,hash,state){
+ async function createComplaint(phone,hash,state,sourceMessageId){
   const d=state.data||{},narrative=clean(d.s5_complaint_details,6000);
   const ai=typeof fallback==='function'?fallback(d):{category:'Other',priority:'Normal',summary:clean(narrative,280),confidence:.3,ai_available:false};
   const ref='ACC-'+new Date().getFullYear()+'-'+crypto.randomBytes(16).toString('hex').toUpperCase();
@@ -338,8 +338,13 @@ module.exports=function registerWhatsAppBot({
    if(existing.rowCount){
     result=existing.rows[0];
    }else{
-    const insert=await client.query('INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,submission_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,reference,status,priority,category,received_at',
-     [ref,ai.category||'Other',clean(d.s1_county,100)||null,clean(d.s2_adv_fullname,180),clean(d.s2_firm_name,180)||null,'Received',ai.priority||'Normal',clean(narrative,280),enc(d),JSON.stringify({...ai,source:'whatsapp',ai_available:false}),submissionKey]);
+    const identityStatus=d.s2_adv_lsk_status==='Active'&&d.s2_adv_p105
+     ?'Complainant reports Active on LSK; Registry verification pending'
+     :d.s2_adv_lsk_status==='Inactive'?'Complainant reports Inactive on LSK; Registry verification required'
+     :d.s2_adv_lsk_status==='Not found'?'Complainant reports no LSK match; Registry verification required'
+     :'Not checked; Registry verification required';
+    const insert=await client.query('INSERT INTO cases(reference,category,county,advocate_name,firm_name,status,priority,summary,complaint_data_enc,ai_analysis,submission_key,advocate_p105_number,advocate_identity_status,advocate_identity_source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id,reference,status,priority,category,received_at',
+     [ref,ai.category||'Other',clean(d.s1_county,100)||null,clean(d.s2_adv_fullname,180),clean(d.s2_firm_name,180)||null,'Received',ai.priority||'Normal',clean(narrative,280),enc(d),JSON.stringify({...ai,source:'whatsapp',ai_available:false}),submissionKey,clean(d.s2_adv_p105,60)||null,identityStatus,'Complainant self-report; no direct LSK API connection']);
     result=insert.rows[0];
     await client.query("INSERT INTO case_events(case_id,event_type,description,metadata) VALUES($1,'Complaint received','Complaint submitted through the WhatsApp assistance service.',$2)",
      [result.id,JSON.stringify({source:'whatsapp',channel:'whatsapp',reference:result.reference,consent_recorded:true})]);
@@ -368,7 +373,7 @@ module.exports=function registerWhatsAppBot({
    try{await sendCaseEmail(result.id,adminNotice.to,'New WhatsApp complaint — '+result.reference,adminNotice.body,adminNotice.id);}
    catch(error){console.error('[WhatsApp admin notice]',clean(error.message,200));}
   }
-  state.step='menu';state.draftId=null;state.data={};state.lastReference=result.reference;
+  state.step='menu';state.draftId=null;state.data={};state.lastReference=result.reference;state.lastSubmissionMessageId=sourceMessageId||null;
   await saveConversation(hash,state,'active');
   await sendText(phone,hash,'Your complaint has been recorded in the ACC case system.\n\nReference: '+result.reference+'\nStatus: Received\n\nA receipt will be sent to '+clean(d.s1_email,180)+'. Track published progress at '+publicUrl+'/track\n\nKeep your reference private. The submission is recorded for review; it is not a finding that the allegations are proved.\n\nType MENU to see the available services.');
  }
@@ -376,6 +381,9 @@ module.exports=function registerWhatsAppBot({
   const phone=String(payload.from||'').replace(/\D/g,'');
   if(!/^\d{8,20}$/.test(phone)||!payload.id)return;
   const hash=phoneHash(phone),{state}=await loadConversation(phone,hash,payload.id,payload.timestamp);
+  if(state.lastSubmissionMessageId===payload.id&&state.lastReference){
+   await sendText(phone,hash,'Your complaint has already been recorded. Reference: '+state.lastReference+'. Track published progress at '+publicUrl+'/track. Keep the reference private.');return;
+  }
   const message=String(payload.text||'').trim(),choice=String(payload.choice||'').trim().toLowerCase(),input=(choice||message).trim(),lower=input.toLowerCase();
   state.language=detectLanguage(message,state.language||'en');
   state.tone=detectTone(message,state.tone||'standard');
@@ -597,7 +605,7 @@ module.exports=function registerWhatsAppBot({
     state.step='name';state.draftId=crypto.randomUUID();await saveConversation(hash,state);
     await send(sw?'Tuanze upya. '+nextPrompt('name',state.language):'Let us restart the details. '+nextPrompt('name',state.language));return;
    }
-   if(['yes','submit','confirm','ndiyo','wasilisha'].includes(lower)){await createComplaint(phone,hash,state);return;}
+   if(['yes','submit','confirm','ndiyo','wasilisha'].includes(lower)){await createComplaint(phone,hash,state,payload.id);return;}
    await send(sw?'Jibu YES kuwasilisha, EDIT kuanza upya au CANCEL kufuta rasimu.':'Reply YES to lodge the complaint, EDIT to restart the details, or CANCEL to discard this unfinished draft.');return;
   }else{
    state.step='menu';state.data={};state.draftId=null;await saveConversation(hash,state);await sendMenu(phone,hash,state.language);return;
