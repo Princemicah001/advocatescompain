@@ -372,6 +372,7 @@ app.post('/api/public/complaints',complaintSubmissionLimit,upload.array('evidenc
   const advocateP105=clean(d.s2_adv_p105,60)||null,reportedLskStatus=clean(d.s2_adv_lsk_status,40)||'Not checked';
   const advocateIdentityStatus=reportedLskStatus==='Active'&&advocateP105?'Complainant reports Active on LSK; pending Registry verification':reportedLskStatus==='Inactive'?'Complainant reports Inactive on LSK; Registry verification required':reportedLskStatus==='Not found'?'Complainant reports no LSK match; Registry verification required':'Not checked; Registry verification required';
   if(!name||!adv||narrative.length<30)return res.status(400).json({error:'Name, advocate name and complaint narrative (at least 30 characters) are required.'});
+   if(d.s2_adv_identity_match_confirmed!=='on'&&d.s2_adv_identity_match_confirmed!==true)return res.status(400).json({error:'Please confirm that the advocate details identify the correct person before submitting.'});
   if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({error:'Enter a valid email address.'});
   if(advEmail&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(advEmail)||advEmail===email))return res.status(400).json({error:'Check the advocate email address. It must be valid and different from your email.'});
   const idempotencyKey=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId)?submissionId:null;
