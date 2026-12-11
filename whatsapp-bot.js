@@ -17,11 +17,11 @@ module.exports=function registerWhatsAppBot({
  const CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
  let workerRunning=false,workerTimer=null;
 
+ const crypto=require('node:crypto');
  function safeEqual(left,right){
   const a=Buffer.from(String(left||'')),b=Buffer.from(String(right||''));
   return a.length===b.length&&a.length>0&&crypto.timingSafeEqual(a,b);
  }
- const crypto=require('node:crypto');
  function phoneHash(phone){
   return crypto.createHmac('sha256',String(hashSecret||'')).update('acc-wa-phone:'+String(phone)).digest('hex');
  }
@@ -71,8 +71,7 @@ module.exports=function registerWhatsAppBot({
  }
  async function sendText(phone,phoneHashValue,text){
   const message=clean(text,3800);
-  try{return await graphSend(phone,{messaging_product:'whatsapp',recipient_type:'individual',to:phone,type:'text',text:{preview_url:false,body:message}},phoneHashValue);}
-  catch(error){console.error('[WhatsApp send]',clean(error.message,220));return{sent:false,error:clean(error.message,220)};}
+  return graphSend(phone,{messaging_product:'whatsapp',recipient_type:'individual',to:phone,type:'text',text:{preview_url:false,body:message}},phoneHashValue);
  }
  async function sendButtons(phone,phoneHashValue,body,buttons){
   const selected=buttons.slice(0,3).map(item=>({type:'reply',reply:{id:item.id,title:item.title.slice(0,20)}}));
@@ -90,10 +89,10 @@ module.exports=function registerWhatsAppBot({
    [{id:'file',title:'File a complaint'},{id:'track',title:'Track a complaint'},{id:'human',title:'Human assistance'}]
   );
  }
- async function loadConversation(phone,hash,messageId){
+ async function loadConversation(phone,hash,messageId,timestamp){
   const inserted=await pool.query(
-   'INSERT INTO whatsapp_conversations(phone_hash,phone_enc,state_enc,last_inbound_at,last_message_id) VALUES($1,$2,$3,NOW(),$4) ON CONFLICT(phone_hash) DO UPDATE SET phone_enc=EXCLUDED.phone_enc,last_inbound_at=NOW(),last_message_id=EXCLUDED.last_message_id,status='active',updated_at=NOW() RETURNING phone_hash,phone_enc,state_enc,last_inbound_at,status',
-   [hash,enc({phone}),enc({step:'menu'}),messageId]
+   "INSERT INTO whatsapp_conversations(phone_hash,phone_enc,state_enc,last_inbound_at,last_message_id) VALUES($1,$2,$3,to_timestamp($4),$5) ON CONFLICT(phone_hash) DO UPDATE SET phone_enc=EXCLUDED.phone_enc,last_inbound_at=GREATEST(whatsapp_conversations.last_inbound_at,EXCLUDED.last_inbound_at),last_message_id=EXCLUDED.last_message_id,status='active',updated_at=NOW() RETURNING phone_hash,phone_enc,state_enc,last_inbound_at,status",
+   [hash,enc({phone}),enc({step:'menu'}),Math.max(1,Number(timestamp)||Math.floor(Date.now()/1000)),messageId]
   );
   const row=inserted.rows[0];
   let state={step:'menu'};
