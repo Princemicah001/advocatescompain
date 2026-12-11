@@ -1,14 +1,5 @@
 module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,audit,sendCaseEmail,enc,dec,askGroq,parseModelJson,aiProcessingAllowed=()=>true}){
- const PRIORITIES=['Low','Normal','High','Urgent'];
- const ALLOWED_TRANSITIONS={
-  'Received':['Under review'],
-  'Under review':['Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],
-  'Awaiting response':['Under review','Investigation','ADR review','Tribunal referral','Resolved','Closed'],
-  'Investigation':['Under review','Awaiting response','ADR review','Tribunal referral','Resolved','Closed'],
-  'ADR review':['Under review','Investigation','Tribunal referral','Resolved','Closed'],
-  'Tribunal referral':['Investigation','Resolved','Closed'],
-  'Resolved':['Closed'],'Closed':[]
- };
+
  const WORKFLOW_TASKS={
   'Received':[
    ['Completeness and jurisdiction review','Check required filing particulars and identify jurisdictional questions.','intake'],
@@ -22,7 +13,6 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
   'Tribunal referral':[['Prepare referral checklist','Verify jurisdiction, procedural prerequisites, evidence bundle and authorised approval.','referral']]
  };
  function workflowStage(status){return status==='Received'?'Intake':status==='Under review'?'Preliminary review':status==='Awaiting response'?'Response':status==='Investigation'?'Investigation':status==='ADR review'?'ADR':status==='Tribunal referral'?'Tribunal':status;}
- function officeForWorkflowStage(status){return status==='Received'?'Registry & Intake':status==='ADR review'?'IHADR':status==='Tribunal referral'?'Prosecution':['Resolved','Closed','Withdrawn'].includes(status)?'Commission':'Review & Investigations';}
  async function ensureStageTasks(caseId,status,actorId=null,db=pool){
   for(const [title,description,type] of (WORKFLOW_TASKS[status]||[])){
    await db.query("INSERT INTO case_tasks(case_id,title,description,task_type,stage,priority,created_by,assigned_to) SELECT $1,$2,$3,$4,$5,'Normal',$6,c.assigned_to FROM cases c WHERE c.id=$1 AND NOT EXISTS (SELECT 1 FROM case_tasks WHERE case_id=$1 AND title=$2 AND status NOT IN ('Completed','Cancelled'))",[caseId,title,description,type,workflowStage(status),actorId]);
@@ -181,5 +171,5 @@ app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
  });
 
  app.get('/api/staff/legal/research/history',auth,async(req,res)=>{const supervisor=['admin','reviewer'].includes(req.user.role),r=await pool.query('SELECT id,query,source_manifest,created_at FROM legal_research_runs '+(supervisor?'':'WHERE actor_id=$1 ')+'ORDER BY created_at DESC LIMIT 30',supervisor?[]:[req.user.id]);res.setHeader('Cache-Control','no-store, private');res.json({runs:r.rows});});
- return{ALLOWED_TRANSITIONS,ensureStageTasks,operationalScores,startTaskReminderWorker};
+ return{ensureStageTasks,operationalScores,startTaskReminderWorker};
 };
