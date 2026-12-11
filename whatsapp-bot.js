@@ -129,27 +129,140 @@ module.exports=function registerWhatsAppBot({
    '\n\nThis is a summary of recorded public information only. It is not a finding on the complaint. Keep your reference private.\nDetailed tracking: '+publicUrl+'/track';
   await sendText(phone,hash,response);
  }
- function faqAnswer(text){
+ function detectLanguage(value,current='en'){
+  const input=String(value||'').toLowerCase();
+  if(/\b(kiswahili|swahili|kisw|swa)\b/.test(input))return'sw';
+  if(/\b(english|ingereza)\b/.test(input))return'en';
+  if(/\b(habari|tafadhali|naomba|nisaidie|malalamiko|wakili|gharama|bure|ninaweza|imepokelewa|fuatilia|sheria|tume|nimefungua|nifanye|asante|ndiyo|hapana|sijui|kwani|kwa nini|lini|wapi)\b/.test(input))return'sw';
+  return current==='sw'?'sw':'en';
+ }
+ function detectTone(value,current='standard'){
+  const input=String(value||'').toLowerCase();
+  if(/\b(brief|short|quick|fupi|kwa kifupi)\b/.test(input))return'brief';
+  if(/\b(detail|detailed|explain|explain more|kwa undani|fafanua)\b/.test(input))return'detailed';
+  return current;
+ }
+ const OFFICIAL_LINKS={
+  faqs:'https://acc.go.ke/faqs',
+  procedure:'https://acc.go.ke/complaints-procedure',
+  law:'https://kenyalaw.org/akn/ke/act/1989/18/eng@2024-04-26',
+  lsk:'https://online.lsk.or.ke/',
+  jams:'https://jams.court.go.ke/verify-certificate',
+  ekrl:'https://new.kenyalaw.org/'
+ };
+ function faqAnswer(text,language='en',tone='standard'){
   const q=String(text||'').toLowerCase();
-  if(/\b(what|which).{0,30}(commission|acc|complaint)|jurisdiction|scope|handle/.test(q)){
-   return'The Commission receives and considers complaints relating to advocates. The Commission process may include review, requests for information, investigation, reconciliation or referral where applicable. The Commission decides the appropriate procedural steps; this chatbot does not decide whether an advocate has committed misconduct.';
+  const entries=[
+   {re:/\b(who|what).{0,30}(acc|commission)|mandate|jurisdiction|tume|majukumu|kazi ya tume|acc ni nini/,
+    en:'The Advocates Complaints Commission is a department under the Office of the Attorney General and Department of Justice. Under section 53 of the Advocates Act, it receives and considers complaints about the conduct of an advocate, an advocates’ firm, or their members or employees. It assesses the complaint and evidence, then determines the appropriate next process. A complaint is an allegation, not proof of misconduct.',
+    sw:'Tume ya Malalamiko dhidi ya Mawakili (ACC) ni idara chini ya Ofisi ya Mwanasheria Mkuu wa Serikali. Chini ya kifungu cha 53 cha Advocates Act, hupokea na kuzingatia malalamiko kuhusu mwenendo wa wakili, kampuni ya mawakili au wafanyakazi wake. Tume huchunguza taarifa na ushahidi na kuamua hatua inayofaa. Malalamiko ni madai, si uthibitisho kwamba kosa limetendeka.',
+    url:OFFICIAL_LINKS.law},
+   {re:/\b(fee|fees|cost|charge|pay|payment|how much|gharama|malipo|bei|ni bure|bure)\b/,
+    en:'ACC says its complaint services are free of charge. Do not pay anyone claiming to sell an ACC filing or tracking service. Advocate-client fees are a separate issue and may be governed by the Advocates Remuneration Order, a written retainer or taxation by a court.',
+    sw:'Huduma za kuwasilisha malalamiko katika ACC ni za bure. Usimlipe mtu yeyote anayesema anauza huduma ya kufungua au kufuatilia malalamiko ya ACC. Ada ambazo wakili alimtoza mteja ni suala tofauti na zinaweza kusimamiwa na Advocates Remuneration Order, mkataba wa maandishi au taxation ya mahakama.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/who can|who may|any person|authori[sz]ed person|nani anaweza|ni nani.*malalamiko|kwa niaba/,
+    en:'Any person may lodge a complaint against an advocate. An authorised person may lodge it on another person’s behalf; the ACC procedure says an authorisation letter should accompany that filing. Special estate cases may require the appropriate letters of administration.',
+    sw:'Mtu yeyote anaweza kuwasilisha malalamiko dhidi ya wakili. Mtu aliyeidhinishwa anaweza kuwasilisha kwa niaba ya mwingine; utaratibu wa ACC unasema barua ya idhini iambatishwe. Katika masuala ya mirathi, nyaraka husika za usimamizi wa mirathi zinaweza kuhitajika.',
+    url:OFFICIAL_LINKS.procedure},
+   {re:/misconduct|examples|what can i complain|types of complaint|malconduct|makosa|mifano|malalamiko gani|kosa gani/,
+    en:'Examples listed by ACC include withholding or failing to account for client funds, overcharging or undercutting, failing to keep a client informed, ignoring correspondence, dishonouring a professional undertaking, conflicts of interest, mixing client money with office or personal funds, and failing to release a client’s file after instructions are withdrawn and required payments are made. The Commission assesses each complaint on its facts and evidence.',
+    sw:'Mifano iliyoorodheshwa na ACC ni pamoja na kushikilia au kutotoa hesabu ya fedha za mteja, kutoza ada kupita kiasi, kutomjulisha mteja maendeleo ya kesi, kutokujibu mawasiliano, kutotimiza undertaking ya kitaaluma, mgongano wa maslahi, kuchanganya fedha za mteja na fedha za ofisi au binafsi, na kushindwa kutoa jalada la mteja baada ya maelekezo kuondolewa na malipo husika kufanywa. ACC hutathmini kila malalamiko kulingana na ukweli na ushahidi wake.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/document|evidence|attach|supporting|what should i submit|nyaraka|ushahidi|viambatisho|niambatishe/,
+    en:'Useful supporting records may include identification documents, an authorisation letter where relevant, instruction notes, payment receipts or statements, correspondence with the advocate, contracts, title documents and court records. Submit identity documents and files through the secure web portal, not this WhatsApp chat. Keep originals and send copies only.',
+    sw:'Nyaraka zinazoweza kusaidia ni pamoja na kitambulisho, barua ya idhini inapohitajika, maelekezo uliyompa wakili, risiti au taarifa za malipo, mawasiliano na wakili, mikataba, hati za umiliki na nyaraka za mahakama. Tuma vitambulisho na mafaili kupitia tovuti salama ya ACC, si kwenye WhatsApp hii. Hifadhi nyaraka asili na utume nakala.',
+    url:OFFICIAL_LINKS.procedure},
+   {re:/timeline|how long|when.*handled|days|time.*complaint|muda|siku ngapi|itachukua muda gani|lini.*malalamiko/,
+    en:'ACC’s published FAQ lists service-charter periods of 7 days for file opening, 30 days for preliminary inquiry and 90 days for forwarding a complaint to the Disciplinary Committee where appropriate. Investigation, IHADR and prosecution stages are described as continuous because they involve other parties and scheduling. These are service-charter guide periods, not a promise of an outcome date for an individual case.',
+    sw:'FAQ rasmi ya ACC inaonyesha muda wa mwongozo wa huduma: siku 7 za kufungua jalada, siku 30 za uchunguzi wa awali na siku 90 za kupeleka malalamiko kwa Kamati ya Nidhamu inapofaa. Uchunguzi, IHADR na uendeshaji wa shauri vinaelezwa kuwa endelevu kwa sababu vinahusisha wahusika wengine na ratiba. Haya ni makadirio ya mwongozo wa huduma, si ahadi ya tarehe ya kumalizika kwa kesi yako.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/process|procedure|what happens|next step|how does.*work|hatua|utaratibu|mchakato|baada ya kufungua/,
+    en:'The published ACC process starts with Registry receiving and opening the complaint. Review and Investigation examines the complaint and supporting records. Where appropriate, the advocate is asked for an explanation and investigations continue. The matter may then be referred to IHADR for a possible settlement process or to the Prosecution Division. The actual route depends on the complaint and evidence; the chatbot cannot decide it.',
+    sw:'Utaratibu uliochapishwa wa ACC huanza na Registry kupokea na kufungua jalada. Idara ya Review and Investigation huchunguza malalamiko na nyaraka. Inapofaa, wakili huombwa kutoa maelezo na uchunguzi huendelea. Baadaye suala linaweza kupelekwa IHADR kwa uwezekano wa suluhu au Prosecution Division. Njia halisi hutegemea malalamiko na ushahidi; chatbot haiwezi kuamua njia hiyo.',
+    url:OFFICIAL_LINKS.procedure},
+   {re:/fee.*advocate|advocate.*fee|overcharg|remuneration|bill of costs|taxation|ada ya wakili|wakili.*ada/,
+    en:'The ACC FAQ says advocates’ fees may be regulated by the Advocates Remuneration Order, a written fee agreement or a court’s taxation of a bill of costs. Whether a particular bill is excessive depends on the work, agreement and applicable scale; the chatbot cannot determine that from a short message.',
+    sw:'FAQ ya ACC inaeleza kuwa ada za mawakili zinaweza kusimamiwa na Advocates Remuneration Order, makubaliano ya ada yaliyoandikwa au taxation ya bill of costs na mahakama. Ikiwa bili fulani ni kubwa kupita kiasi hutegemea kazi iliyofanywa, makubaliano na kiwango kinachotumika; chatbot haiwezi kuamua hilo kwa ujumbe mfupi.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/proof.*relationship|client.*relationship|retainer|instruction notes|how.*prove.*client|uthibitisho.*uhusiano|nilikuwa mteja/,
+    en:'If there is no instruction note or receipt, ACC’s FAQ says documents or pleadings prepared and filed by the advocate, and evidence that the advocate represented the client in court, may also help show an advocate-client relationship. The Commission assesses the material submitted.',
+    sw:'Ikiwa hakuna instruction note au risiti, FAQ ya ACC inaeleza kuwa nyaraka au pleadings zilizoandaliwa na kuwasilishwa na wakili, pamoja na ushahidi wa uwakilishi wake mahakamani, zinaweza kusaidia kuonyesha uhusiano wa wakili na mteja. Tume hutathmini nyaraka zilizowasilishwa.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/dismiss|reject|rejected|why.*complaint|malalamiko.*kataliwa|kukataliwa|imekataliwa/,
+    en:'ACC’s FAQ says a complaint may be rejected if it lacks substance or does not disclose professional misconduct, does not establish an advocate-client relationship, is not about an advocate/firm/employee, lacks essential supporting evidence, falls outside ACC’s mandate, or is better remedied through the courts. The Commission makes that assessment, not this chatbot.',
+    sw:'FAQ ya ACC inaeleza kuwa malalamiko yanaweza kukataliwa ikiwa hayana msingi au hayaonyeshi utovu wa nidhamu wa kitaaluma, hayathibitishi uhusiano wa wakili na mteja, hayamhusu wakili/kampuni/wafanyakazi wake, hayana ushahidi muhimu, yako nje ya mamlaka ya ACC au suluhu sahihi zaidi ni mahakamani. Tathmini hiyo hufanywa na Tume, si chatbot.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/i?had?r|mediation|reconciliation|settlement|must.*attend|represent.*ihadr|suluhu|upatanishi|kupatanishwa/,
+    en:'ACC’s published IHADR information says parties are invited when a matter is referred to that division. The session identifies issues and may lead to a settlement agreement. ACC’s FAQ says the complainant and advocate must attend the IHADR session personally; either may also be represented by an advocate, but representation is not compulsory.',
+    sw:'Taarifa za IHADR za ACC zinaeleza kuwa wahusika hualikwa baada ya suala kupelekwa katika idara hiyo. Kikao hutambua masuala yanayohusika na kinaweza kuzaa makubaliano ya suluhu. FAQ ya ACC inasema mlalamikaji na wakili wanapaswa kuhudhuria kikao wenyewe; wanaweza pia kuwa na mawakili wa kuwawakilisha, lakini uwakilishi si lazima.',
+    url:'https://acc.go.ke/alternative-dispute-resolution'},
+   {re:/appeal|review.*decision|dissatisfied|ruling|decision.*tribunal|rufaa|sijaridhika/,
+    en:'ACC’s FAQ states that a person dissatisfied with a Disciplinary Committee/Tribunal decision may apply for review of the judgment or sentence, or appeal to the High Court. Time limits and procedure depend on the applicable law and decision; obtain independent legal advice on a specific deadline.',
+    sw:'FAQ ya ACC inaeleza kuwa mtu asiyeridhika na uamuzi wa Disciplinary Committee/Tribunal anaweza kuomba mapitio ya hukumu au adhabu, au kukata rufaa katika High Court. Muda na utaratibu hutegemea sheria na uamuzi husika; pata ushauri huru wa kisheria kuhusu tarehe ya mwisho.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/state counsel|judge|magistrate|court staff|police|not handled|haihusiki|mahakama|hakimu|jaji/,
+    en:'ACC’s published Complaints Procedure says it does not handle complaints about State Counsel, court staff, judges or magistrates. The appropriate complaint route depends on the person and conduct involved; ACC’s official procedure page explains this limitation.',
+    sw:'Utaratibu rasmi wa ACC unasema kuwa haishughulikii malalamiko kuhusu State Counsel, wafanyakazi wa mahakama, majaji au mahakimu. Njia sahihi ya malalamiko hutegemea mtu na mwenendo unaolalamikiwa; ukurasa rasmi wa utaratibu wa ACC unaeleza mipaka hii.',
+    url:OFFICIAL_LINKS.procedure},
+   {re:/legal advice|advise me|what should i do|recommend.*lawyer|ushauri wa kisheria|niambie nifanye nini/,
+    en:'I can explain ACC’s published process and legislation, help you prepare a complaint and show official verification routes. I cannot act as your lawyer, assess your full legal position or recommend a legal strategy. For advice on your specific rights or deadlines, speak to an independent qualified advocate.',
+    sw:'Naweza kueleza utaratibu na sheria zilizochapishwa za ACC, kukusaidia kuandaa malalamiko na kukuonyesha njia rasmi za kuthibitisha wakili. Siwezi kuwa wakili wako, kutathmini hali yako yote ya kisheria au kupendekeza mkakati wa kesi. Kwa ushauri kuhusu haki au muda maalum, zungumza na wakili huru aliyehitimu.',
+    url:OFFICIAL_LINKS.faqs},
+   {re:/law|section|act|statute|kifungu|sheria|advocates act/,
+    en:'The principal statutory foundation is section 53 of the Advocates Act (Cap. 16), which establishes the Complaints Commission and sets out its role in receiving and considering complaints. Section 60(1) addresses professional misconduct for disciplinary complaints. The exact application depends on the facts and the current legislation.',
+    sw:'Msingi mkuu wa kisheria ni kifungu cha 53 cha Advocates Act (Cap. 16), kinachoanzisha Complaints Commission na kueleza jukumu lake la kupokea na kuzingatia malalamiko. Kifungu cha 60(1) kinahusu utovu wa nidhamu wa kitaaluma kwa malalamiko ya kinidhamu. Matumizi halisi hutegemea ukweli wa suala na sheria inayotumika sasa.',
+    url:OFFICIAL_LINKS.law}
+  ];
+  const match=entries.find(item=>item.re.test(q));
+  if(!match)return null;
+  const answer=language==='sw'?match.sw:match.en;
+  return answer+(tone==='brief'?'':'\nOfficial source: '+match.url);
+ }
+ async function searchVerifiedLaw(question){
+  const terms=clean(question,300).replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(x=>x.length>2&&!/^(the|and|for|from|what|which|does|about|with|that|have|this|kwa|gani|nipe|nini|yake|hiyo|hili)$/i.test(x)).slice(0,9);
+  if(!terms.length)return[];
+  try{
+   const query=terms.join(' ');
+   const found=await pool.query(
+    "SELECT title,citation,source_url,source_text,version_label FROM legal_sources WHERE verification_status='Verified' AND (effective_from IS NULL OR effective_from<=CURRENT_DATE) AND (effective_to IS NULL OR effective_to>=CURRENT_DATE) AND to_tsvector('english',COALESCE(search_text,'')) @@ plainto_tsquery('english',$1) ORDER BY ts_rank(to_tsvector('english',COALESCE(search_text,'')),plainto_tsquery('english',$1)) DESC,verified_at DESC LIMIT 2",
+    [query]
+   );
+   return found.rows;
+  }catch(error){console.error('[WhatsApp legal search]',clean(error.message,180));return[];}
+ }
+ function extractSourceSnippet(source,question){
+  const text=String(source.source_text||'').replace(/\s+/g,' ').trim();
+  const terms=clean(question,300).toLowerCase().split(/\s+/).filter(x=>x.length>3);
+  let pos=-1;for(const term of terms){pos=text.toLowerCase().indexOf(term);if(pos>=0)break;}
+  const start=Math.max(0,(pos>=0?pos:0)-180);
+  return (start? '…':'')+text.slice(start,start+850)+(start+850<text.length?'…':'');
+ }
+ async function answerQuestion(question,state){
+  const language=state.language||'en',tone=state.tone||'standard';
+  const faq=faqAnswer(question,language,tone);
+  if(faq)return faq;
+  const sources=await searchVerifiedLaw(question);
+  if(sources.length){
+   return (language==='sw'?'Nimepata chanzo cha kisheria kilichothibitishwa katika mfumo:':'I found these verified legal sources in the ACC knowledge base:')+
+    '\n\n'+sources.map(source=>source.title+' — '+source.citation+'\n'+extractSourceSnippet(source,question)+'\n'+source.source_url).join('\n\n')+
+    '\n\n'+(language==='sw'?'Dondoo hili ni la taarifa tu; soma chanzo kizima na pata ushauri huru kwa matumizi ya kesi yako.':'These are source excerpts for information only. Read the full authority and obtain independent advice for your particular case.');
   }
-  if(/how (long|much time)|timeline|deadline|when.*finish/.test(q)){
-   return'The time required depends on the issues, records and procedural steps in the particular matter. This service does not invent or promise a completion deadline. Use your reference to check published progress updates.';
+  const enabled=process.env.WHATSAPP_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY&&typeof askGroq==='function'&&aiProcessingAllowed();
+  if(enabled&&state.ai_consent===true){
+   const safeQuestion=clean(question,1200)
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email redacted]')
+    .replace(/\b(?:\+?254|0)[17]\d{8}\b/g,'[phone redacted]')
+    .replace(/\b\d{7,9}\b/g,'[number redacted]');
+   const response=await askGroq([
+    {role:'system',content:'You are the ACC public information assistant. Be professional, respectful, empathetic and adapt to the user’s language and requested level of detail. You are not a lawyer and must not give personalised legal advice, determine liability, predict outcomes or invent deadlines. Answer only from the verified source material supplied in the user message. If it does not answer the question, say that the official source material available to you does not establish the answer and offer the official ACC contact route. Preserve the source citations and distinguish statutory text from ACC service-charter guidance. Allegations are not findings.'},
+    {role:'user',content:'Question: '+safeQuestion+'\nPreferred language: '+language+'\nPreferred answer style: '+tone+'\nVerified source material:\n'+sources.map(item=>item.title+' — '+item.citation+'\n'+String(item.source_text||'').slice(0,6000)+'\n'+item.source_url).join('\n\n')}
+   ],false,{maxTokens:450,temperature:.15,timeoutMs:9000});
+   if(response)return clean(response,2600);
   }
-  if(/document|evidence|attach|upload|id number|national id|passport/.test(q)){
-   return'Please do not send identity-card numbers, passport numbers, bank details or evidence documents in this chat. Use the secure complaint portal to provide identity particulars and upload supporting documents: '+publicUrl+'/';
-  }
-  if(/legal advice|advise me|what should i do|represent/.test(q)){
-   return'This chatbot provides administrative information and filing assistance, not legal advice or legal representation. It cannot assess the merits of a dispute or determine an advocate’s liability. For personal legal advice, consult an independent qualified advocate.';
-  }
-  if(/fee|cost|charge|payment/.test(q)){
-   return'This chatbot does not collect payments or charge a filing fee. Please verify any payment instruction directly with the Commission through its published official contact channels. Do not send money or payment credentials to this bot.';
-  }
-  if(/privacy|data|secure|personal information/.test(q)){
-   return'Information you submit through this WhatsApp service is transmitted through Meta’s WhatsApp Business Platform and saved in the ACC case system where needed to handle your request. The system encrypts saved complaint and conversation details. Do not send ID numbers, passwords, PINs, bank credentials or documents in this chat. You may use the web portal for secure document submission.';
-  }
-  return null;
+  return language==='sw'
+   ?'Sina chanzo rasmi kilichothibitishwa kinachojibu swali hilo kwa uhakika. Unaweza kusoma FAQ na utaratibu rasmi wa ACC, au kuomba msaada wa afisa. FAQ: '+OFFICIAL_LINKS.faqs+' | Utaratibu: '+OFFICIAL_LINKS.procedure
+   :'I do not have a verified official source that answers that question reliably. You can check the official ACC FAQ and complaints procedure, or request assistance from a Commission officer. FAQ: '+OFFICIAL_LINKS.faqs+' | Procedure: '+OFFICIAL_LINKS.procedure;
  }
  async function queueHandoff(phone,hash,message,profileName,sourceMessageId){
   let caseId=null,reference=null;
