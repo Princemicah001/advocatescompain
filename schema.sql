@@ -1005,6 +1005,12 @@ ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_by UUID REFERENCE
 ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
 ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS verification_note_enc TEXT;
 
+-- Respondent identity confirmation captured during complaint intake.
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS advocate_p105_number TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS advocate_identity_status TEXT NOT NULL DEFAULT 'Not checked';
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS advocate_identity_source TEXT NOT NULL DEFAULT 'Public portal';
+CREATE INDEX IF NOT EXISTS cases_advocate_p105_idx ON cases(advocate_p105_number) WHERE advocate_p105_number IS NOT NULL;
+
 -- WhatsApp Cloud API: only message events and conversational state needed for service delivery
 -- are retained; message payloads, phone numbers, drafts and handoff content are AES-GCM encrypted.
 CREATE TABLE IF NOT EXISTS whatsapp_conversations (
