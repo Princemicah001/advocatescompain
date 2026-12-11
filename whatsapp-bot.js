@@ -261,9 +261,7 @@ module.exports=function registerWhatsAppBot({
    ],false,{maxTokens:450,temperature:.15,timeoutMs:9000});
    if(response)return clean(response,2600);
   }
-  return language==='sw'
-   ?'Sina chanzo rasmi kilichothibitishwa kinachojibu swali hilo kwa uhakika. Unaweza kusoma FAQ na utaratibu rasmi wa ACC, au kuomba msaada wa afisa. FAQ: '+OFFICIAL_LINKS.faqs+' | Utaratibu: '+OFFICIAL_LINKS.procedure
-   :'I do not have a verified official source that answers that question reliably. You can check the official ACC FAQ and complaints procedure, or request assistance from a Commission officer. FAQ: '+OFFICIAL_LINKS.faqs+' | Procedure: '+OFFICIAL_LINKS.procedure;
+  return null;
  }
  async function queueHandoff(phone,hash,message,profileName,sourceMessageId){
   let caseId=null,reference=null;
@@ -384,13 +382,15 @@ module.exports=function registerWhatsAppBot({
   const sw=state.language==='sw',aiEnabled=process.env.WHATSAPP_AI_ENABLED==='true'&&!!process.env.GROQ_API_KEY&&typeof askGroq==='function'&&aiProcessingAllowed();
   const send=body=>sendText(phone,hash,body);
   const askQuestion=async question=>{
-   const answer=await answerQuestion(question,state);
+   const previousStep=state.step,answer=await answerQuestion(question,state);
    if(answer){await send(answer);return true;}
    if(aiEnabled&&!state.ai_consent){
+    if(previousStep!=='menu'&&previousStep!=='chat')state.resumeStep=previousStep;
+    else if(previousStep==='chat')state.resumeStep='chat';
     state.pendingQuestion=clean(question,1200);state.step='ai_consent';await saveConversation(hash,state);
     await send(sw
-     ?'Sina jibu katika vyanzo vilivyothibitishwa nilivyonavyo. Naweza kutumia AI kujibu kwa lugha na mtindo unaokufaa. Swali lako litatumwa kwa mtoa huduma wa AI baada ya kufichwa taarifa za kawaida za mawasiliano. Taarifa za kesi au vitambulisho hazitatumwa kwa hiari. Jibu AGREE AI kuruhusu, au SOURCES kupata majibu kutoka vyanzo rasmi pekee.'
-     :'I could not find an answer in the verified sources available to me. I can use the optional AI assistant to prepare a more conversational response. Your question will be redacted for common contact details before it is sent to the AI provider. No identity documents are sent. Reply AGREE AI to opt in, or SOURCES to use official-source answers only.');
+     ?'Sina jibu katika vyanzo vilivyothibitishwa nilivyonavyo. Naweza kutumia AI kujibu kwa lugha na mtindo unaokufaa. Swali lako litatumwa kwa mtoa huduma wa AI baada ya kufichwa taarifa za kawaida za mawasiliano. Jibu AGREE AI kuruhusu, au SOURCES kupata majibu kutoka vyanzo rasmi pekee.'
+     :'I could not find an answer in the verified sources available to me. I can use the optional AI assistant to prepare a more conversational response. Your question will be redacted for common contact details before it is sent to the AI provider. Reply AGREE AI to opt in, or SOURCES to use official-source answers only.');
     return true;
    }
    await send(sw
@@ -426,21 +426,30 @@ module.exports=function registerWhatsAppBot({
    if(state.step!=='menu')state.resumeStep=state.step;
    state.step='menu';await saveConversation(hash,state,'active');await sendMenu(phone,hash,state.language);return;
   }
+  if(lower==='ai off'||lower==='ai stop'){
+   state.ai_consent=false;state.ai_consent_revoked_at=new Date().toISOString();await saveConversation(hash,state);
+   await send(sw?'Matumizi ya AI yamezimwa kwa mazungumzo haya.':'AI assistance has been turned off for this conversation.');return;
+  }
   if(state.step==='ai_consent'){
+   if(['menu','cancel','stop'].includes(lower)){
+    const resume=state.resumeStep;state.step=resume||'menu';state.resumeStep=null;state.pendingQuestion=null;await saveConversation(hash,state);
+    await send(state.step==='menu'?(sw?'Nimerudi kwenye menyu.':'Returned to the menu.'):nextPrompt(state.step,state.language));return;
+   }
    if(['agree ai','ai yes','agree','ndiyo'].includes(lower)){
     state.ai_consent=true;state.ai_consent_at=new Date().toISOString();
-    const pending=state.pendingQuestion;state.pendingQuestion=null;state.step='chat';await saveConversation(hash,state);
+    const pending=state.pendingQuestion,resume=state.resumeStep||'chat';state.pendingQuestion=null;state.resumeStep=null;state.step=resume;await saveConversation(hash,state);
     if(pending){
      const answer=await answerQuestion(pending,state);
-     await send(answer|| (sw?'Sina jibu lililothibitishwa kwa swali hilo.':'I do not have a verified answer for that question.'));
+     await send(answer||(sw?'Sina jibu lililothibitishwa kwa swali hilo.':'I do not have a verified answer for that question.'));
     }else await send(sw?'Idhini imerekodiwa. Uliza swali lako.':'Consent recorded. Ask your question.');
     return;
    }
    if(['sources','no','hapana'].includes(lower)){
-    state.ai_consent=false;const pending=state.pendingQuestion;state.pendingQuestion=null;state.step='chat';await saveConversation(hash,state);
+    state.ai_consent=false;const pending=state.pendingQuestion,resume=state.resumeStep||'chat';state.pendingQuestion=null;state.resumeStep=null;state.step=resume;await saveConversation(hash,state);
     if(pending){
      const staticAnswer=faqAnswer(pending,state.language,state.tone),sources=staticAnswer?null:await searchVerifiedLaw(pending);
-     await send(staticAnswer||(sources.length?sources.map(x=>x.title+' — '+x.citation+'\n'+extractSourceSnippet(x,pending)+'\n'+x.source_url).join('\n\n'):(sw?'Hakuna chanzo kilichothibitishwa cha jibu hilo.':'No verified source is available for that question.')));
+     const answer=staticAnswer||(sources&&sources.length?sources.map(x=>x.title+' — '+x.citation+'\n'+extractSourceSnippet(x,pending)+'\n'+x.source_url).join('\n\n'):(sw?'Hakuna chanzo kilichothibitishwa cha jibu hilo.':'No verified source is available for that question.'));
+     await send(answer);
     }else await send(sw?'Sawa. Nitatumia vyanzo rasmi pekee.':'Understood. I will use official sources only.');
     return;
    }
@@ -481,16 +490,14 @@ module.exports=function registerWhatsAppBot({
     state.step='handoff_message';await saveConversation(hash,state);
     await send(sw?'Eleza kwa ufupi msaada unaohitaji. Weka rejea ya malalamiko ikiwa unayo. Usitume nambari za kitambulisho, PIN, nywila, taarifa za malipo au nyaraka.':'Please briefly describe the assistance you need. Include a complaint reference if you have one. Do not send ID numbers, passwords, payment credentials or documents.');return;
    }
-   const response=await answerQuestion(message,state);
-   if(response){await send(response);return;}
-   await sendMenu(phone,hash,state.language);return;
+   await askQuestion(message);return;
   }
 
   const questionLike=/\?/.test(message)||/\b(what|why|how|who|when|where|can i|does|is it|what is|explain|sheria|kwa nini|nini|lini|wapi|inawezekana|naweza|je)\b/i.test(message);
-  const knownAnswer=faqAnswer(message,state.language,state.tone);
-  if(questionLike&&knownAnswer){
-   await saveConversation(hash,state);
-   await send(knownAnswer+'\n\n'+nextPrompt(state.step,state.language));return;
+  if(questionLike){
+   await askQuestion(message);
+   if(state.step!=='ai_consent'&&state.step!=='menu'&&state.step!=='chat')await send(nextPrompt(state.step,state.language));
+   return;
   }
   if(!state.data)state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:true,whatsapp_language:state.language};
   if(state.step==='consent'){
