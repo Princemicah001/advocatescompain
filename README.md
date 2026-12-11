@@ -3,12 +3,14 @@
 An AI-assisted case-management prototype for the Advocates Complaints Commission challenge. This repository builds on the existing ACC-01 public complaint experience and adds a Node.js/Express API, PostgreSQL case records, Groq-powered intake classification, public tracking/statistics, and a protected staff workspace.
 
 > **Prototype notice:** This is a hackathon prototype, not an official Commission deployment. Confirm institutional authority, approved branding, legal workflow, retention periods and operational procedures before production use.
+>
+> **Technical documentation and source-based readiness review:** [KISP × GDSAI technical documentation](docs/KISP-GDSAI-TECHNICAL-DOCUMENTATION.md).
 
 ## Product capabilities
 
 ### Public access
 - Guided, mobile-first ACC-01 complaint form with conditional sections and browser-side draft saving.
-- Optional two-sided ID capture with rear camera, supported-device flashlight, in-browser image compression and transient Groq Qwen 3.8 vision extraction. ID images are not stored by this application; explicit consent is required before sending them to Groq.
+- Optional two-sided ID capture with rear camera, supported-device flashlight, in-browser image compression and local Tesseract.js OCR. The ID-extraction endpoint processes images in memory and does not store them; OCR suggestions must be checked against the original and are not identity verification.
 - Transactional complaint submission, generated ACC reference and idempotent retry handling.
 - Optional neutral pending-complaint email notice to the advocate when an advocate email address is supplied; this is a notice, not a full complaint/evidence disclosure.
 - Dedicated private case-tracking portal at `/track`. The tracking reference identifies the complaint but does not unlock it by itself: the complainant must request and verify a six-digit code sent to the email address recorded on the complaint. Codes expire after 24 hours, are stored as hashes, have attempt/rate limits and are exchanged for a short-lived reference-bound session token. The portal shows submitted complaint particulars, respondent, recorded handling stage, evidence-file register, published activity and staff responses. Internal notes, private contact details and identity numbers are not exposed.
@@ -17,6 +19,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - Optional AI progress evaluation explains only the status and published activity visible in the tracking portal. The complainant must consent before case context is sent to Groq. The evaluation is encrypted at rest and is not a finding about delay, misconduct or the merits of the complaint.
 - Complainant email is required. The system sends an immediate receipt with the tracking reference and follow-up emails when staff change the case status, provided Resend API credentials and a verified sender are configured.
 - Aggregated public statistics for total intake, new submissions, processed/concluded cases, current matters and withdrawals. Synthetic demo records are included in totals and disclosed separately; no personal identities or complaint particulars are exposed.
+- Optional WhatsApp Cloud API assistance with English/Swahili guided complaint intake, public-information answers, phone-matched public tracking and a human-assistance handoff to the staff Operations workspace. The bot is text-centric; submit identity scans and evidence through the secure web portal. It does not directly query or certify the LSK register.
 - Public and staff reporting maps render all 47 Kenyan county boundaries from a locally served TopoJSON asset. County markers use geographic centroids and are sized by recorded complaint volume. Boundary source: DebunkTech Kenya Map (MIT licence).
 
 ### Case management
@@ -44,7 +47,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 
 ### Groq AI
 - Groq Chat Completions API for complaint category, priority and administrative triage recommendations. In production, all remote AI processing is blocked unless `AI_EXTERNAL_PROCESSING_APPROVED=true` is explicitly set after the controller has completed the DPIA, processor due diligence/contract, transfer assessment and institutional authorisation. The default is disabled.
-- Evidence image OCR uses local Tesseract.js. Optional remote ID image extraction uses Groq vision model `qwen/qwen3.8-27b` only when the complainant explicitly opts in and production external AI processing is approved.
+- Evidence image OCR and public ID-image extraction use local Tesseract.js in the current implementation. Remote Groq vision OCR is not currently wired into the runtime.
 - Officer-facing AI case brief and casework assistant, including a Kenyan legal issue-analysis mode that retrieves only human-verified legal-source records and constrains citations to those supplied sources.
 - Case-grounded AI casework assistant with five workflows: ask questions about a case, build an administrative action plan, review extracted evidence, build an event chronology, and draft neutral correspondence for officer approval.
 - The assistant uses the encrypted complaint record, recorded case events and available extracted evidence. It redacts contact details and common identity-number patterns before sending context to Groq, labels source references, and says when the file does not contain an answer.
@@ -74,7 +77,6 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
    - APP_ENCRYPTION_KEY (64 hexadecimal characters; generate with: openssl rand -hex 32)
    - ADMIN_EMAIL and a strong ADMIN_PASSWORD
    - GROQ_API_KEY and optionally GROQ_MODEL (optional for local/demo use)
-   - GROQ_VISION_MODEL only for optional remote ID image OCR
    - Keep AI_EXTERNAL_PROCESSING_APPROVED=false unless the production DPIA, processor due diligence/contract, international-transfer safeguards and institutional authorisation have been approved
 7. Start with: npm start
 
@@ -92,7 +94,7 @@ The server runs on port 3000 by default. The database schema is applied automati
 4. Build command: npm install
 5. Start command: npm start
 6. Add environment variables from .env.example. Use the Render internal database URL when the web service and database are in the same region.
-7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL and ADMIN_PASSWORD. Keep AI_EXTERNAL_PROCESSING_APPROVED=false until ACC/OAG has approved the DPIA, processor agreement, data-transfer safeguards and use of the selected AI provider. When approved, set it explicitly to true and configure GROQ_API_KEY. Optional vision/OCR settings: `GROQ_VISION_MODEL`, `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
+7. Set NODE_ENV=production, JWT_SECRET, APP_ENCRYPTION_KEY, ADMIN_EMAIL and ADMIN_PASSWORD. Keep AI_EXTERNAL_PROCESSING_APPROVED=false until ACC/OAG has approved the DPIA, processor agreement, data-transfer safeguards and use of the selected AI provider. When approved, set it explicitly to true and configure GROQ_API_KEY. Optional OCR settings: `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
 8. Add RESEND_API_KEY, RESEND_FROM_EMAIL, RESEND_FROM_NAME, PUBLIC_APP_URL and optionally COMMISSION_NOTIFICATION_EMAIL in Render. Set RESEND_FROM_EMAIL to a sender on the verified Resend domain, for example notifications@advocatescomplain.lexshub.xyz. Set COMMISSION_NOTIFICATION_EMAIL to the mailbox that should receive public escalations and withdrawal requests; when blank, ADMIN_EMAIL is used. The application calls Resend over HTTPS and does not use SMTP. Do not add a second SPF record; use the exact DNS records shown for the sending domain in Resend.
 9. Deploy and confirm /api/health returns database connected. AI may correctly report disabled while the production approval gate is false.
 
@@ -173,7 +175,7 @@ Staff endpoints require Authorization: Bearer <token>.
 
 This is a working foundation, not yet a production-ready case-management deployment:
 - Email receipts, status-change notices and advocate invitations use the Resend HTTPS API. A database-backed worker retries queued/failed deliveries with increasing delays and a configurable attempt limit. Administrators can inspect delivery states and manually retry exhausted failures. Each notification uses a stable Resend idempotency key to reduce duplicate sends on retries within Resend's 24-hour idempotency window; inspect older ambiguous retries in Resend before manually retrying. Advocate invitation mail requires an authenticated Resend sender and PUBLIC_APP_URL set to the public HTTPS application URL.
-- Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage. Evidence extraction runs in a background queue: PDF.js reads PDF text and Tesseract.js OCRs scanned pages locally; Mammoth extracts DOCX text; Groq Qwen 3.8 reads image evidence only when the user consents. Extracted text is encrypted at rest and visible only to authenticated staff.
+- Public filing accepts up to five PDF, JPG, PNG or DOCX evidence files (8 MB each). Files are encrypted with AES-256-GCM before storage. Evidence extraction runs in a background queue: PDF.js reads PDF text and Tesseract.js OCRs scanned pages and image files locally; Mammoth extracts DOCX text. Extracted text is encrypted at rest and visible only to authenticated staff.
 - Assignment recommendations rank active officers by recorded active-case load, open tasks, declared speciality and configured capacity. Assignment remains a human supervisor decision; the system does not autonomously allocate cases.
 - Intake creates administrative review tasks. Stage transitions create stage-specific tasks. Staff-set task due dates trigger email reminders 24 hours before due and once after becoming overdue. These are operational reminders, not statutory deadlines.
 - Operational case scores separately estimate urgency, complexity, intake completeness, evidence extraction readiness and processing risk. They are not credibility, liability or misconduct scores.
