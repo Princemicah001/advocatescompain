@@ -461,7 +461,7 @@ Use fictional data, a staging database and preconfigured accounts. Do not displa
 - Complete a DPIA and controller/processor assessment.
 - Approve the lawful basis, notices, consent wording, retention schedule and data-subject procedures.
 - Verify cross-border processing and transfer safeguards for Groq, Resend and Meta.
-- Add CSP, certificate-verified database TLS, upload quarantine and resource limits.
+- Implement and test CSP, upload quarantine/scanning and infrastructure-level resource limits. Certificate verification is now the default in code but still needs a successful managed-database runtime test.
 - Add independent penetration testing and database-backed/browser end-to-end tests.
 - Implement backup/restore drills and encryption-key recovery.
 - Establish incident response, monitoring and privileged access review.
@@ -477,7 +477,7 @@ Use fictional data, a staging database and preconfigured accounts. Do not displa
 
 ## 14. Follow-up source review and remediation (11 December 2026)
 
-This addendum records the follow-up inspection and repository changes made after the initial documentation commit. The latest reviewed source commit at the time of this addendum is `9d733a6c9c714c420c37fd85c106491463011c62`; the manual CI trigger was then added in commit `9558ea40f7252971d800a8cb2e99dbc5099c6722`.
+This addendum records the follow-up inspection and repository changes made after the initial documentation commit. The follow-up review continued through source/configuration commits `f271d4ec7935f38db3a3998ebf33f561dff585d0`, `7286ffbedfeaa84f0655c568c8315f39f0d80689` and `be467ab9fdf398b8aecef8e013ba886f8e33fc22`; the manual CI trigger is in `9558ea40f7252971d800a8cb2e99dbc5099c6722`.
 
 ### Changes committed
 
@@ -485,15 +485,17 @@ This addendum records the follow-up inspection and repository changes made after
 - `6fb53b4b6705bef629e40476714604a83c3b4b53`: removed the duplicate `GET /api/staff/assignment/recommendations` registration from `operations.js`. The route in `case-workflow.js` remains the single registration.
 - `9d733a6c9c714c420c37fd85c106491463011c62`: removed the unused `GROQ_VISION_MODEL` setting from `.env.example`. Current ID extraction is local Tesseract OCR; the removed variable was not wired into the reviewed runtime.
 - `9558ea40f7252971d800a8cb2e99dbc5099c6722`: added `workflow_dispatch` to `.github/workflows/ci.yml` so an authorised maintainer can manually start the existing Node 20/22 check matrix.
+- `f271d4ec7935f38db3a3998ebf33f561dff585d0` and `7286ffbedfeaa84f0655c568c8315f39f0d80689`: changed production PostgreSQL TLS to verify certificates by default and documented `PGSSL_REJECT_UNAUTHORIZED=true`. An explicit `false` override remains possible only as a temporary compatibility exception; the correct managed-database CA should be trusted instead.
+- `be467ab9fdf398b8aecef8e013ba886f8e33fc22`: added a database trigger protecting `audit_logs` from routine UPDATE/DELETE. It permits only `actor_id` anonymisation required by the existing `ON DELETE SET NULL` relationship. This is not protection against a privileged database owner/superuser.
 
 ### Rechecked controls and remaining findings
 
 - Staff API authentication verifies JWTs against the current staff account and session version. The shared `/api/staff/cases/:id` middleware checks assignment for officer/investigator roles; administrator/reviewer roles bypass that assignment check. Document access has a corresponding case-assignment check.
 - Private tracking uses a six-digit email OTP, hashed OTP storage, expiry and attempt limits, and a device-bound short-lived token. A complaint reference alone is not sufficient to open the private tracking record.
 - Uploaded files are held in memory, limited by Multer size/count/field limits, checked against declared MIME type and basic file signatures, then encrypted before database storage. These controls do not replace malware scanning, quarantine, safe document parsing, archive-bomb controls or infrastructure-level memory limits.
-- Production PostgreSQL TLS currently sets `rejectUnauthorized:false` in `server.js`. This disables server-certificate verification and must be corrected/validated against the actual managed database CA before real personal data is processed.
+- Production PostgreSQL TLS now verifies certificates by default. The actual Render/managed PostgreSQL connection still needs a successful runtime test with verification enabled; do not use the `PGSSL_REJECT_UNAUTHORIZED=false` escape hatch as the normal configuration.
 - Helmet is installed, but the application explicitly disables Content Security Policy in `server.js`. A restrictive CSP must be implemented with the actual inline-script/style and asset requirements tested; simply enabling the default policy may break the existing frontend.
-- The `audit_logs` table is not itself protected by the append-only triggers shown for selected workflow/event tables. Do not describe the entire audit log as tamper-proof. A privileged database operator can also alter database records; production audit integrity requires separate controls and monitoring.
+- The `audit_logs` table now has a trigger blocking routine UPDATE/DELETE, while allowing the foreign-key-driven `actor_id` anonymisation transition. This protects against ordinary application-level mutation, not a privileged database owner/superuser or someone able to disable triggers. Production audit integrity still requires restricted database roles, external log export/monitoring and backup controls.
 - No `package-lock.json` is present. The current CI uses `npm install`, so dependency resolution is not locked/reproducible. Generate and commit a lockfile from a trusted clean environment, review the dependency diff and audit output, then switch CI and deployment installs to `npm ci`. Do not invent or hand-author a lockfile.
 - The latest observed Actions run for commit `9d733a6` was named `BuildFailed`, pointed to a workflow whose state is `deleted`, ended with `startup_failure`, and contained zero jobs. It is not evidence that the active `.github/workflows/ci.yml` passed. The current workflow file is active, but no successful run of it was verified during this review. Use Actions → Application checks → Run workflow after the latest commit and retain both Node matrix results.
 - The legal-source seed for Advocates Act Part X remains Pending and uses a 2022 publication snapshot. It must not be treated as current verified law until an authorised reviewer checks the latest official Kenya Law publication, amendments, effective dates and subsequent treatment.
@@ -502,7 +504,7 @@ This addendum records the follow-up inspection and repository changes made after
 
 ### Updated release gate
 
-The repository is better documented and the three identified source/configuration defects above have been corrected. It is **not yet cleared for production personal data**. The outstanding blockers include a committed dependency lockfile and successful CI run, verified database TLS, a tested CSP, upload quarantine/scanning and resource controls, stronger audit integrity, current verified legal sources, privacy/DPIA and processor approvals, and end-to-end role/workflow tests.
+The repository is better documented and the identified route, syntax-check, stale configuration, default database TLS-verification and routine audit-log mutation issues have been addressed in source. It is **not yet cleared for production personal data**. The outstanding blockers include a committed dependency lockfile and successful CI run, verified database TLS, a tested CSP, upload quarantine/scanning and resource controls, stronger audit integrity, current verified legal sources, privacy/DPIA and processor approvals, and end-to-end role/workflow tests.
 
 ---
 
