@@ -273,24 +273,13 @@ const STATUSES=['Received','Under review','Awaiting response','Investigation','A
 const clean=(v,n=4000)=>Array.isArray(v)?v.map(x=>clean(x,500)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).slice(0,120).map(([k,x])=>[String(k).slice(0,80),clean(x,n)])):String(v??'').replace(/\u0000/g,'').trim().slice(0,n);
 function parseModelJson(value){
  if(value&&typeof value==='object'&&!Array.isArray(value))return value;
- let source=String(value??'').trim().replace(/^\\uFEFF/,'');
- if(!source)return{};
- source=source.replace(/^\`\`\`(?:json)?\\s*/i,'').replace(/\\s*\`\`\`$/,'').trim();
- try{const parsed=JSON.parse(source);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))return parsed;}catch{}
- const start=source.indexOf('{');
- if(start>=0){
-  let depth=0,inString=false,escaped=false;
-  for(let i=start;i<source.length;i++){
-   const ch=source[i];
-   if(inString){if(escaped)escaped=false;else if(ch==='\\\\')escaped=true;else if(ch==='"')inString=false;continue;}
-   if(ch==='"')inString=true;
-   else if(ch==='{')depth++;
-   else if(ch==='}'&&--depth===0){
-    const parsed=JSON.parse(source.slice(start,i+1));
-    if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))return parsed;
-    break;
-   }
-  }
+ const raw=String(value??'').trim().replace(/^\uFEFF/,'');
+ if(!raw)return{};
+ const source=raw.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+ const candidates=[source],start=source.indexOf('{'),end=source.lastIndexOf('}');
+ if(start>=0&&end>start)candidates.push(source.slice(start,end+1));
+ for(const candidate of candidates){
+  try{const parsed=JSON.parse(candidate);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))return parsed;}catch{}
  }
  throw new Error('AI response did not contain a valid JSON object.');
 }
