@@ -4,11 +4,11 @@ const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({conn
 const externalAiProcessingApproved=()=>!prod||process.env.AI_EXTERNAL_PROCESSING_APPROVED==='true';
 // Render runs behind a trusted reverse proxy; enable proxy-aware client IP handling for rate limits.
 app.set('trust proxy',1);
-app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb'}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
+app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));app.use(compression());app.use(express.json({limit:'2mb',verify:(req,res,buf)=>{req.rawBody=Buffer.from(buf);}}));app.use(express.urlencoded({extended:false,limit:'2mb'}));
 app.use(express.static(path.join(__dirname,'public')));
 app.use('/api/auth',rateLimit({windowMs:900000,limit:20}));app.use('/api/public',rateLimit({windowMs:3600000,limit:60,standardHeaders:true,legacyHeaders:false}));
 const noStoreApi=(req,res,next)=>{res.setHeader('Cache-Control','no-store, private');res.setHeader('Referrer-Policy','no-referrer');next();};
-app.use('/api/auth',noStoreApi);app.use('/api/public',noStoreApi);app.use('/api/advocate',noStoreApi);app.use('/api/test',noStoreApi);
+app.use('/api/auth',noStoreApi);app.use('/api/public',noStoreApi);app.use('/api/advocate',noStoreApi);app.use('/api/test',noStoreApi);app.use('/api/whatsapp',noStoreApi);
 const complaintSubmissionLimit=rateLimit({windowMs:60*60*1000,limit:20,standardHeaders:true,legacyHeaders:false,message:{error:'Too many complaint submissions from this connection. Please try again later.'}});
 const wrapAsyncHandler=handler=>{
  if(Array.isArray(handler))return handler.map(wrapAsyncHandler);
@@ -349,9 +349,11 @@ const registerAgentPortal=require('./agent-portal');
 registerAgentPortal({app,pool,auth,roles,clean,audit,askGroq,parseModelJson,dec,sendCaseEmail,aiProcessingAllowed:externalAiProcessingApproved});
 const registerTestGenerator=require('./test-generator');
 registerTestGenerator({app,pool,auth,roles,audit});
+const registerWhatsAppBot=require('./whatsapp-bot');
+const whatsappBot=registerWhatsAppBot({app,pool,auth,roles,clean,enc,dec,queueEmailNotification,sendCaseEmail,audit,operationalScores:operations.operationalScores,fallback,hashSecret:process.env.APP_ENCRYPTION_KEY||process.env.JWT_SECRET});
 async function init(){if(!process.env.DATABASE_URL)throw Error('DATABASE_URL required');if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw Error('JWT_SECRET must be at least 32 characters');key();await pool.query(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));await migrateLegacyNotificationBodies();const email=(process.env.ADMIN_EMAIL||'').trim().toLowerCase(),pw=process.env.ADMIN_PASSWORD||'',name=clean(process.env.ADMIN_NAME||'System Administrator',150);if(email||pw){if(!email||!pw)throw Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to bootstrap the administrator account.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('ADMIN_EMAIL must be a valid email address.');if(Buffer.byteLength(pw,'utf8')>72)throw Error('ADMIN_PASSWORD must not exceed bcrypt’s 72-byte password limit.');const passwordHash=await bcrypt.hash(pw,12);const created=await pool.query("INSERT INTO staff_users(full_name,email,password_hash,role,office,active) VALUES($1,$2,$3,'admin','Administration',TRUE) ON CONFLICT(email) DO NOTHING RETURNING id",[name,email,passwordHash]);
 await pool.query("UPDATE staff_users SET office='Administration' WHERE role='admin' AND (office IS NULL OR office='Review & Investigations')");console.log(created.rowCount?'[admin bootstrap] initial administrator created for':'[admin bootstrap] existing administrator preserved for',email);}}
-app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({status:'ok',database:'connected',ai:!!process.env.GROQ_API_KEY});}catch{s.status(503).json({status:'degraded',database:'unavailable',ai:!!process.env.GROQ_API_KEY});}});
+app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({status:'ok',database:'connected',ai:!!process.env.GROQ_API_KEY,whatsapp:whatsappBot.isConfigured()});}catch{s.status(503).json({status:'degraded',database:'unavailable',ai:!!process.env.GROQ_API_KEY,whatsapp:whatsappBot.isConfigured()});}});
 app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),validateUploads,async(req,res)=>{
  const files=req.files||{},front=files.front&&files.front[0],back=files.back&&files.back[0];
  try{
@@ -1238,5 +1240,5 @@ app.get('/password-reset',(req,res)=>{res.setHeader('Cache-Control','no-store, p
  else if(Number.isInteger(err.status)&&err.status>=400&&err.status<500){status=err.status;message='The request could not be accepted.';}
  res.status(status).json({error:message});
 });
-init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; local ID OCR enabled; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
+init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();whatsappBot.startWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; local ID OCR enabled; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
 process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
