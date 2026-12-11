@@ -141,8 +141,6 @@ assert.match(server, /complaintSubmissionLimit,upload\.array\('evidence',5\)/,
   'Public complaint submission must be rate limited.');
 
 assert.match(server, /max_completion_tokens:options\.maxTokens\|\|1400/);
-assert.match(server, /max_completion_tokens:options\.maxTokens\|\|1400/,
-  'Groq requests must use the current completion-token option with a safe default.');
 assert.doesNotMatch(server, /max_tokens:/, 'All application Groq calls must use the current completion token parameter.');
 assert.match(server, /function queueEmailNotification[\s\S]*?body_enc[\s\S]*?enc\(content\)/,
   'New transactional email bodies, including optional HTML, must be encrypted at rest.');
