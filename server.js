@@ -1,6 +1,6 @@
 require('dotenv').config();
 const express=require('express'),helmet=require('helmet'),compression=require('compression'),rateLimit=require('express-rate-limit'),bcrypt=require('bcryptjs'),jwt=require('jsonwebtoken'),multer=require('multer'),{Pool}=require('pg'),crypto=require('crypto'),fs=require('fs'),path=require('path');
-const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:prod?{rejectUnauthorized:false}:undefined,max:10});
+const app=express(),prod=process.env.NODE_ENV==='production',pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:prod?{rejectUnauthorized:process.env.PGSSL_REJECT_UNAUTHORIZED!=='false'}:undefined,max:10});
 const externalAiProcessingApproved=()=>!prod||process.env.AI_EXTERNAL_PROCESSING_APPROVED==='true';
 // Render runs behind a trusted reverse proxy; enable proxy-aware client IP handling for rate limits.
 app.set('trust proxy',1);
