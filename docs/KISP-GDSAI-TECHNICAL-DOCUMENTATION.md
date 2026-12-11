@@ -360,6 +360,23 @@ The following issues should be addressed before describing the repository as pro
 | Medium | WhatsApp scope is text-centric | The webhook parser handles text and interactive/button replies; it is not a general media/document intake channel | State the limitation in user-facing instructions and test unsupported message types |
 | Medium | No formal LSK API / court / email provider integration assurance | Integrations depend on external accounts and credentials | Obtain official access, test credentials, processor terms and service approval |
 
+### Source anchors for the principal findings
+
+Line numbers below refer to the reviewed application-code snapshot at commit `5b28d348cc9e30818f57680550bca904387e2aa4`; the documentation and README commits do not alter those application files.
+
+- `package.json:10` — `npm run check` omits `node --check whatsapp-bot.js`.
+- `server.js:3` — production PostgreSQL TLS sets `rejectUnauthorized:false`.
+- `server.js:7` — Helmet is configured with `contentSecurityPolicy:false`.
+- `server.js:174` and `server.js:357` — the public ID-extraction path uses `extractIdentityLocally` and the `/api/public/id-extract` route.
+- `.env.example:10` — `GROQ_VISION_MODEL` is documented in configuration although the reviewed server runtime does not reference it.
+- `case-workflow.js:251` and `operations.js:102` — both modules register `GET /api/staff/assignment/recommendations`.
+- `operations.js:3` — legacy workflow transition constants remain in the operations module.
+- `schema.sql:350` — the seeded Advocates Act Part X record identifies the 2022-12-31 publication and is Pending.
+- `schema.sql:101` — the `audit_logs` table is created; the schema does not attach an append-only trigger to that table.
+- `schema.sql:804` — selected milestone-history records receive update-rejection triggers; this should not be described as tamper-proof audit storage.
+- `server.js:333` — the Groq request helper applies the production external-processing approval gate.
+- `whatsapp-bot.js:671` — the Meta webhook route is implemented separately from the web complaint API.
+
 ### Important distinction about the test suite
 
 `npm run check` runs Node syntax checks for several JavaScript files and a collection of Node assertion scripts. Those scripts inspect source-code patterns and UI strings. They are useful regression guards, but they are not a substitute for running the application, migrating a real PostgreSQL database, testing permissions with multiple accounts, uploading real files, verifying emails, exercising WhatsApp webhooks or testing the browser flows.
