@@ -2265,7 +2265,8 @@ html.acc-reading-guide #accReadingGuide{display:block}
             document.getElementById('accForm').addEventListener('submit', handleFormSubmit);
         });
 
-        function syncCountyAddress(){const county=document.getElementById('s1_county'),town=document.getElementById('s1_town');const value=String(county?.value||'').trim().replace(/\\s+/g,' ');if(town&&!town.value.trim())town.value=value;else if(town&&town.dataset.countySynced==='true')town.value=value; if(town)town.dataset.countySynced='true';saveDraft(false);}\n        function skipIdScan(){closeIdScanner();scanImages={front:null,back:null};const card=document.getElementById('idScanCard');if(card)card.classList.add('hidden');}
+        function syncCountyAddress(){const county=document.getElementById('s1_county'),town=document.getElementById('s1_town');const value=String(county?.value||'').trim().replace(/\s+/g,' ');if(town&&(!town.value.trim()||town.dataset.countySynced==='true'))town.value=value;if(town)town.dataset.countySynced='true';saveDraft(false);}
+        function skipIdScan(){closeIdScanner();scanImages={front:null,back:null};const card=document.getElementById('idScanCard');if(card)card.classList.add('hidden');}
         function idFileDragOver(e){e.preventDefault();e.currentTarget.classList.add('is-dragging');}
         function idFileDragLeave(e){e.currentTarget.classList.remove('is-dragging');}
         function dropIdFile(e,side){e.preventDefault();e.currentTarget.classList.remove('is-dragging');const file=e.dataTransfer.files&&e.dataTransfer.files[0];if(!file)return;const input=document.getElementById(side==='front'?'idFrontFile':'idBackFile');const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;handleIdSideUpload({target:input},side);}
@@ -2286,11 +2287,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
         let flashlightOn = false;
 
         async function openIdScanner() {
-            if (!document.getElementById('idVerificationConsent').checked) {
-                showToast('');
-                return;
-            }
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 showToast('Camera unavailable. Upload the front and back images instead.');
                 return;
             }
@@ -2576,9 +2573,8 @@ html.acc-reading-guide #accReadingGuide{display:block}
             let valid = true;
 
             if (currentStep === 1) {
-                const consent = document.getElementById('idVerificationConsent');
-                if (!consent || !consent.checked) { showToast('Consent to ID processing is required.'); consent?.focus(); return false; }
-                if (!extractedIdData) { showToast('Please provide both sides of your ID and complete verification before continuing.'); document.getElementById('idScanCard')?.scrollIntoView({behavior:'smooth',block:'center'}); return false; }
+                const nameField=document.getElementById('s1_fullname');
+                if(nameField)nameField.value=nameField.value.trim();
             }
 
             requiredInputs.forEach(input => {
