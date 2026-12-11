@@ -1058,3 +1058,25 @@ CREATE INDEX IF NOT EXISTS whatsapp_handoffs_queue_idx
 CREATE INDEX IF NOT EXISTS whatsapp_handoffs_phone_idx
   ON whatsapp_handoffs(phone_hash,created_at DESC);
 
+
+
+-- Protect the audit log from routine application UPDATE/DELETE operations.
+-- Permit only the actor_id -> NULL transition required by staff_users ON DELETE SET NULL.
+CREATE OR REPLACE FUNCTION acc_protect_audit_log_mutation() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Audit log records cannot be deleted.';
+  END IF;
+  IF (to_jsonb(NEW) - 'actor_id') IS DISTINCT FROM (to_jsonb(OLD) - 'actor_id')
+     OR (OLD.actor_id IS NULL AND NEW.actor_id IS NOT NULL)
+     OR (OLD.actor_id IS NOT NULL AND NEW.actor_id IS NOT NULL AND NEW.actor_id <> OLD.actor_id) THEN
+    RAISE EXCEPTION 'Audit log records are immutable except for actor anonymisation on account deletion.';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS audit_logs_protect_mutation ON audit_logs;
+CREATE TRIGGER audit_logs_protect_mutation
+  BEFORE UPDATE OR DELETE ON audit_logs
+  FOR EACH ROW EXECUTE FUNCTION acc_protect_audit_log_mutation();
