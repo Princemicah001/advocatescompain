@@ -119,7 +119,6 @@ function startEmailQueueWorker(){
  return timer;
 }
 
-const GROQ_VISION_MODEL=process.env.GROQ_VISION_MODEL||'qwen/qwen3.8-27b';
 const DOCUMENT_QUEUE_POLL_MS=Math.max(5000,Math.min(120000,Number.parseInt(process.env.DOCUMENT_QUEUE_POLL_MS||'15000',10)||15000));
 const DOCUMENT_MAX_ATTEMPTS=3;
 const DOCUMENT_MAX_TEXT_CHARS=90000;
@@ -127,47 +126,69 @@ const OCR_MAX_PAGES=Math.max(1,Math.min(20,Number.parseInt(process.env.OCR_MAX_P
 let tesseractWorkerPromise=null;
 let documentQueueRunning=false;
 
-async function groqVision(content,maxTokens=1200,timeoutMs=25000){
- if(!externalAiProcessingApproved())throw Object.assign(new Error('External AI processing is disabled until the production DPIA, processor terms, transfer safeguards and institutional authorisation are complete.'),{status:503});
- if(!process.env.GROQ_API_KEY)throw Object.assign(new Error('Groq AI is not configured. Add GROQ_API_KEY in Render environment variables.'),{status:503});
- const response=await fetch('https://api.groq.com/openai/v1/chat/completions',{
-  method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY,'Content-Type':'application/json'},
-  body:JSON.stringify({model:GROQ_VISION_MODEL,messages:[
-   {role:'system',content:'You are a precise OCR and document-transcription engine. Extract only content visible in the supplied image. Never invent, infer or complete missing text. Return valid JSON only.'},
-   {role:'user',content}
-  ],temperature:0.1,max_completion_tokens:maxTokens,reasoning_effort:'none',response_format:{type:'json_object'}}),
-  signal:AbortSignal.timeout(timeoutMs)
- });
- if(!response.ok){const detail=(await response.text()).slice(0,350);throw Object.assign(new Error('Groq vision returned HTTP '+response.status+(detail?': '+detail:'')),{status:502});}
- const payload=await response.json(),raw=payload.choices&&payload.choices[0]&&payload.choices[0].message&&payload.choices[0].message.content;
- if(!raw)throw new Error('Groq vision returned no text.');
- return String(raw);
-}
-function parseModelJson(raw){
- let value=String(raw||'').trim(),fence=String.fromCharCode(96).repeat(3);
- value=value.replace(new RegExp('^'+fence+'(?:json)?\\s*','i'),'').replace(new RegExp('\\s*'+fence+'$'),'');
- const first=value.indexOf('{'),last=value.lastIndexOf('}');
- if(first<0||last<first)throw new Error('The OCR model returned invalid structured text.');
- return JSON.parse(value.slice(first,last+1));
-}
-async function extractIdentityWithGroq(front,back){
- const image=file=>'data:'+(file.mimetype||'image/jpeg')+';base64,'+file.buffer.toString('base64');
- const content=[
-  {type:'text',text:'Read the front and back of this Kenyan National ID or passport. Transcribe only visible text. Do not infer or guess missing details, citizenship, authenticity, address or county. Return JSON with: document_type, full_name, id_number, date_of_birth, sex, nationality, place_of_issue, county, sub_county, division, location, sub_location, confidence (0 to 1 per field), warnings (array). Use empty strings for unclear fields. This is transcription only, not identity authentication.'},
-  {type:'image_url',image_url:{url:image(front),detail:'high'}},
-  {type:'image_url',image_url:{url:image(back),detail:'high'}}
- ];
- const parsed=parseModelJson(await groqVision(content,1100,25000));
- const confidence=parsed.confidence&&typeof parsed.confidence==='object'?parsed.confidence:{};
- const value=(v,n=180)=>typeof v==='string'?clean(v,n):'';
- const fields={fullName:value(parsed.full_name),idNumber:value(parsed.id_number,24),dateOfBirth:value(parsed.date_of_birth,30),sex:value(parsed.sex,20),nationality:value(parsed.nationality,40),placeOfIssue:value(parsed.place_of_issue,100),county:value(parsed.county,100),subCounty:value(parsed.sub_county,100),division:value(parsed.division,100),location:value(parsed.location,100),subLocation:value(parsed.sub_location,100)};
- const allowed={};
- for(const [k,v] of Object.entries(fields)){
-  const confidenceKey=k.replace(/[A-Z]/g,m=>'_'+m.toLowerCase()),score=Number(confidence[k]??confidence[confidenceKey]??0);
-  const valid=k==='idNumber'?(/^[0-9]{6,10}$/.test(v)||/^[A-Z0-9]{7,12}$/.test(v)):k==='fullName'?v.trim().split(/\s+/).length>=2:v.length>0;
-  allowed[k]=v&&valid&&score>=0.62?v:'';
+async function preprocessIdImage(buffer){
+ const {createCanvas,loadImage}=await import('@napi-rs/canvas');
+ const image=await loadImage(buffer),scale=Math.min(3,Math.max(2,1800/Math.max(image.width,image.height)));
+ const canvas=createCanvas(Math.round(image.width*scale),Math.round(image.height*scale));
+ const context=canvas.getContext('2d');
+ context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+ context.drawImage(image,0,0,canvas.width,canvas.height);
+ const frame=context.getImageData(0,0,canvas.width,canvas.height),pixels=frame.data;
+ for(let i=0;i<pixels.length;i+=4){
+  const gray=Math.max(0,Math.min(255,((pixels[i]*0.299+pixels[i+1]*0.587+pixels[i+2]*0.114)-128)*1.45+128));
+  const value=gray>165?255:gray<105?0:gray;
+  pixels[i]=pixels[i+1]=pixels[i+2]=value;
  }
- return{documentType:value(parsed.document_type,60)||'Unclear',fields:allowed,confidence,warnings:Array.isArray(parsed.warnings)?parsed.warnings.slice(0,5).map(x=>clean(x,180)):[]};
+ context.putImageData(frame,0,0);
+ return canvas.toBuffer('image/png');
+}
+function parseKenyanIdText(text,score){
+ const lines=String(text||'').split(/\r?\n/).map(x=>x.replace(/[^A-Z0-9/' -]/gi,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+ const joined=lines.join('\n'),upper=joined.toUpperCase();
+ const idPatterns=[
+  /(?:ID(?:ENTIFICATION)?\s*(?:NO|NUMBER|NO\.)?|IDENTITY\s*CARD\s*(?:NO|NUMBER)?|SERIAL\s*NO)\s*[:#-]?\s*([0-9]{6,10})/i,
+  /\b([0-9]{7,8})\b/
+ ];
+ let idNumber='';
+ for(const pattern of idPatterns){const match=upper.match(pattern);if(match){idNumber=match[1];break;}}
+ const excluded=/^(REPUBLIC OF KENYA|KENYA|NATIONAL IDENTITY CARD|IDENTITY CARD|REPUBLIC|SERIAL NUMBER|DATE OF BIRTH|PLACE OF ISSUE|DISTRICT|SEX|MALE|FEMALE|SIGNATURE|VALID)$/;
+ let fullName='';
+ const labelled=upper.match(/(?:FULL\s+NAMES?|NAME)\s*[:=-]?\s*([A-Z][A-Z' -]{4,})/);
+ if(labelled)fullName=labelled[1].trim();
+ if(!fullName){
+  const candidates=lines.map(line=>line.toUpperCase()).filter(line=>{
+   const words=line.split(/\s+/);
+   return words.length>=2&&words.length<=5&&/^[A-Z][A-Z' -]+$/.test(line)&&!excluded.test(line)&&!/(REPUBLIC|KENYA|IDENTITY|CARD|DATE|BIRTH|ISSUE|DISTRICT|SERIAL|NUMBER|SIGNATURE|SEX)/.test(line);
+  });
+  fullName=candidates.sort((a,b)=>b.length-a.length)[0]||'';
+ }
+ if(!/^\d{6,10}$/.test(idNumber))idNumber='';
+ if(fullName.split(/\s+/).length<2)fullName='';
+ return{
+  documentType:/PASSPORT/.test(upper)?'Passport':/IDENTITY CARD|NATIONAL ID/.test(upper)?'Kenyan National ID':'Unclear',
+  fields:{fullName:fullName.slice(0,180),idNumber,county:'',subCounty:'',division:'',location:'',subLocation:''},
+  confidence:{fullName:fullName?Math.min(0.99,score/100):0,idNumber:idNumber?Math.min(0.99,score/100):0},
+  warnings:['Local OCR transcription only; review every suggested value against the original document.','A blurred or low-confidence scan may not be readable. You can enter all details manually.']
+ };
+}
+async function extractIdentityLocally(front,back){
+ const worker=await getTesseractWorker(),parts=[],scores=[];
+ for(const file of [front,back]){
+  if(!file)continue;
+  const attempts=[];
+  const original=await worker.recognize(file.buffer);
+  attempts.push({text:original.data?.text||'',score:Number(original.data?.confidence||0)});
+  try{
+   const enhanced=await preprocessIdImage(file.buffer);
+   const processed=await worker.recognize(enhanced);
+   attempts.push({text:processed.data?.text||'',score:Number(processed.data?.confidence||0)});
+   enhanced.fill(0);
+  }catch(error){console.warn('[local ID OCR preprocessing]',error.message);}
+  attempts.sort((a,b)=>(b.score+(b.text.trim().length?5:0))-(a.score+(a.text.trim().length?5:0)));
+  parts.push(attempts[0]?.text||'');scores.push(attempts[0]?.score||0);
+ }
+ const bestText=parts.join('\n'),score=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:0;
+ return{...parseKenyanIdText(bestText,score),ocrConfidence:Math.round(score),engine:'Tesseract.js local OCR',imageHandling:'Images are processed locally on this server in memory and are not saved by the ID extraction endpoint.'};
 }
 async function getTesseractWorker(){
  if(!tesseractWorkerPromise){
@@ -322,11 +343,10 @@ app.get('/api/health',async(q,s)=>{try{await pool.query('SELECT 1');s.json({stat
 app.post('/api/public/id-extract',idExtractLimit,idUpload.fields([{name:'front',maxCount:1},{name:'back',maxCount:1}]),validateUploads,async(req,res)=>{
  const files=req.files||{},front=files.front&&files.front[0],back=files.back&&files.back[0];
  try{
-  if(!req.body||req.body.consent!=='true')return res.status(400).json({error:'Consent is required before sending ID images for extraction.'});
-  if(!front||!back)return res.status(400).json({error:'Capture or select both the front and back of the ID.'});
-  const result=await extractIdentityWithGroq(front,back);
-  res.json({...result,provider:'Groq '+GROQ_VISION_MODEL,imageHandling:'Images were processed in memory for extraction and are not saved in the complaint database.'});
- }catch(e){console.error('[Groq ID extraction]',e.message);res.status(e.status||502).json({error:e.message||'Unable to read the ID images.'});}
+  if(!front&&!back)return res.status(400).json({error:'Upload at least one side of the ID, or enter your details manually.'});
+  const result=await extractIdentityLocally(front,back);
+  res.json(result);
+ }catch(e){console.error('[local ID OCR]',e.message);res.status(e.status||500).json({error:'Local text extraction is temporarily unavailable. You can enter your details manually.'});}
  finally{for(const f of [].concat(files.front||[],files.back||[])){try{f.buffer.fill(0);}catch{}}}
 });
 
