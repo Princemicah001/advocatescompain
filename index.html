@@ -694,7 +694,7 @@ html.acc-text-spacing p,html.acc-text-spacing li,html.acc-text-spacing label{lin
 html.acc-link-underline a{text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:3px!important}
 html.acc-hide-images img:not([data-keep-image="true"]){visibility:hidden!important}
 html.acc-reduce-motion *,html.acc-reduce-motion *::before,html.acc-reduce-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-#accReadingGuide{display:none;position:fixed;left:0;right:0;top:50vh;height:2px;background:#b12635;box-shadow:0 0 0 9999px #182a3b0a;pointer-events:none;z-index:95}
+#accReadingGuide{display:none;position:fixed;left:0;right:0;top:50vh;height:3px;background:#15803d;box-shadow:0 0 0 1px #fff,0 0 0 9999px rgba(15,45,30,.045);pointer-events:none;z-index:115}
 html.acc-reading-guide #accReadingGuide{display:block}
 @media(max-width:640px){
  .acc-a11y{top:max(10px,env(safe-area-inset-top));right:10px}
@@ -936,6 +936,124 @@ html.acc-reading-guide #accReadingGuide{display:block}
  #complaintFormCanvas{grid-column:1!important}
 }
 </style>
+<style id="final-accessibility-and-form-layout">
+/* Keep the complaint form structurally sound and fluid at every viewport. */
+#formView{width:100%;max-width:1280px;min-width:0;margin-inline:auto}
+#complaintFormLayout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:start;width:100%;max-width:100%;min-width:0}
+#complaintFormLayout>aside,#complaintFormCanvas{width:100%;max-width:100%;min-width:0}
+#complaintFormLayout>aside{grid-column:1}
+#complaintFormCanvas{grid-column:1}
+#complaintFormCanvas>form,#accForm,#accForm .form-step{display:block;width:100%;max-width:100%;min-width:0;margin:0}
+#accForm .form-step>*,
+#accForm .form-step .space-y-3,
+#accForm .form-step .space-y-4,
+#accForm .form-step .space-y-6,
+#accForm .form-step .space-y-8,
+#accForm .form-step details,
+#accForm .form-step details>div{min-width:0;max-width:100%}
+#accForm .form-step .grid{width:100%;max-width:100%;min-width:0}
+#accForm .form-step .grid>*{min-width:0}
+#accForm .form-step label,
+#accForm .form-step label span{min-width:0;overflow-wrap:break-word}
+#accForm input:not([type=checkbox]):not([type=radio]):not([type=file]),
+#accForm select,#accForm textarea{display:block;width:100%;max-width:100%;min-width:0}
+#accForm details,#accForm details summary{width:100%;max-width:100%;min-width:0}
+#accForm details summary{overflow-wrap:break-word}
+@media(min-width:1100px){
+ #complaintFormLayout{grid-template-columns:minmax(205px,245px) minmax(0,1fr)!important;column-gap:clamp(26px,3vw,44px)}
+ #complaintFormLayout>aside{grid-column:1;display:block!important}
+ #complaintFormCanvas{grid-column:2}
+}
+@media(max-width:1099px){
+ #complaintFormLayout{grid-template-columns:minmax(0,1fr)!important;row-gap:24px}
+ #complaintFormLayout>aside{display:none!important}
+ #complaintFormCanvas{grid-column:1}
+ #formView{padding-left:clamp(12px,3vw,28px);padding-right:clamp(12px,3vw,28px)}
+}
+@media(max-width:640px){
+ #formView{padding-left:12px;padding-right:12px}
+ #accForm .form-step{padding:18px 14px}
+ #accForm .form-step .grid{grid-template-columns:minmax(0,1fr)!important}
+ #accForm .form-step .grid>*{grid-column:auto!important}
+ #accForm .form-step label:has(input[type=radio]),
+ #accForm .form-step label:has(input[type=checkbox]){align-items:flex-start}
+}
+@media(max-width:380px){
+ #formView{padding-left:8px;padding-right:8px}
+ #accForm .form-step{padding:15px 11px}
+}
+
+/* WCAG 1.4.12 text-spacing values. */
+html.acc-text-spacing body{letter-spacing:.12em!important;word-spacing:.16em!important;line-height:1.5!important}
+html.acc-text-spacing body p{margin-block-end:2em!important}
+html.acc-text-spacing body p,
+html.acc-text-spacing body li,
+html.acc-text-spacing body label,
+html.acc-text-spacing body button,
+html.acc-text-spacing body input,
+html.acc-text-spacing body select,
+html.acc-text-spacing body textarea,
+html.acc-text-spacing body summary{line-height:1.5!important}
+
+/* Warm, low-glare reading palette with dark text and AA+ contrast. */
+html.acc-eye-care body{background:#f3eedf!important;color:#302b22!important}
+html.acc-eye-care #landingView,
+html.acc-eye-care #formView,
+html.acc-eye-care #public-intelligence,
+html.acc-eye-care footer,
+html.acc-eye-care .acc-service-nav{background-color:#f3eedf!important;color:#302b22!important}
+html.acc-eye-care #landingView>section:not(.acc-hero),
+html.acc-eye-care #formView .form-step,
+html.acc-eye-care .acc-service-item,
+html.acc-eye-care .acc-info-card,
+html.acc-eye-care .acc-info-panel,
+html.acc-eye-care .acc-a11y-panel,
+html.acc-eye-care #complaint-tracking{background:#fbf7eb!important;color:#302b22!important;border-color:#a99d83!important}
+html.acc-eye-care #formView input:not([type=checkbox]):not([type=radio]),
+html.acc-eye-care #formView select,
+html.acc-eye-care #formView textarea,
+html.acc-eye-care .acc-a11y-panel select{background:#fffdf6!important;color:#29251e!important;border-color:#827660!important}
+html.acc-eye-care #formView label,
+html.acc-eye-care #formView p,
+html.acc-eye-care #formView h2,
+html.acc-eye-care #formView h3,
+html.acc-eye-care #formView h4,
+html.acc-eye-care #landingView p,
+html.acc-eye-care #landingView h2,
+html.acc-eye-care #landingView h3,
+html.acc-eye-care #landingView h4{color:#302b22}
+html.acc-eye-care a{color:#174f50;text-decoration-color:#174f50}
+html.acc-eye-care #formView button:not(.acc-a11y-fab),
+html.acc-eye-care #appToolbar button{border-color:#344b49}
+html.acc-eye-care #formView button.bg-ink-950,
+html.acc-eye-care #formView button[type=submit]{background:#263e3b!important;color:#fff!important}
+html.acc-eye-care .acc-service-nav{border-color:#a99d83!important}
+
+/* True high-contrast mode: black text, white surfaces, black controls and clear focus. */
+html.acc-high-contrast,
+html.acc-high-contrast body{background:#fff!important;color:#000!important}
+html.acc-high-contrast body *:not(img):not(svg):not(path):not(video):not(canvas):not(iframe):not(.submit-spinner):not(.mini-spinner){
+ color:#000!important;background-color:#fff!important;border-color:#000!important;box-shadow:none!important;text-shadow:none!important
+}
+html.acc-high-contrast body a{color:#000!important;text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:3px!important}
+html.acc-high-contrast body button,
+html.acc-high-contrast body input[type=button],
+html.acc-high-contrast body input[type=submit],
+html.acc-high-contrast body .acc-a11y-fab{
+ background:#000!important;color:#fff!important;border:2px solid #000!important
+}
+html.acc-high-contrast body input:not([type=button]):not([type=submit]),
+html.acc-high-contrast body select,
+html.acc-high-contrast body textarea{background:#fff!important;color:#000!important;border:2px solid #000!important}
+html.acc-high-contrast body input::placeholder,
+html.acc-high-contrast body textarea::placeholder{color:#333!important;opacity:1!important}
+html.acc-high-contrast body input[type=checkbox],
+html.acc-high-contrast body input[type=radio]{accent-color:#000!important}
+html.acc-high-contrast body :focus-visible{outline:3px solid #000!important;outline-offset:3px!important;box-shadow:0 0 0 2px #fff!important}
+html.acc-high-contrast .acc-a11y-panel,
+html.acc-high-contrast .acc-a11y-panel *{background:#fff!important;color:#000!important;border-color:#000!important}
+html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!important;color:#fff!important}
+</style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
@@ -998,8 +1116,8 @@ html.acc-reading-guide #accReadingGuide{display:block}
 
             <div class="acc-a11y-group">
                 <div class="acc-a11y-label"><i data-lucide="sun" aria-hidden="true"></i><span>Colour and visibility</span></div>
-                <label class="acc-a11y-switch"><input id="accEyeCare" type="checkbox" onchange="document.documentElement.classList.toggle('acc-eye-care',this.checked)"><span><b>Eye comfort</b><small>Use a softer warm page background.</small></span></label>
-                <label class="acc-a11y-switch"><input id="accHighContrast" type="checkbox" onchange="document.documentElement.classList.toggle('acc-high-contrast',this.checked)"><span><b>High contrast</b><small>Strong black text, clear borders and visible controls.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accEyeCare" type="checkbox" onchange="accSetColorMode('eye',this.checked)"><span><b>Eye comfort</b><small>Use a softer warm page background.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accHighContrast" type="checkbox" onchange="accSetColorMode('contrast',this.checked)"><span><b>High contrast</b><small>Strong black text, clear borders and visible controls.</small></span></label>
                 <label class="acc-a11y-switch"><input id="accHideImages" type="checkbox" onchange="document.documentElement.classList.toggle('acc-hide-images',this.checked)"><span><b>Hide decorative images</b><small>Reduce visual distraction while reading.</small></span></label>
                 <label class="acc-a11y-switch"><input id="accReduceMotion" type="checkbox" onchange="document.documentElement.classList.toggle('acc-reduce-motion',this.checked)"><span><b>Reduce movement</b><small>Limit animations and smooth transitions.</small></span></label>
             </div>
@@ -1680,7 +1798,6 @@ html.acc-reading-guide #accReadingGuide{display:block}
                                     <input type="text" name="s1_sub_location" id="s1_sub_location" class="block-input w-full rounded-md border border-ink-300 px-4 py-3 text-base min-h-12 bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
                                 </div>
                             </div>
-                        </div>
 
                         <!-- Optional Representative Filing Disclosure -->
                         <details class="group border border-ink-200 rounded-md">
@@ -2231,7 +2348,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
   panel.classList.toggle('hidden',!open);button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close accessibility tools':'Open accessibility tools');
   if(open)byId('accSpeechGender')?.focus();else if(returnFocus)button.focus({preventScroll:true});
  };
- window.accChangeFont=function(direction){fontScale=Math.max(.85,Math.min(1.5,Math.round((fontScale+direction*.05)*100)/100));document.documentElement.style.fontSize=(16*fontScale)+'px';const out=byId('accFontValue');if(out)out.textContent=Math.round(fontScale*100)+'%';};
+ window.accChangeFont=function(direction){fontScale=Math.max(.5,Math.min(1.5,Math.round((fontScale+direction*.05)*100)/100));document.documentElement.style.fontSize=(16*fontScale)+'px';const out=byId('accFontValue');if(out)out.textContent=Math.round(fontScale*100)+'%';};
  window.accResetFont=function(){fontScale=1;document.documentElement.style.fontSize='16px';const out=byId('accFontValue');if(out)out.textContent='100%';};
  window.accReadAloud=function(){
   const active=document.querySelector('#formView:not(.hidden)')||document.querySelector('#landingView:not(.hidden)'),source=active||document.body,clone=source.cloneNode(true);
@@ -2242,6 +2359,19 @@ html.acc-reading-guide #accReadingGuide{display:block}
  window.accStopReading=function(){stopSpeech();status('Read aloud stopped.');};
  window.accTestVoice=function(){speakChunks(['Hello. This is a sample of the selected reading voice. You can change the voice and reading speed at any time.'],'Playing voice sample…','Voice sample finished.');};
  window.accSetHoverRead=function(enabled){hoverReadEnabled=!!enabled;lastHoverTarget=null;lastHoverText='';if(!hoverReadEnabled&&hoverTimer){clearTimeout(hoverTimer);hoverTimer=null;}status(hoverReadEnabled?'Hover and keyboard reading is on. Point to or focus a paragraph, heading, link or control.':'Hover and keyboard reading is off.');};
+ window.accSetColorMode=function(mode,enabled){
+  const root=document.documentElement,eye=byId('accEyeCare'),contrast=byId('accHighContrast');
+  if(mode==='eye'){
+   root.classList.toggle('acc-eye-care',!!enabled);
+   if(enabled){root.classList.remove('acc-high-contrast');if(contrast)contrast.checked=false;}
+   if(eye)eye.checked=!!enabled;
+  }else if(mode==='contrast'){
+   root.classList.toggle('acc-high-contrast',!!enabled);
+   if(enabled){root.classList.remove('acc-eye-care');if(eye)eye.checked=false;}
+   if(contrast)contrast.checked=!!enabled;
+  }
+  status(enabled?(mode==='contrast'?'High-contrast mode is on.':'Warm eye-comfort colours are on.'):'Colour mode is off.');
+ };
  function readableTarget(target){
   if(!(target instanceof Element))return null;
   const match=target.closest('h1,h2,h3,h4,h5,h6,p,li,a,button,label,summary,blockquote,td,th,dt,dd,figcaption');
