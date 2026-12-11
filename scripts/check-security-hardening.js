@@ -141,7 +141,7 @@ assert.match(server, /complaintSubmissionLimit,upload\.array\('evidence',5\)/,
   'Public complaint submission must be rate limited.');
 
 assert.match(server, /max_completion_tokens:options\.maxTokens\|\|1400/);
-assert.match(server, /function parseModelJson\\(value\\)[\\s\\S]*?AI response did not contain a valid JSON object/,
+assert.ok(server.includes('function parseModelJson(value){') && server.includes("throw new Error('AI response did not contain a valid JSON object.')"),
   'Shared AI consumers must have a JSON object parser available before module registration.');
 assert.doesNotMatch(server, /max_tokens:/, 'All application Groq calls must use the current completion token parameter.');
 assert.match(server, /function queueEmailNotification[\s\S]*?body_enc[\s\S]*?enc\(content\)/,
