@@ -1564,7 +1564,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
 
                             <div id="cameraScannerBox" class="hidden overflow-hidden rounded-lg bg-black text-white"><div class="relative aspect-[4/3] w-full overflow-hidden bg-black"><video id="idCameraVideo" autoplay playsinline muted class="h-full w-full object-cover"></video><div class="pointer-events-none absolute inset-[8%] rounded-lg border-2 border-dashed border-white/80"></div><div class="absolute left-3 top-3 rounded bg-black/70 px-2.5 py-1.5 text-xs" id="cameraSideLabel">Front of ID</div><button type="button" id="torchButton" onclick="toggleFlashlight()" class="absolute right-3 top-3 rounded-full bg-black/70 p-3 text-white" aria-label="Toggle flashlight" title="Toggle flashlight"><i data-lucide="flashlight" class="h-5 w-5"></i></button></div><div class="flex items-center justify-between gap-3 p-3"><button type="button" onclick="closeIdScanner()" class="min-h-11 rounded px-3 py-2 text-sm text-white/80">Close</button><button type="button" onclick="captureIdFrame()" class="min-h-12 rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink-950">Capture <span id="captureSideText">front</span></button></div></div>
                             <div id="idExtractionStatus" class="hidden rounded-md border border-ink-200 bg-ink-50 p-3 text-sm leading-relaxed" role="status" aria-live="polite"></div>
-                            <button type="button" id="extractIdButton" onclick="processIdImages()" disabled class="w-full min-h-12 rounded-md bg-ink-950 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Continue with ID verification</button>
+                            <button type="button" id="extractIdButton" onclick="processIdImages()" disabled class="w-full min-h-12 rounded-md bg-ink-950 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Extract text from selected ID image(s)</button>
                             <p class="text-xs leading-relaxed text-ink-500">Images are used only for local text extraction and are not attached to your complaint. Review all suggested values. OCR does not authenticate identity.</p><button type="button" onclick="skipIdScan()" class="w-full min-h-10 border border-ink-300 bg-white px-3 py-2 text-sm font-medium text-ink-700">Skip ID scan and enter details manually</button>
                         </div>
 
@@ -2270,7 +2270,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
         function idFileDragOver(e){e.preventDefault();e.currentTarget.classList.add('is-dragging');}
         function idFileDragLeave(e){e.currentTarget.classList.remove('is-dragging');}
         function dropIdFile(e,side){e.preventDefault();e.currentTarget.classList.remove('is-dragging');const file=e.dataTransfer.files&&e.dataTransfer.files[0];if(!file)return;const input=document.getElementById(side==='front'?'idFrontFile':'idBackFile');const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;handleIdSideUpload({target:input},side);}
-        function renderIdFileCard(side,name,ready=true){const card=document.getElementById(side+'DropCard'),label=document.getElementById(side+'CaptureLabel');label.textContent=ready?name:'Drag and drop or browse';card.classList.toggle('is-ready',ready);let remove=card.querySelector('.id-remove-file');if(ready&&!remove){remove=document.createElement('button');remove.type='button';remove.className='id-remove-file';remove.textContent='Remove';remove.onclick=e=>{e.preventDefault();e.stopPropagation();scanImages[side]=null;document.getElementById(side==='front'?'idFrontFile':'idBackFile').value='';renderIdFileCard(side,'',false);document.getElementById('extractIdButton').disabled=!(scanImages.front&&scanImages.back);};card.appendChild(remove);}else if(!ready&&remove)remove.remove();}
+        function renderIdFileCard(side,name,ready=true){const card=document.getElementById(side+'DropCard'),label=document.getElementById(side+'CaptureLabel');label.textContent=ready?name:'Drag and drop or browse';card.classList.toggle('is-ready',ready);let remove=card.querySelector('.id-remove-file');if(ready&&!remove){remove=document.createElement('button');remove.type='button';remove.className='id-remove-file';remove.textContent='Remove';remove.onclick=e=>{e.preventDefault();e.stopPropagation();scanImages[side]=null;document.getElementById(side==='front'?'idFrontFile':'idBackFile').value='';renderIdFileCard(side,'',false);document.getElementById('extractIdButton').disabled=!(scanImages.front||scanImages.back);};card.appendChild(remove);}else if(!ready&&remove)remove.remove();}
         function switchIdMode(mode) {
             const upload = mode === 'upload';
             document.getElementById('idUploadPanel').classList.toggle('hidden',!upload);
@@ -2405,7 +2405,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 scanImages[scanSide]=raw;
                 updateIdCaptureStatus(scanSide,raw.size);
                 if(scanSide==='front'){scanSide='back';updateCameraSide();showToast('Front captured. Turn the ID over and capture the back.');}
-                else{closeIdScanner();document.getElementById('extractIdButton').disabled=!(scanImages.front&&scanImages.back);showToast('Both sides captured. Ready for verification.');}
+                else{closeIdScanner();document.getElementById('extractIdButton').disabled=!(scanImages.front||scanImages.back);showToast('ID image captured. Ready to extract text.');}
             }catch(err){showToast(err.message||'Could not capture this side.');}
         }
 
@@ -2425,7 +2425,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         async function processIdImages() {
             const status=document.getElementById('idExtractionStatus'),button=document.getElementById('extractIdButton');
             if(!document.getElementById('idVerificationConsent').checked){showToast('Please consent to ID processing first.');return;}
-            if(!scanImages.front||!scanImages.back){showToast('Capture or upload both sides first.');return;}
+            if(!scanImages.front&&!scanImages.back){showToast('Upload or capture at least one side first.');return;}
             button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="mini-spinner mr-2" aria-hidden="true"></span>Reading both sides…';
             status.classList.remove('hidden');
             status.textContent='Reading ID text locally. Blurry images may need manual correction…';
