@@ -1551,10 +1551,10 @@ html.acc-reading-guide #accReadingGuide{display:block}
                             </div>
                         </div>
 
-                        <!-- Mandatory identity document capture -->
+                        <!-- Optional identity document capture; manual entry is always available -->
                         <div class="rounded-lg border border-ink-200 bg-white p-4 sm:p-5 space-y-4" id="idScanCard">
-                            <div><div class="flex items-center justify-between gap-3"><h4 class="text-sm font-semibold text-ink-950">Identity document verification <span class="text-red-600">*</span></h4><span class="text-[10px] font-semibold tracking-wide text-red-700">REQUIRED</span></div><p class="text-xs text-ink-500 mt-1">Provide clear images of the front and back of your national ID or passport.</p></div>
-                            <label class="flex items-start gap-3 rounded-md bg-ink-50 p-3 text-sm text-ink-800 cursor-pointer"><input id="idVerificationConsent" type="checkbox" required class="mt-1 h-5 w-5 shrink-0 accent-ink-950"><span>I consent to my ID being processed for verification.</span></label>
+                            <div><div class="flex items-center justify-between gap-3"><h4 class="text-sm font-semibold text-ink-950">Optional ID text extraction</h4><span class="text-[10px] font-semibold tracking-wide text-ink-500">OPTIONAL</span></div><p class="text-xs text-ink-500 mt-1">Upload or photograph your ID to prefill details. You can skip this and type everything yourself.</p></div>
+                            <label class="flex items-start gap-3 rounded-md bg-ink-50 p-3 text-sm text-ink-800 cursor-pointer"><input id="idVerificationConsent" type="checkbox" class="mt-1 h-5 w-5 shrink-0 accent-ink-950"><span>I agree to local OCR processing of these images on this server. Images are not sent to an external AI provider.</span></label>
                             <div class="grid grid-cols-2 gap-2" role="tablist" aria-label="Choose how to provide your ID">
                                 <button type="button" id="idUploadTab" role="tab" aria-selected="true" aria-controls="idUploadPanel" onclick="switchIdMode('upload')" class="id-mode-tab active min-h-12 rounded-md border border-ink-950 bg-ink-950 px-3 py-2 text-sm font-semibold text-white">Upload ID</button>
                                 <button type="button" id="idScanTab" role="tab" aria-selected="false" aria-controls="idScanPanel" onclick="switchIdMode('scan')" class="id-mode-tab min-h-12 rounded-md border border-ink-300 bg-white px-3 py-2 text-sm font-semibold text-ink-800">Scan with camera</button>
@@ -1565,14 +1565,14 @@ html.acc-reading-guide #accReadingGuide{display:block}
                             <div id="cameraScannerBox" class="hidden overflow-hidden rounded-lg bg-black text-white"><div class="relative aspect-[4/3] w-full overflow-hidden bg-black"><video id="idCameraVideo" autoplay playsinline muted class="h-full w-full object-cover"></video><div class="pointer-events-none absolute inset-[8%] rounded-lg border-2 border-dashed border-white/80"></div><div class="absolute left-3 top-3 rounded bg-black/70 px-2.5 py-1.5 text-xs" id="cameraSideLabel">Front of ID</div><button type="button" id="torchButton" onclick="toggleFlashlight()" class="absolute right-3 top-3 rounded-full bg-black/70 p-3 text-white" aria-label="Toggle flashlight" title="Toggle flashlight"><i data-lucide="flashlight" class="h-5 w-5"></i></button></div><div class="flex items-center justify-between gap-3 p-3"><button type="button" onclick="closeIdScanner()" class="min-h-11 rounded px-3 py-2 text-sm text-white/80">Close</button><button type="button" onclick="captureIdFrame()" class="min-h-12 rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink-950">Capture <span id="captureSideText">front</span></button></div></div>
                             <div id="idExtractionStatus" class="hidden rounded-md border border-ink-200 bg-ink-50 p-3 text-sm leading-relaxed" role="status" aria-live="polite"></div>
                             <button type="button" id="extractIdButton" onclick="processIdImages()" disabled class="w-full min-h-12 rounded-md bg-ink-950 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Continue with ID verification</button>
-                            <p class="text-xs leading-relaxed text-ink-500">Your ID images are used for this verification step and are not added to your complaint evidence.</p>
+                            <p class="text-xs leading-relaxed text-ink-500">Images are used only for local text extraction and are not attached to your complaint. Review all suggested values. OCR does not authenticate identity.</p><button type="button" onclick="skipIdScan()" class="w-full min-h-10 border border-ink-300 bg-white px-3 py-2 text-sm font-medium text-ink-700">Skip ID scan and enter details manually</button>
                         </div>
 
                         <!-- Extracted / Editable ID & Location Fields -->
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                                 <div>
                                     <label class="block text-xs font-medium text-ink-700 mb-1">ID  Passport Number <span class="text-red-600">*</span></label>
-                                    <input type="text" name="s1_id_number" id="s1_id_number" required placeholder="12345678" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm font-mono bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
+                                    <input type="text" name="s1_id_number" id="s1_id_number" placeholder="12345678" class="block-input w-full rounded-md border border-ink-300 px-3 py-2 text-sm font-mono bg-white focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
                                 </div>
                                 <input type="hidden" name="s1_postal_address" id="s1_postal_address" value="">
                             </div>
@@ -1580,7 +1580,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label class="block text-xs text-ink-500 mb-1">County <span class="text-red-600">*</span></label>
-                                    <select name="s1_county" id="s1_county" required onchange="syncCountyAddress()" class="block-input w-full rounded-md border border-ink-300 px-3 py-3 text-base bg-white"><option value="">Select county</option><option value="Mombasa">Mombasa</option><option value="Kwale">Kwale</option><option value="Kilifi">Kilifi</option><option value="Tana River">Tana River</option><option value="Lamu">Lamu</option><option value="Taita Taveta">Taita Taveta</option><option value="Garissa">Garissa</option><option value="Wajir">Wajir</option><option value="Mandera">Mandera</option><option value="Marsabit">Marsabit</option><option value="Isiolo">Isiolo</option><option value="Meru">Meru</option><option value="Tharaka Nithi">Tharaka Nithi</option><option value="Embu">Embu</option><option value="Kitui">Kitui</option><option value="Machakos">Machakos</option><option value="Makueni">Makueni</option><option value="Nyandarua">Nyandarua</option><option value="Nyeri">Nyeri</option><option value="Kirinyaga">Kirinyaga</option><option value="Murang’a">Murang’a</option><option value="Kiambu">Kiambu</option><option value="Turkana">Turkana</option><option value="West Pokot">West Pokot</option><option value="Samburu">Samburu</option><option value="Trans Nzoia">Trans Nzoia</option><option value="Uasin Gishu">Uasin Gishu</option><option value="Elgeyo Marakwet">Elgeyo Marakwet</option><option value="Nandi">Nandi</option><option value="Baringo">Baringo</option><option value="Laikipia">Laikipia</option><option value="Nakuru">Nakuru</option><option value="Narok">Narok</option><option value="Kajiado">Kajiado</option><option value="Kericho">Kericho</option><option value="Bomet">Bomet</option><option value="Kakamega">Kakamega</option><option value="Vihiga">Vihiga</option><option value="Bungoma">Bungoma</option><option value="Busia">Busia</option><option value="Siaya">Siaya</option><option value="Kisumu">Kisumu</option><option value="Homa Bay">Homa Bay</option><option value="Migori">Migori</option><option value="Kisii">Kisii</option><option value="Nyamira">Nyamira</option><option value="Nairobi">Nairobi</option></select>
+                                    <input type="text" name="s1_county" id="s1_county" required list="kenyaCountyOptions" autocomplete="address-level1" oninput="syncCountyAddress()" placeholder="Type or select county" class="block-input w-full rounded-md border border-ink-300 px-3 py-3 text-base bg-white"><datalist id="kenyaCountyOptions"><option value="Mombasa"></option><option value="Kwale"></option><option value="Kilifi"></option><option value="Tana River"></option><option value="Lamu"></option><option value="Taita Taveta"></option><option value="Garissa"></option><option value="Wajir"></option><option value="Mandera"></option><option value="Marsabit"></option><option value="Isiolo"></option><option value="Meru"></option><option value="Tharaka Nithi"></option><option value="Embu"></option><option value="Kitui"></option><option value="Machakos"></option><option value="Makueni"></option><option value="Nyandarua"></option><option value="Nyeri"></option><option value="Kirinyaga"></option><option value="Murang'a"></option><option value="Kiambu"></option><option value="Turkana"></option><option value="West Pokot"></option><option value="Samburu"></option><option value="Trans Nzoia"></option><option value="Uasin Gishu"></option><option value="Elgeyo Marakwet"></option><option value="Nandi"></option><option value="Baringo"></option><option value="Laikipia"></option><option value="Nakuru"></option><option value="Narok"></option><option value="Kajiado"></option><option value="Kericho"></option><option value="Bomet"></option><option value="Kakamega"></option><option value="Vihiga"></option><option value="Bungoma"></option><option value="Busia"></option><option value="Siaya"></option><option value="Kisumu"></option><option value="Homa Bay"></option><option value="Migori"></option><option value="Kisii"></option><option value="Nyamira"></option><option value="Nairobi"></option></datalist>
                                 </div>
                                 <div>
                                     <label class="block text-xs text-ink-500 mb-1">Sub-County / District</label>
@@ -1588,7 +1588,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
                                 </div>
                                 <div class="col-span-2 sm:col-span-1">
                                     <label class="block text-xs text-ink-500 mb-1">Town <span class="text-red-600">*</span></label>
-                                    <input type="text" name="s1_town" id="s1_town" required readonly placeholder="Same as county" class="block-input w-full rounded-md border border-ink-300 px-3 py-3 text-base bg-ink-50 text-ink-700">
+                                    <input type="text" name="s1_town" id="s1_town" required placeholder="Town or locality" class="block-input w-full rounded-md border border-ink-300 px-3 py-3 text-base bg-ink-50 text-ink-700">
                                 </div>
                                 <div>
                                     <label class="block text-xs text-ink-500 mb-1">Division</label>
@@ -2265,7 +2265,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
             document.getElementById('accForm').addEventListener('submit', handleFormSubmit);
         });
 
-        function syncCountyAddress(){const c=document.getElementById('s1_county').value;document.getElementById('s1_town').value=c.toUpperCase();saveDraft(false);}
+        function syncCountyAddress(){const county=document.getElementById('s1_county'),town=document.getElementById('s1_town');const value=String(county?.value||'').trim().replace(/\\s+/g,' ');if(town&&!town.value.trim())town.value=value;else if(town&&town.dataset.countySynced==='true')town.value=value; if(town)town.dataset.countySynced='true';saveDraft(false);}\n        function skipIdScan(){closeIdScanner();scanImages={front:null,back:null};const card=document.getElementById('idScanCard');if(card)card.classList.add('hidden');}
         function idFileDragOver(e){e.preventDefault();e.currentTarget.classList.add('is-dragging');}
         function idFileDragLeave(e){e.currentTarget.classList.remove('is-dragging');}
         function dropIdFile(e,side){e.preventDefault();e.currentTarget.classList.remove('is-dragging');const file=e.dataTransfer.files&&e.dataTransfer.files[0];if(!file)return;const input=document.getElementById(side==='front'?'idFrontFile':'idBackFile');const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;handleIdSideUpload({target:input},side);}
@@ -2287,7 +2287,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
 
         async function openIdScanner() {
             if (!document.getElementById('idVerificationConsent').checked) {
-                showToast('Please consent to ID processing before scanning.');
+                showToast('');
                 return;
             }
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -2431,8 +2431,8 @@ html.acc-reading-guide #accReadingGuide{display:block}
             if(!scanImages.front||!scanImages.back){showToast('Capture or upload both sides first.');return;}
             button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="mini-spinner mr-2" aria-hidden="true"></span>Reading both sides…';
             status.classList.remove('hidden');
-            status.textContent='Processing your ID images…';
-            const body=new FormData();body.append('front',scanImages.front,'id-front.jpg');body.append('back',scanImages.back,'id-back.jpg');body.append('consent','true');
+            status.textContent='Reading ID text locally. Blurry images may need manual correction…';
+            const body=new FormData();if(scanImages.front)body.append('front',scanImages.front,'id-front.jpg');if(scanImages.back)body.append('back',scanImages.back,'id-back.jpg');
             try{
                 const response=await fetch('/api/public/id-extract',{method:'POST',body});
                 const result=await response.json().catch(()=>({}));
@@ -2449,9 +2449,9 @@ html.acc-reading-guide #accReadingGuide{display:block}
                     } else {field.value=String(value).toUpperCase();filled++;}
                 });
                 saveDraft(false);
-                status.innerHTML='<span class="inline-flex items-center gap-2 font-semibold text-emerald-800"><span aria-hidden="true">✓</span> ID details processed</span>';
+                status.innerHTML='<span class="inline-flex items-center gap-2 font-semibold text-emerald-800"><span aria-hidden="true">✓</span> Local OCR complete. Please check and correct the suggested details.</span>';
                 status.classList.remove('hidden');
-            }catch(err){status.innerHTML='<span class="font-semibold text-red-700">✕ Failed: '+escapeHtml(err.message||'Unable to process ID. Please try again.')+'</span>';status.classList.remove('hidden');}
+            }catch(err){status.innerHTML='<span class="font-semibold text-amber-800">Text extraction unavailable. You can continue by entering your details manually.</span>';status.classList.remove('hidden');}
             finally{
                 scanImages.front=null;scanImages.back=null;scanSide='front';
                 ['front','back'].forEach(side=>renderIdFileCard(side,'',false));
