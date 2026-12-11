@@ -451,7 +451,7 @@ Use fictional data, a staging database and preconfigured accounts. Do not displa
 - Add WhatsApp-specific behavioural regression tests (the bot syntax check is now included).
 - Run the actual CI workflow on the latest main commit and retain successful logs (still outstanding; manual dispatch has now been enabled).
 - Correct README/config mismatch for `GROQ_VISION_MODEL` and describe WhatsApp capabilities accurately (completed; unused variable removed from `.env.example`).
-- Remove duplicate assignment recommendation route (completed; one authoritative route remains in `case-workflow.js`). Reassess the remaining legacy workflow constants before removing them; some are still used by the operations task helper.
+- Remove duplicate assignment recommendation route (completed; one authoritative route remains in `case-workflow.js`). The unused legacy transition constants have been removed; retain the operations task templates/helper, which are still used.
 - Update the legal-source seed to a current official publication and retain Pending until human verification.
 - Prepare a clean staging database and test each role with independent accounts.
 - Confirm that demo records are clearly marked and never presented as real ACC statistics.
@@ -477,7 +477,7 @@ Use fictional data, a staging database and preconfigured accounts. Do not displa
 
 ## 14. Follow-up source review and remediation (11 December 2026)
 
-This addendum records the follow-up inspection and repository changes made after the initial documentation commit. The follow-up review continued through source/configuration commits `f271d4ec7935f38db3a3998ebf33f561dff585d0`, `7286ffbedfeaa84f0655c568c8315f39f0d80689` and `be467ab9fdf398b8aecef8e013ba886f8e33fc22`; the manual CI trigger is in `9558ea40f7252971d800a8cb2e99dbc5099c6722`.
+This addendum records the follow-up inspection and repository changes made after the initial documentation commit. The follow-up review continued through source/configuration commits `f271d4ec7935f38db3a3998ebf33f561dff585d0`, `7286ffbedfeaa84f0655c568c8315f39f0d80689`, `be467ab9fdf398b8aecef8e013ba886f8e33fc22` and `869dd932ca221ec3cbc6ca16ec96eabd690b4919`; the manual CI trigger is in `9558ea40f7252971d800a8cb2e99dbc5099c6722`.
 
 ### Changes committed
 
@@ -487,6 +487,7 @@ This addendum records the follow-up inspection and repository changes made after
 - `9558ea40f7252971d800a8cb2e99dbc5099c6722`: added `workflow_dispatch` to `.github/workflows/ci.yml` so an authorised maintainer can manually start the existing Node 20/22 check matrix.
 - `f271d4ec7935f38db3a3998ebf33f561dff585d0` and `7286ffbedfeaa84f0655c568c8315f39f0d80689`: changed production PostgreSQL TLS to verify certificates by default and documented `PGSSL_REJECT_UNAUTHORIZED=true`. An explicit `false` override remains possible only as a temporary compatibility exception; the correct managed-database CA should be trusted instead.
 - `be467ab9fdf398b8aecef8e013ba886f8e33fc22`: added a database trigger protecting `audit_logs` from routine UPDATE/DELETE. It permits only `actor_id` anonymisation required by the existing `ON DELETE SET NULL` relationship. This is not protection against a privileged database owner/superuser.
+- `869dd932ca221ec3cbc6ca16ec96eabd690b4919`: removed unused legacy status-transition constants and helper declarations from `operations.js`. The authoritative transition rules remain in `case-workflow.js`; the operations task templates/helper remain because they are still used.
 
 ### Rechecked controls and remaining findings
 
