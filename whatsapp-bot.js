@@ -1,7 +1,7 @@
 'use strict';
 
 module.exports=function registerWhatsAppBot({
- app,pool,auth,roles,clean,enc,dec,queueEmailNotification,sendCaseEmail,
+ app,pool,auth,roles,clean,enc,dec,queueEmailNotification,sendCaseEmail,audit,
  operationalScores,fallback,hashSecret
 }){
  const accessToken=process.env.WHATSAPP_ACCESS_TOKEN||process.env.WA_ACCESS_TOKEN||process.env.CLOUD_API_ACCESS_TOKEN||'';
@@ -159,14 +159,15 @@ module.exports=function registerWhatsAppBot({
    const found=await findCaseForWhatsApp(match[0],phone);
    if(found&&!found.mismatch){caseId=found.row.id;reference=found.row.reference;}
   }
-  const client=await pool.connect();let mail=null,saved;
+  const client=await pool.connect();let mail=null,saved,created=false;
   try{
    await client.query('BEGIN');
    saved=await client.query('INSERT INTO whatsapp_handoffs(phone_hash,phone_enc,request_enc,case_id,status,source_message_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(source_message_id) DO NOTHING RETURNING id,created_at',
     [hash,enc({phone}),enc({message,profileName}),caseId,'Open',sourceMessageId]);
-   if(!saved.rowCount)saved=await client.query('SELECT id,created_at FROM whatsapp_handoffs WHERE source_message_id=$1',[sourceMessageId]);
+   if(saved.rowCount)created=true;
+   else saved=await client.query('SELECT id,created_at FROM whatsapp_handoffs WHERE source_message_id=$1',[sourceMessageId]);
    const recipient=clean(process.env.COMMISSION_NOTIFICATION_EMAIL||process.env.ADMIN_EMAIL,180).toLowerCase();
-   if(recipient&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){
+   if(created&&recipient&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){
     mail=await queueEmailNotification(client,caseId,recipient,'New WhatsApp assistance request',
      'A new human-assistance request has been received through the ACC WhatsApp service.\nRequest ID: '+saved.rows[0].id+(reference?'\nComplaint: '+reference:'')+'\nReview it in the Operations workspace under WhatsApp inbox.');
    }
@@ -473,7 +474,11 @@ module.exports=function registerWhatsAppBot({
    if(reply){
     if(!contact.phone)return res.status(409).json({error:'The WhatsApp contact number could not be recovered.'});
     const result=await sendText(contact.phone,found.rows[0].phone_hash,reply);
-    if(!result.sent){if(result.windowClosed)return res.status(409).json({error:'The 24-hour WhatsApp reply window has closed. Contact the person through the Commission’s approved contact route or an approved Meta template.'});return res.status(502).json({error:'Meta could not deliver the WhatsApp reply. The request was not marked resolved.'});}
+    if(!result.sent){
+     const closed=await pool.query('SELECT last_inbound_at FROM whatsapp_conversations WHERE phone_hash=$1',[found.rows[0].phone_hash]);
+     if(!closed.rowCount||!closed.rows[0].last_inbound_at||Date.now()-new Date(closed.rows[0].last_inbound_at).getTime()>24*60*60*1000)return res.status(409).json({error:'The 24-hour WhatsApp reply window has closed. Contact the person through the Commission’s approved contact route or an approved Meta template.'});
+     return res.status(502).json({error:'Meta could not deliver the WhatsApp reply. The request was not marked resolved.'});
+    }
     sent=true;
    }
    const saved=await pool.query('UPDATE whatsapp_handoffs SET status=$2,response_enc=CASE WHEN $3<>\\'\\' THEN $4 ELSE response_enc END,updated_by=$5,updated_at=NOW(),resolved_at=CASE WHEN $2 IN (\\'Resolved\\',\\'Closed\\') THEN NOW() ELSE NULL END WHERE id=$1 RETURNING id,status,updated_at,resolved_at',
