@@ -859,6 +859,83 @@ html.acc-reading-guide #accReadingGuide{display:block}
   }
 }
 </style>
+<style id="complaint-form-responsive-layout">
+/* Keep the filing workspace and every form step intrinsically wide and shrink-safe. */
+#formView{
+ width:100%;
+ max-width:1280px;
+ min-width:0;
+ margin-inline:auto;
+}
+#complaintFormLayout{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ align-items:start;
+ width:100%;
+ max-width:100%;
+ min-width:0;
+}
+#complaintFormLayout>aside,
+#complaintFormCanvas{
+ grid-column:1!important;
+ width:100%;
+ max-width:100%;
+ min-width:0;
+}
+#complaintFormCanvas>form{
+ display:block;
+ width:100%;
+ max-width:none;
+ min-width:0;
+ margin:0;
+}
+#accForm,
+#accForm .form-step{
+ width:100%;
+ max-width:100%;
+ min-width:0;
+}
+#accForm .form-step>*,
+#accForm .form-step .space-y-3,
+#accForm .form-step .space-y-4,
+#accForm .form-step .space-y-6,
+#accForm .form-step .space-y-8,
+#accForm .form-step details,
+#accForm .form-step details>div{
+ min-width:0;
+ max-width:100%;
+}
+#accForm .form-step .grid{
+ width:100%;
+ max-width:100%;
+ min-width:0;
+}
+#accForm .form-step .grid>*{min-width:0}
+#accForm .form-step label{min-width:0;overflow-wrap:break-word}
+#accForm .form-step label span{min-width:0;overflow-wrap:break-word}
+#accForm input:not([type=checkbox]):not([type=radio]):not([type=file]),
+#accForm select,
+#accForm textarea{
+ display:block;
+ width:100%;
+ max-width:100%;
+ min-width:0;
+}
+#accForm details summary{width:100%;max-width:100%;min-width:0;overflow-wrap:break-word}
+@media(min-width:1024px){
+ #complaintFormLayout{
+  grid-template-columns:minmax(210px,250px) minmax(0,1fr)!important;
+  column-gap:clamp(28px,3.2vw,48px);
+ }
+ #complaintFormLayout>aside{grid-column:1!important;display:block!important}
+ #complaintFormCanvas{grid-column:2!important}
+}
+@media(max-width:1023px){
+ #complaintFormLayout{grid-template-columns:minmax(0,1fr)!important}
+ #complaintFormLayout>aside{display:none!important}
+ #complaintFormCanvas{grid-column:1!important}
+}
+</style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
 
@@ -1473,10 +1550,10 @@ html.acc-reading-guide #accReadingGuide{display:block}
             </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        <div id="complaintFormLayout" class="grid grid-cols-1 gap-8 lg:gap-12 items-start w-full min-w-0">
             
             <!-- Left Column: Clean Index Navigation (Desktop) -->
-            <aside class="hidden lg:block lg:col-span-3 lg:sticky lg:top-24 space-y-8 no-print">
+            <aside class="hidden lg:block lg:sticky lg:top-24 space-y-8 no-print">
                 <nav aria-label="Form Sections">
                     <div class="text-[11px] font-mono uppercase tracking-wider text-ink-500 mb-3 px-2 flex items-center justify-between">
                         <span>Filing Steps</span>
@@ -1505,8 +1582,8 @@ html.acc-reading-guide #accReadingGuide{display:block}
             </aside>
 
             <!-- Right Column: Focused Form Canvas -->
-            <div class="lg:col-span-9 max-w-2xl">
-                <form id="accForm" novalidate>
+            <div id="complaintFormCanvas" class="w-full min-w-0">
+                <form id="accForm" class="w-full min-w-0" novalidate>
 
                     <!-- ========================================================= -->
                     <!-- STEP 1: YOUR IDENTITY & ID VERIFICATION                   -->
