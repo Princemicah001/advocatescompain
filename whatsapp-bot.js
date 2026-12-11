@@ -327,6 +327,7 @@ module.exports=function registerWhatsAppBot({
  }
  async function createComplaint(phone,hash,state,sourceMessageId){
   const d=state.data||{},narrative=clean(d.s5_complaint_details,6000);
+  d.s1_mobile=normalisePhone(phone);
   const ai=typeof fallback==='function'?fallback(d):{category:'Other',priority:'Normal',summary:clean(narrative,280),confidence:.3,ai_available:false};
   const ref='ACC-'+new Date().getFullYear()+'-'+crypto.randomBytes(16).toString('hex').toUpperCase();
   const submissionKey=state.draftId||crypto.randomUUID();
