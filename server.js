@@ -1226,5 +1226,5 @@ app.get('/password-reset',(req,res)=>{res.setHeader('Cache-Control','no-store, p
  else if(Number.isInteger(err.status)&&err.status>=400&&err.status<500){status=err.status;message='The request could not be accepted.';}
  res.status(status).json({error:message});
 });
-init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; Groq '+(process.env.GROQ_API_KEY?'enabled':'not configured')+'; vision '+GROQ_VISION_MODEL+'; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
+init().then(()=>{startEmailQueueWorker();startDocumentExtractionWorker();operations.startTaskReminderWorker();app.listen(process.env.PORT||3000,()=>console.log('Legal Integrity System listening; local ID OCR enabled; document extraction worker enabled'));}).catch(e=>{console.error('Startup failed:',e);process.exit(1);});
 process.on('SIGTERM',async()=>{try{if(tesseractWorkerPromise){const worker=await tesseractWorkerPromise;await worker.terminate();}}catch{}await pool.end();process.exit(0);});
