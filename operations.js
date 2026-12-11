@@ -98,15 +98,7 @@ module.exports=function registerOperations({app,pool,auth,roles,rateLimit,clean,
    res.json({counts:counts.rows[0],tasks:tasks.rows[0],workload:workload.rows,byCounty:county.rows,monthly:monthly.rows,stageDuration:stages.rows,byCategory:categories.rows,scoring:score.rows[0],disclaimer:'Operational statistics and workload indicators only. They do not measure credibility, liability or professional guilt.'});
   }catch(e){console.error('[operations overview]',e.message);res.status(503).json({error:'Operational intelligence is temporarily unavailable.'});}
  });
- // Task queue, creation and review APIs are registered once by case-workflow.js.
- app.get('/api/staff/assignment/recommendations',auth,roles('admin','reviewer'),async(req,res)=>{
-  const caseId=clean(req.query.case_id,80),c=await pool.query('SELECT id,category,county,priority,assigned_to,handling_office FROM cases WHERE id::text=$1 OR reference=$1',[caseId]);
-  if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
-  const users=await pool.query("SELECT u.id,u.full_name,u.role,u.office,u.speciality,u.max_active_cases,COUNT(DISTINCT ca.id) FILTER(WHERE ca.status NOT IN ('Resolved','Closed','Withdrawn'))::int active_cases,COUNT(DISTINCT t.id) FILTER(WHERE t.status NOT IN ('Completed','Cancelled','Submitted for review'))::int open_tasks FROM staff_users u LEFT JOIN cases ca ON ca.assigned_to=u.id LEFT JOIN case_tasks t ON t.assigned_to=u.id WHERE u.active=TRUE AND u.role IN ('officer','investigator','reviewer') GROUP BY u.id ORDER BY u.full_name");
-  const ranked=users.rows.map(u=>{const cap=Math.max(1,Number(u.max_active_cases)||25),ratio=Number(u.active_cases)/cap,officeMatch=String(u.office||'')===String(c.rows[0].handling_office||'')?25:0,specialityMatch=String(u.speciality||'').toLowerCase().includes(String(c.rows[0].category||'').toLowerCase())?12:0,loadPenalty=Math.min(100,ratio*100),taskPenalty=Math.min(25,Number(u.open_tasks)*2),score=Math.max(0,Math.min(100,Math.round(100-loadPenalty-taskPenalty+officeMatch+specialityMatch)));return{...u,workload_percent:Math.min(100,Math.round(ratio*100)),office_match:officeMatch>0,speciality_match:specialityMatch>0,recommendation_score:score,explanation:u.office+' office; '+u.active_cases+' active cases against capacity '+cap+'; '+u.open_tasks+' open tasks'+(officeMatch?'; matches the case office':'; different office')+(specialityMatch?'; speciality match':'')+'.'};}).sort((a,b)=>b.recommendation_score-a.recommendation_score);
-  res.json({case:{id:c.rows[0].id,reference:caseId,category:c.rows[0].category,county:c.rows[0].county,priority:c.rows[0].priority,handling_office:c.rows[0].handling_office},recommendations:ranked,disclaimer:'Recommendations use recorded active-case counts, task load and declared speciality only. A supervisor must approve assignment.'});
- });
- // Case assignment and stage transitions are registered once by case-workflow.js.
+ // Task queue, assignment and stage-transition APIs are registered by case-workflow.js.
 app.post('/api/staff/cases/:id/score',auth,async(req,res)=>{
   try{
    const c=await pool.query('SELECT * FROM cases WHERE id::text=$1 OR reference=$1',[req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Case not found.'});
