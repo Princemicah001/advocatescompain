@@ -1862,6 +1862,32 @@ html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!i
                                     <input type="text" name="s2_firm_name" placeholder="DOE & CO. ADVOCATES" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm focus:border-ink-950 focus:ring-1 focus:ring-ink-950 outline-none">
                                 </div>
                             </div>
+                            <div class="rounded-md border border-ink-200 bg-ink-50 p-3 space-y-3">
+                                <div>
+                                    <p class="text-sm font-semibold text-ink-900">Confirm the advocate's identity</p>
+                                    <p class="text-xs text-ink-600 mt-1">Use the exact name and, where available, the P.105 number. Any status entered below is self-reported and will be checked by the Registry; this form does not connect directly to the LSK register.</p>
+                                    <p class="text-xs mt-2"><a href="https://online.lsk.or.ke/" target="_blank" rel="noopener noreferrer" class="underline font-medium">Open official LSK advocate search</a> · <a href="https://jams.court.go.ke/verify-certificate" target="_blank" rel="noopener noreferrer" class="underline font-medium">Verify digital practising certificate</a></p>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-medium text-ink-700 mb-1">P.105 / admission number (if known)</label>
+                                        <input type="text" name="s2_adv_p105" maxlength="60" placeholder="P.105/1234/12" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-medium text-ink-700 mb-1">LSK status (self-reported)</label>
+                                        <select name="s2_adv_lsk_status" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm bg-white">
+                                            <option value="Not checked">Not checked — Registry to verify</option>
+                                            <option value="Active">Active — I checked LSK</option>
+                                            <option value="Inactive">Inactive — I checked LSK</option>
+                                            <option value="Not found">No match found</option>
+                                        </select>
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-xs font-medium text-ink-700 mb-1">Court case number / eKLR citation (optional)</label>
+                                        <input type="text" name="s2_adv_court_reference" maxlength="220" placeholder="Enter a reference if known" class="block-input w-full rounded-md border border-ink-300 px-3 py-2.5 text-sm">
+                                    </div>
+                                </div>
+                            </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
