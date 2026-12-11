@@ -448,10 +448,10 @@ Use fictional data, a staging database and preconfigured accounts. Do not displa
 ### P0 — Before final submission/demo
 
 - Commit `package-lock.json`; change CI to `npm ci`.
-- Add `node --check whatsapp-bot.js` and WhatsApp-specific regression checks.
-- Run the actual CI workflow on the latest main commit and retain successful logs.
-- Correct README/config mismatch for `GROQ_VISION_MODEL` and describe WhatsApp capabilities accurately.
-- Remove duplicate assignment recommendation route and dead workflow constants.
+- Add WhatsApp-specific behavioural regression tests (the bot syntax check is now included).
+- Run the actual CI workflow on the latest main commit and retain successful logs (still outstanding; manual dispatch has now been enabled).
+- Correct README/config mismatch for `GROQ_VISION_MODEL` and describe WhatsApp capabilities accurately (completed; unused variable removed from `.env.example`).
+- Remove duplicate assignment recommendation route (completed; one authoritative route remains in `case-workflow.js`). Reassess the remaining legacy workflow constants before removing them; some are still used by the operations task helper.
 - Update the legal-source seed to a current official publication and retain Pending until human verification.
 - Prepare a clean staging database and test each role with independent accounts.
 - Confirm that demo records are clearly marked and never presented as real ACC statistics.
@@ -475,9 +475,40 @@ Use fictional data, a staging database and preconfigured accounts. Do not displa
 - Establish integration requirements with Judiciary/Tribunal systems only through authorised interfaces.
 - Validate accessibility, Kiswahili coverage, low-bandwidth use and assisted Registry workflows with actual users.
 
-## 14. Review scope and limitations
+## 14. Follow-up source review and remediation (11 December 2026)
 
-This document is based on the GitHub source snapshot at commit `5b28d348cc9e30818f57680550bca904387e2aa4`, including the repository tree, README, package/configuration files, SQL schema, server and feature modules, regression scripts and frontend files.
+This addendum records the follow-up inspection and repository changes made after the initial documentation commit. The latest reviewed source commit at the time of this addendum is `9d733a6c9c714c420c37fd85c106491463011c62`; the manual CI trigger was then added in commit `9558ea40f7252971d800a8cb2e99dbc5099c6722`.
+
+### Changes committed
+
+- `3cf85408475435899a42890021f3e5d917851e48`: added `node --check whatsapp-bot.js` to the existing `npm run check` chain.
+- `6fb53b4b6705bef629e40476714604a83c3b4b53`: removed the duplicate `GET /api/staff/assignment/recommendations` registration from `operations.js`. The route in `case-workflow.js` remains the single registration.
+- `9d733a6c9c714c420c37fd85c106491463011c62`: removed the unused `GROQ_VISION_MODEL` setting from `.env.example`. Current ID extraction is local Tesseract OCR; the removed variable was not wired into the reviewed runtime.
+- `9558ea40f7252971d800a8cb2e99dbc5099c6722`: added `workflow_dispatch` to `.github/workflows/ci.yml` so an authorised maintainer can manually start the existing Node 20/22 check matrix.
+
+### Rechecked controls and remaining findings
+
+- Staff API authentication verifies JWTs against the current staff account and session version. The shared `/api/staff/cases/:id` middleware checks assignment for officer/investigator roles; administrator/reviewer roles bypass that assignment check. Document access has a corresponding case-assignment check.
+- Private tracking uses a six-digit email OTP, hashed OTP storage, expiry and attempt limits, and a device-bound short-lived token. A complaint reference alone is not sufficient to open the private tracking record.
+- Uploaded files are held in memory, limited by Multer size/count/field limits, checked against declared MIME type and basic file signatures, then encrypted before database storage. These controls do not replace malware scanning, quarantine, safe document parsing, archive-bomb controls or infrastructure-level memory limits.
+- Production PostgreSQL TLS currently sets `rejectUnauthorized:false` in `server.js`. This disables server-certificate verification and must be corrected/validated against the actual managed database CA before real personal data is processed.
+- Helmet is installed, but the application explicitly disables Content Security Policy in `server.js`. A restrictive CSP must be implemented with the actual inline-script/style and asset requirements tested; simply enabling the default policy may break the existing frontend.
+- The `audit_logs` table is not itself protected by the append-only triggers shown for selected workflow/event tables. Do not describe the entire audit log as tamper-proof. A privileged database operator can also alter database records; production audit integrity requires separate controls and monitoring.
+- No `package-lock.json` is present. The current CI uses `npm install`, so dependency resolution is not locked/reproducible. Generate and commit a lockfile from a trusted clean environment, review the dependency diff and audit output, then switch CI and deployment installs to `npm ci`. Do not invent or hand-author a lockfile.
+- The latest observed Actions run for commit `9d733a6` was named `BuildFailed`, pointed to a workflow whose state is `deleted`, ended with `startup_failure`, and contained zero jobs. It is not evidence that the active `.github/workflows/ci.yml` passed. The current workflow file is active, but no successful run of it was verified during this review. Use Actions → Application checks → Run workflow after the latest commit and retain both Node matrix results.
+- The legal-source seed for Advocates Act Part X remains Pending and uses a 2022 publication snapshot. It must not be treated as current verified law until an authorised reviewer checks the latest official Kenya Law publication, amendments, effective dates and subsequent treatment.
+- There is still no direct LSK register API integration. Advocate details/status gathered through the bot or complaint form remain complainant-reported until independently checked by authorised Registry staff.
+- No live PostgreSQL, Groq, Resend, Meta WhatsApp, browser end-to-end or deployment smoke test was performed as part of this follow-up. The changes above are source edits, not a production certification.
+
+### Updated release gate
+
+The repository is better documented and the three identified source/configuration defects above have been corrected. It is **not yet cleared for production personal data**. The outstanding blockers include a committed dependency lockfile and successful CI run, verified database TLS, a tested CSP, upload quarantine/scanning and resource controls, stronger audit integrity, current verified legal sources, privacy/DPIA and processor approvals, and end-to-end role/workflow tests.
+
+---
+
+## 15. Review scope and limitations
+
+The initial review used source snapshot `5b28d348cc9e30818f57680550bca904387e2aa4`. The follow-up source inspection and changes are recorded above, with the latest reviewed code/configuration commits identified in the addendum. The review covered repository files and targeted source sections; it is not a literal manual verification of every line in every file.
 
 The review is source-based. It does not claim that:
 
