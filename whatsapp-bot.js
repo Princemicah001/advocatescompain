@@ -83,10 +83,11 @@ module.exports=function registerWhatsAppBot({
    return sendText(phone,phoneHashValue,fallbackText);
   }
  }
- async function sendMenu(phone,hash){
+ async function sendMenu(phone,hash,language='en'){
+  const sw=language==='sw';
   return sendButtons(phone,hash,
-   'Welcome to the Advocates Complaints Commission digital assistance service. What would you like to do?',
-   [{id:'file',title:'File a complaint'},{id:'track',title:'Track a complaint'},{id:'human',title:'Human assistance'}]
+   sw?'Karibu kwenye huduma ya kidijitali ya Tume ya Malalamiko dhidi ya Mawakili. Ungependa kufanya nini?':'Welcome to the Advocates Complaints Commission digital assistance service. What would you like to do?',
+   [{id:'file',title:sw?'Wasilisha malalamiko':'File a complaint'},{id:'track',title:sw?'Fuatilia kesi':'Track a complaint'},{id:'human',title:sw?'Ongea na afisa':'Human assistance'}]
   );
  }
  async function loadConversation(phone,hash,messageId,timestamp){
@@ -292,31 +293,39 @@ module.exports=function registerWhatsAppBot({
   }
   await sendText(phone,hash,'Your request for human assistance has been recorded. Reference: '+saved.rows[0].id+'. A Commission team member can review it in the staff Operations workspace. This is not an emergency or legal-advice channel. You may type MENU to return to the main options.');
  }
- function nextPrompt(step){
+ function nextPrompt(step,language='en'){
+  const sw=language==='sw';
   const prompts={
-   name:'Please enter your full legal name as you would on the complaint form.',
-   email:'What email address should receive the complaint acknowledgement and future notices?',
-   county:'Which county are you filing from? Enter the county name.',
-   town:'What town or locality should we record?',
-   relationship:'What is your relationship to the advocate? Reply 1 for current client, 2 for former client, 3 for opposing advocate, or 4 for other.',
-   advocate:'Enter the advocate’s full name. Include “Adv.” where known.',
-   firm:'Enter the law firm name, or reply SKIP if you do not know it.',
-   work:'What legal work did you instruct the advocate to handle? (For example: conveyancing, succession, litigation or a commercial matter.)',
-   narrative:'Describe what happened, in date order if possible. Include what you instructed, what you expected, what the advocate did or did not do, and what followed. Please provide at least 30 characters. Do not include ID numbers, passwords, bank details or other people’s unnecessary private information.',
-   remedy:'What would you like the Commission to consider as a remedy? You may reply SKIP.',
-   representative:'Are you filing for yourself or on behalf of another person? Reply 1 for myself or 2 for another person.',
-   representative_name:'Enter the full name of the person on whose behalf you are filing.',
-   representative_authority:'Briefly state your relationship to that person and the status of their written authority.'
+   name:['Please enter your full legal name as you would on the complaint form.','Tafadhali andika majina yako kamili kama yalivyo kwenye kitambulisho.'],
+   email:['What email address should receive the complaint acknowledgement and future notices?','Ni anwani gani ya barua pepe itumike kukutumia uthibitisho wa malalamiko na taarifa za baadaye?'],
+   county:['Which county are you filing from? Enter the county name.','Unaishi au unawasilisha malalamiko kutoka kaunti gani? Andika jina la kaunti.'],
+   town:['What town or locality should we record?','Turekodi mji au eneo gani?'],
+   relationship:['What is your relationship to the advocate? Reply 1 for current client, 2 for former client, 3 for opposing advocate, or 4 for other.','Uhusiano wako na wakili ni upi? Jibu 1 ikiwa ni mteja wa sasa, 2 mteja wa zamani, 3 wakili wa upande mwingine, au 4 mwingine.'],
+   advocate:['Enter the advocate’s full name as shown on the letter, receipt, court document or LSK search result.','Andika majina kamili ya wakili kama yalivyo kwenye barua, risiti, nyaraka za mahakama au matokeo ya utafutaji wa LSK.'],
+   advocate_p105:['If you know the advocate’s practising/admission number, enter it (for example P.105/1234/12). Otherwise reply SKIP.','Ikiwa unajua nambari ya usajili/cheti cha kufanya kazi ya wakili, iandike (kwa mfano P.105/1234/12). Ikiwa huijui, jibu SKIP.'],
+   advocate_firm:['What is the advocate’s law firm name? Reply SKIP if unknown.','Jina la kampuni ya uwakili ni lipi? Jibu SKIP ikiwa hulijui.'],
+   advocate_status:['Please check the advocate using the official LSK search: https://online.lsk.or.ke/ . For a digital practising certificate, use JAMS: https://jams.court.go.ke/verify-certificate . Then reply ACTIVE, INACTIVE, NOT FOUND or NOT CHECKED. This chatbot does not query or certify the LSK register.','Tafadhali hakiki wakili kupitia utafutaji rasmi wa LSK: https://online.lsk.or.ke/ . Kwa cheti cha kidijitali, tumia JAMS: https://jams.court.go.ke/verify-certificate . Kisha jibu ACTIVE, INACTIVE, NOT FOUND au NOT CHECKED. Chatbot hii haiunganishwi moja kwa moja na rejesta ya LSK na haiwezi kuthibitisha hali hiyo.'],
+   advocate_court:['Do you know a court case number, court name or eKLR citation connected to this advocate? Enter it if known, or reply SKIP. It is optional; many cases are not reported on eKLR.','Je, unajua nambari ya kesi, jina la mahakama au rejea ya eKLR inayohusishwa na wakili huyu? Iandike ikiwa unaijua, au jibu SKIP. Si lazima; kesi nyingi hazichapishwi kwenye eKLR.'],
+   advocate_confirm:['Please confirm this is the exact advocate you are reporting. Reply YES to confirm, RESTART to re-enter the advocate’s details, or HUMAN if you need help. A missing P.105 number or unchecked status will be marked for Registry verification.','Tafadhali thibitisha kuwa huyu ndiye wakili hasa unayemlalamikia. Jibu YES kuthibitisha, RESTART kuingiza taarifa upya, au HUMAN kuomba msaada. Kukosekana kwa nambari ya P.105 au hali ambayo haijahakikiwa kutawekewa alama ya kuhakikiwa na Registry.'],
+   work:['What legal work did you instruct the advocate to handle? (For example: conveyancing, succession, litigation or a commercial matter.)','Ulimpa wakili maelekezo ya kushughulikia kazi gani ya kisheria? (Kwa mfano uhamishaji wa mali, mirathi, kesi au biashara.)'],
+   narrative:['Describe what happened, in date order if possible. Include what you instructed, what you expected, what the advocate did or did not do, and what followed. Please provide at least 30 characters. Do not include ID numbers, passwords, bank details or other people’s unnecessary private information.','Eleza kilichotokea, ikiwezekana kwa mpangilio wa tarehe. Eleza maelekezo uliyotoa, ulichotarajia, kile ambacho wakili alifanya au hakufanya na matokeo yake. Andika angalau herufi 30. Usiweke nambari za kitambulisho, nywila, taarifa za benki au taarifa binafsi zisizohitajika za watu wengine.'],
+   remedy:['What would you like the Commission to consider as a remedy? You may reply SKIP.','Ungependa Tume izingatie suluhu gani? Unaweza kujibu SKIP.'],
+   representative:['Are you filing for yourself or on behalf of another person? Reply 1 for myself or 2 for another person.','Unawasilisha malalamiko yako mwenyewe au kwa niaba ya mtu mwingine? Jibu 1 kwa ajili yako au 2 kwa niaba ya mtu mwingine.'],
+   representative_name:['Enter the full name of the person on whose behalf you are filing.','Andika majina kamili ya mtu ambaye unamwasilishia malalamiko.'],
+   representative_authority:['Briefly state your relationship to that person and the status of their written authority.','Eleza kwa ufupi uhusiano wako na mtu huyo na hali ya barua yake ya idhini.']
   };
-  return prompts[step]||'Please review the complaint summary in the next message. Reply YES to submit, EDIT to restart, or CANCEL to discard this draft.';
+  const entry=prompts[step];
+  return entry?(sw?entry[1]:entry[0]):(sw?'Tafadhali endelea au andika MENU kurudi kwenye chaguo kuu.':'Please continue or type MENU to return to the main options.');
  }
  function preview(state){
-  const d=state.data||{};
-  return'Please review your complaint details:\n\nName: '+d.s1_fullname+'\nEmail: '+d.s1_email+'\nCounty / town: '+d.s1_county+' / '+d.s1_town+
-   '\nAdvocate: '+d.s2_adv_fullname+'\nFirm: '+(d.s2_firm_name||'Not supplied')+'\nRelationship: '+(d.s2_relationship||'Not supplied')+ '\nRepresentative: '+(d.s1_on_behalf==='YES'?(d.s1_behalf_name_address||'Name not recorded'):'No')+
-   '\nLegal work: '+d.s3_work_type+'\nFiling for another person: '+(d.s1_on_behalf==='YES'?'Yes':'No')+
-   '\n\nComplaint summary:\n'+clean(d.s5_complaint_details,700)+
-   '\n\nReply YES to submit this complaint to the ACC case system, or CANCEL to discard this draft. Reply EDIT to restart the details.';
+  const d=state.data||{},sw=state.language==='sw';
+  return (sw?'Tafadhali kagua taarifa za malalamiko yako:':'Please review your complaint details:')+
+   '\\n\\n'+(sw?'Jina':'Name')+': '+d.s1_fullname+'\\n'+(sw?'Barua pepe':'Email')+': '+d.s1_email+'\\n'+(sw?'Kaunti / mji':'County / town')+': '+d.s1_county+' / '+d.s1_town+
+   '\\n'+(sw?'Wakili':'Advocate')+': '+d.s2_adv_fullname+'\\nP.105: '+(d.s2_adv_p105||'Not provided')+'\\n'+(sw?'Kampuni':'Firm')+': '+(d.s2_firm_name||'Not supplied')+
+   '\\n'+(sw?'Hali ya LSK iliyoripotiwa':'LSK status reported')+': '+(d.s2_adv_lsk_status||'Not checked')+'\\n'+(sw?'Rejea ya kesi':'Court/eKLR reference')+': '+(d.s2_adv_court_reference||'Not supplied')+
+   '\\n'+(sw?'Uhusiano':'Relationship')+': '+(d.s2_relationship||'Not supplied')+'\\n'+(sw?'Kazi ya kisheria':'Legal work')+': '+(d.s3_work_type||'Not supplied')+
+   '\\n\\n'+(sw?'Muhtasari wa malalamiko':'Complaint summary')+':\\n'+clean(d.s5_complaint_details,700)+
+   '\\n\\n'+(sw?'Jibu YES kuwasilisha malalamiko katika mfumo wa ACC, EDIT kuanza upya, au CANCEL kufuta rasimu.':'Reply YES to submit this complaint to the ACC case system, EDIT to restart, or CANCEL to discard this draft.');
  }
  async function createComplaint(phone,hash,state){
   const d=state.data||{},narrative=clean(d.s5_complaint_details,6000);
