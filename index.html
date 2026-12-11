@@ -937,6 +937,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
 }
 </style>
 <style id="final-accessibility-and-form-layout">
+:root{--acc-font-scale:1}
 /* Keep the complaint form structurally sound and fluid at every viewport. */
 #formView{width:100%;max-width:1280px;min-width:0;margin-inline:auto}
 #complaintFormLayout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:start;width:100%;max-width:100%;min-width:0}
@@ -1054,6 +1055,16 @@ html.acc-high-contrast body :focus-visible{outline:3px solid #000!important;outl
 html.acc-high-contrast .acc-a11y-panel,
 html.acc-high-contrast .acc-a11y-panel *{background:#fff!important;color:#000!important;border-color:#000!important}
 html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!important;color:#fff!important}
+/* Apply text scaling to fixed-size form labels and controls as well as rem-based text. */
+#formView .text-xs{font-size:calc(14px * var(--acc-font-scale,1))!important}
+#formView .text-sm{font-size:calc(16px * var(--acc-font-scale,1))!important}
+#formView label{font-size:calc(15px * var(--acc-font-scale,1))}
+#formView input:not([type=checkbox]):not([type=radio]):not([type=file]),
+#formView select,#formView textarea{font-size:calc(16px * var(--acc-font-scale,1))!important}
+#formView .form-step h3{font-size:calc(20px * var(--acc-font-scale,1))}
+@media(max-width:480px){
+ #formView .form-step h3{font-size:calc(19px * var(--acc-font-scale,1))}
+}
 </style>
 </head>
 <body class="bg-white text-ink-900 antialiased min-h-screen flex flex-col selection:bg-ink-950 selection:text-white">
@@ -1110,6 +1121,7 @@ html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!i
                     <button type="button" onclick="accChangeFont(1)" aria-label="Increase text size">A+</button>
                     <button type="button" onclick="accResetFont()"><i data-lucide="rotate-ccw" aria-hidden="true"></i> Reset size</button>
                 </div>
+                <p class="acc-a11y-note">Text can be reduced to 50% or enlarged to 150%.</p>
                 <label class="acc-a11y-switch"><input id="accTextSpacing" type="checkbox" onchange="document.documentElement.classList.toggle('acc-text-spacing',this.checked)"><span><b>Increase text spacing</b><small>Wider letters, words and line spacing.</small></span></label>
                 <label class="acc-a11y-switch"><input id="accLinkUnderline" type="checkbox" onchange="document.documentElement.classList.toggle('acc-link-underline',this.checked)"><span><b>Underline all links</b><small>Make links easier to identify.</small></span></label>
                 <label class="acc-a11y-switch"><input id="accReadingGuideToggle" type="checkbox" onchange="accSetReadingGuide(this.checked)"><span><b>Reading guide</b><small>Keep a focus line beside the text you are reading.</small></span></label>
@@ -1117,7 +1129,7 @@ html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!i
 
             <div class="acc-a11y-group">
                 <div class="acc-a11y-label"><i data-lucide="sun" aria-hidden="true"></i><span>Colour and visibility</span></div>
-                <label class="acc-a11y-switch"><input id="accEyeCare" type="checkbox" onchange="accSetColorMode('eye',this.checked)"><span><b>Eye comfort</b><small>Use a softer warm page background.</small></span></label>
+                <label class="acc-a11y-switch"><input id="accEyeCare" type="checkbox" onchange="accSetColorMode('eye',this.checked)"><span><b>Eye comfort</b><small>Warm, low-glare surfaces with dark, high-contrast text.</small></span></label>
                 <label class="acc-a11y-switch"><input id="accHighContrast" type="checkbox" onchange="accSetColorMode('contrast',this.checked)"><span><b>High contrast</b><small>Strong black text, clear borders and visible controls.</small></span></label>
                 <label class="acc-a11y-switch"><input id="accHideImages" type="checkbox" onchange="document.documentElement.classList.toggle('acc-hide-images',this.checked)"><span><b>Hide decorative images</b><small>Reduce visual distraction while reading.</small></span></label>
                 <label class="acc-a11y-switch"><input id="accReduceMotion" type="checkbox" onchange="document.documentElement.classList.toggle('acc-reduce-motion',this.checked)"><span><b>Reduce movement</b><small>Limit animations and smooth transitions.</small></span></label>
@@ -2349,8 +2361,8 @@ html.acc-high-contrast .acc-a11y-panel button.acc-a11y-primary{background:#000!i
   panel.classList.toggle('hidden',!open);button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Close accessibility tools':'Open accessibility tools');
   if(open)byId('accSpeechGender')?.focus();else if(returnFocus)button.focus({preventScroll:true});
  };
- window.accChangeFont=function(direction){fontScale=Math.max(.5,Math.min(1.5,Math.round((fontScale+direction*.05)*100)/100));document.documentElement.style.fontSize=(16*fontScale)+'px';const out=byId('accFontValue');if(out)out.textContent=Math.round(fontScale*100)+'%';};
- window.accResetFont=function(){fontScale=1;document.documentElement.style.fontSize='16px';const out=byId('accFontValue');if(out)out.textContent='100%';};
+ window.accChangeFont=function(direction){fontScale=Math.max(.5,Math.min(1.5,Math.round((fontScale+direction*.05)*100)/100));document.documentElement.style.setProperty('--acc-font-scale',String(fontScale));document.documentElement.style.fontSize=(16*fontScale)+'px';const out=byId('accFontValue');if(out)out.textContent=Math.round(fontScale*100)+'%';};
+ window.accResetFont=function(){fontScale=1;document.documentElement.style.setProperty('--acc-font-scale','1');document.documentElement.style.fontSize='16px';const out=byId('accFontValue');if(out)out.textContent='100%';};
  window.accReadAloud=function(){
   const active=document.querySelector('#formView:not(.hidden)')||document.querySelector('#landingView:not(.hidden)'),source=active||document.body,clone=source.cloneNode(true);
   clone.querySelectorAll('script,style,button,input,select,textarea,nav,footer,.no-print,[aria-hidden="true"],.acc-a11y').forEach(el=>el.remove());
