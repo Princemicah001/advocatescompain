@@ -2287,7 +2287,7 @@ html.acc-reading-guide #accReadingGuide{display:block}
         let flashlightOn = false;
 
         async function openIdScanner() {
-if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 showToast('Camera unavailable. Upload the front and back images instead.');
                 return;
             }
@@ -2403,6 +2403,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                     } catch { raw = await compressIdImage(video); }
                 } else { raw = await compressIdImage(video); }
                 scanImages[scanSide]=raw;
+                document.getElementById('extractIdButton').disabled=!(scanImages.front||scanImages.back);
                 updateIdCaptureStatus(scanSide,raw.size);
                 if(scanSide==='front'){scanSide='back';updateCameraSide();showToast('Front captured. Turn the ID over and capture the back.');}
                 else{closeIdScanner();document.getElementById('extractIdButton').disabled=!(scanImages.front||scanImages.back);showToast('ID image captured. Ready to extract text.');}
@@ -2415,7 +2416,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             try{
                 scanImages[side]=await compressIdImage(file);
                 renderIdFileCard(side,file.name,true);
-                document.getElementById('extractIdButton').disabled=!(scanImages.front&&scanImages.back);
+                document.getElementById('extractIdButton').disabled=!(scanImages.front||scanImages.back);
             }catch(err){showToast(err.message||'Could not process image.');}
             finally{event.target.value='';}
         }
@@ -2426,7 +2427,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             const status=document.getElementById('idExtractionStatus'),button=document.getElementById('extractIdButton');
             if(!document.getElementById('idVerificationConsent').checked){showToast('Please consent to ID processing first.');return;}
             if(!scanImages.front&&!scanImages.back){showToast('Upload or capture at least one side first.');return;}
-            button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="mini-spinner mr-2" aria-hidden="true"></span>Reading both sides…';
+            button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="mini-spinner mr-2" aria-hidden="true"></span>Reading selected image(s)…';
             status.classList.remove('hidden');
             status.textContent='Reading ID text locally. Blurry images may need manual correction…';
             const body=new FormData();if(scanImages.front)body.append('front',scanImages.front,'id-front.jpg');if(scanImages.back)body.append('back',scanImages.back,'id-back.jpg');
