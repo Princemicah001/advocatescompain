@@ -92,7 +92,7 @@ module.exports=function registerWhatsAppBot({
  }
  async function loadConversation(phone,hash,messageId){
   const inserted=await pool.query(
-   'INSERT INTO whatsapp_conversations(phone_hash,phone_enc,state_enc,last_inbound_at,last_message_id) VALUES($1,$2,$3,NOW(),$4) ON CONFLICT(phone_hash) DO UPDATE SET phone_enc=EXCLUDED.phone_enc,last_inbound_at=NOW(),last_message_id=EXCLUDED.last_message_id,updated_at=NOW() RETURNING phone_hash,phone_enc,state_enc,last_inbound_at,status',
+   'INSERT INTO whatsapp_conversations(phone_hash,phone_enc,state_enc,last_inbound_at,last_message_id) VALUES($1,$2,$3,NOW(),$4) ON CONFLICT(phone_hash) DO UPDATE SET phone_enc=EXCLUDED.phone_enc,last_inbound_at=NOW(),last_message_id=EXCLUDED.last_message_id,status='active',updated_at=NOW() RETURNING phone_hash,phone_enc,state_enc,last_inbound_at,status',
    [hash,enc({phone}),enc({step:'menu'}),messageId]
   );
   const row=inserted.rows[0];
@@ -106,7 +106,7 @@ module.exports=function registerWhatsAppBot({
  async function findCaseForWhatsApp(reference,phone){
   const ref=String(reference||'').trim().toUpperCase();
   if(!/^(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})$/.test(ref))return null;
-  const found=await pool.query('SELECT id,reference,status,category,county,complaint_data_enc,is_demo_data FROM cases WHERE reference=$1',[ref]);
+  const found=await pool.query('SELECT id,reference,status,category,county,complaint_data_enc,is_demo_data FROM cases WHERE reference=$1 AND is_demo_data=FALSE',[ref]);
   if(!found.rowCount)return null;
   let data={};try{data=dec(found.rows[0].complaint_data_enc)||{};}catch{return null;}
   if(!normalisePhone(data.s1_mobile||data.complainant_mobile)||normalisePhone(data.s1_mobile||data.complainant_mobile)!==normalisePhone(phone))return{mismatch:true};
@@ -194,11 +194,9 @@ module.exports=function registerWhatsAppBot({
    remedy:'What would you like the Commission to consider as a remedy? You may reply SKIP.',
    representative:'Are you filing for yourself or on behalf of another person? Reply 1 for myself or 2 for another person.',
    representative_name:'Enter the full name of the person on whose behalf you are filing.',
-   representative_authority:'Briefly state your relationship to that person and whether written authority is available.',
-   representative_name:'Enter the full name of the person on whose behalf you are filing.',
    representative_authority:'Briefly state your relationship to that person and the status of their written authority.'
   };
-  return prompts[step]||'Please continue or type MENU to return to the main options.';
+  return prompts[step]||'Please review the complaint summary in the next message. Reply YES to submit, EDIT to restart, or CANCEL to discard this draft.';
  }
  function preview(state){
   const d=state.data||{};
@@ -264,7 +262,12 @@ module.exports=function registerWhatsAppBot({
    await sendText(phone,hash,'I can currently process text and menu selections only. Please do not send ID images, passports or evidence documents here. Use the secure portal: '+publicUrl+'/');
    return;
   }
-  if(['menu','start','help','hi','hello','hey'].includes(lower)){
+  if(lower==='help'){
+   const answer=faqAnswer(message)||'I can help you file a complaint, track published progress or request human assistance. Type MENU to see the available options.';
+   await sendText(phone,hash,answer+'\\n\\n'+(state.step==='menu'?'Type MENU to see the main options.':nextPrompt(state.step)));
+   return;
+  }
+  if(['menu','start','hi','hello','hey'].includes(lower)){
    state.step='menu';state.data={};state.draftId=null;await saveConversation(hash,state,'active');await sendMenu(phone,hash);return;
   }
   if(['cancel','stop','discard'].includes(lower)){
@@ -395,7 +398,7 @@ module.exports=function registerWhatsAppBot({
      await processInboxMessage(row);
     }catch(error){
      const attempts=Number(row.attempts||0)+1;
-     await lockClient.query("UPDATE whatsapp_inbox SET status=$2,last_error=$3,updated_at=NOW(),payload_enc=CASE WHEN $2='failed' THEN payload_enc ELSE payload_enc END WHERE message_id=$1",
+     await lockClient.query("UPDATE whatsapp_inbox SET status=$2,last_error=$3,updated_at=NOW(),payload_enc=CASE WHEN $2='failed' THEN NULL ELSE payload_enc END WHERE message_id=$1",
       [row.message_id,attempts>=5?'failed':'queued',clean(error.message,300)]);
      console.error('[WhatsApp bot message]',clean(error.message,220));
     }
