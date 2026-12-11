@@ -19,7 +19,7 @@ module.exports=function registerWhatsAppBot({
 
  function safeEqual(left,right){
   const a=Buffer.from(String(left||'')),b=Buffer.from(String(right||''));
-  return a.length===b.length&&a.length>0&&cryptoTimingSafeEqual(a,b);
+  return a.length===b.length&&a.length>0&&crypto.timingSafeEqual(a,b);
  }
  const crypto=require('node:crypto');
  function phoneHash(phone){
@@ -71,7 +71,8 @@ module.exports=function registerWhatsAppBot({
  }
  async function sendText(phone,phoneHashValue,text){
   const message=clean(text,3800);
-  return graphSend(phone,{messaging_product:'whatsapp',recipient_type:'individual',to:phone,type:'text',text:{preview_url:false,body:message}},phoneHashValue);
+  try{return await graphSend(phone,{messaging_product:'whatsapp',recipient_type:'individual',to:phone,type:'text',text:{preview_url:false,body:message}},phoneHashValue);}
+  catch(error){console.error('[WhatsApp send]',clean(error.message,220));return{sent:false,error:clean(error.message,220)};}
  }
  async function sendButtons(phone,phoneHashValue,body,buttons){
   const selected=buttons.slice(0,3).map(item=>({type:'reply',reply:{id:item.id,title:item.title.slice(0,20)}}));
@@ -151,7 +152,7 @@ module.exports=function registerWhatsAppBot({
   }
   return null;
  }
- async function queueHandoff(phone,hash,message,profileName){
+ async function queueHandoff(phone,hash,message,profileName,sourceMessageId){
   let caseId=null,reference=null;
   const match=String(message).match(/(?:ACC-\d{4}-[A-F0-9]{16,32}|DEMO-ACC-\d{4}-\d{4}-[A-F0-9]{24})/i);
   if(match){
@@ -161,8 +162,9 @@ module.exports=function registerWhatsAppBot({
   const client=await pool.connect();let mail=null,saved;
   try{
    await client.query('BEGIN');
-   saved=await client.query('INSERT INTO whatsapp_handoffs(phone_hash,phone_enc,request_enc,case_id,status) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',
-    [hash,enc({phone}),enc({message,profileName}),caseId,'Open']);
+   saved=await client.query('INSERT INTO whatsapp_handoffs(phone_hash,phone_enc,request_enc,case_id,status,source_message_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(source_message_id) DO NOTHING RETURNING id,created_at',
+    [hash,enc({phone}),enc({message,profileName}),caseId,'Open',sourceMessageId]);
+   if(!saved.rowCount)saved=await client.query('SELECT id,created_at FROM whatsapp_handoffs WHERE source_message_id=$1',[sourceMessageId]);
    const recipient=clean(process.env.COMMISSION_NOTIFICATION_EMAIL||process.env.ADMIN_EMAIL,180).toLowerCase();
    if(recipient&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){
     mail=await queueEmailNotification(client,caseId,recipient,'New WhatsApp assistance request',
@@ -191,6 +193,8 @@ module.exports=function registerWhatsAppBot({
    remedy:'What would you like the Commission to consider as a remedy? You may reply SKIP.',
    representative:'Are you filing for yourself or on behalf of another person? Reply 1 for myself or 2 for another person.',
    representative_name:'Enter the full name of the person on whose behalf you are filing.',
+   representative_authority:'Briefly state your relationship to that person and whether written authority is available.',
+   representative_name:'Enter the full name of the person on whose behalf you are filing.',
    representative_authority:'Briefly state your relationship to that person and the status of their written authority.'
   };
   return prompts[step]||'Please continue or type MENU to return to the main options.';
@@ -198,7 +202,7 @@ module.exports=function registerWhatsAppBot({
  function preview(state){
   const d=state.data||{};
   return'Please review your complaint details:\n\nName: '+d.s1_fullname+'\nEmail: '+d.s1_email+'\nCounty / town: '+d.s1_county+' / '+d.s1_town+
-   '\nAdvocate: '+d.s2_adv_fullname+'\nFirm: '+(d.s2_firm_name||'Not supplied')+'\nRelationship: '+(d.s2_relationship||'Not supplied')+
+   '\nAdvocate: '+d.s2_adv_fullname+'\nFirm: '+(d.s2_firm_name||'Not supplied')+'\nRelationship: '+(d.s2_relationship||'Not supplied')+ '\nRepresentative: '+(d.s1_on_behalf==='YES'?(d.s1_behalf_name_address||'Name not recorded'):'No')+
    '\nLegal work: '+d.s3_work_type+'\nFiling for another person: '+(d.s1_on_behalf==='YES'?'Yes':'No')+
    '\n\nComplaint summary:\n'+clean(d.s5_complaint_details,700)+
    '\n\nReply YES to submit this complaint to the ACC case system, or CANCEL to discard this draft. Reply EDIT to restart the details.';
@@ -306,7 +310,7 @@ module.exports=function registerWhatsAppBot({
   }
   if(state.step==='handoff_message'){
    if(message.length<5){await sendText(phone,hash,'Please add a little more detail (at least five characters), or type CANCEL.');return;}
-   await queueHandoff(phone,hash,message,payload.profileName);
+   await queueHandoff(phone,hash,message,payload.profileName,payload.id);
    state.step='menu';await saveConversation(hash,state);return;
   }
   if(!state.data)state.data={s1_mobile:'+'+phone,s1_on_behalf:'NO',intake_channel:'whatsapp',whatsapp_consent:true};
@@ -406,7 +410,7 @@ module.exports=function registerWhatsAppBot({
   if(!configured()){console.log('[WhatsApp bot] Not started: required Meta credentials are missing.');return null;}
   if(workerTimer)return workerTimer;
   processQueue().catch(error=>console.error('[WhatsApp queue startup]',clean(error.message,220)));
-  workerTimer=setInterval(()=>processQueue().catch(error=>console.error('[WhatsApp queue poll]',clean(error.message,220)),pollMs);
+  workerTimer=setInterval(()=>processQueue().catch(error=>console.error('[WhatsApp queue poll]',clean(error.message,220))),pollMs);
   if(typeof workerTimer.unref==='function')workerTimer.unref();
   console.log('[WhatsApp bot] Cloud API webhook and conversation worker configured.');
   return workerTimer;
@@ -469,7 +473,7 @@ module.exports=function registerWhatsAppBot({
    if(reply){
     if(!contact.phone)return res.status(409).json({error:'The WhatsApp contact number could not be recovered.'});
     const result=await sendText(contact.phone,found.rows[0].phone_hash,reply);
-    if(!result.sent)return res.status(409).json({error:'The 24-hour WhatsApp reply window has closed. Contact the person through the Commission’s approved contact route or an approved Meta template.'});
+    if(!result.sent){if(result.windowClosed)return res.status(409).json({error:'The 24-hour WhatsApp reply window has closed. Contact the person through the Commission’s approved contact route or an approved Meta template.'});return res.status(502).json({error:'Meta could not deliver the WhatsApp reply. The request was not marked resolved.'});}
     sent=true;
    }
    const saved=await pool.query('UPDATE whatsapp_handoffs SET status=$2,response_enc=CASE WHEN $3<>\\'\\' THEN $4 ELSE response_enc END,updated_by=$5,updated_at=NOW(),resolved_at=CASE WHEN $2 IN (\\'Resolved\\',\\'Closed\\') THEN NOW() ELSE NULL END WHERE id=$1 RETURNING id,status,updated_at,resolved_at',
