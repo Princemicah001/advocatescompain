@@ -271,6 +271,29 @@ function startDocumentExtractionWorker(){
 
 const STATUSES=['Received','Under review','Awaiting response','Investigation','ADR review','Tribunal referral','Resolved','Closed'],PRIORITIES=['Low','Normal','High','Urgent'],CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
 const clean=(v,n=4000)=>Array.isArray(v)?v.map(x=>clean(x,500)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).slice(0,120).map(([k,x])=>[String(k).slice(0,80),clean(x,n)])):String(v??'').replace(/\u0000/g,'').trim().slice(0,n);
+function parseModelJson(value){
+ if(value&&typeof value==='object'&&!Array.isArray(value))return value;
+ let source=String(value??'').trim().replace(/^\\uFEFF/,'');
+ if(!source)return{};
+ source=source.replace(/^\`\`\`(?:json)?\\s*/i,'').replace(/\\s*\`\`\`$/,'').trim();
+ try{const parsed=JSON.parse(source);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))return parsed;}catch{}
+ const start=source.indexOf('{');
+ if(start>=0){
+  let depth=0,inString=false,escaped=false;
+  for(let i=start;i<source.length;i++){
+   const ch=source[i];
+   if(inString){if(escaped)escaped=false;else if(ch==='\\\\')escaped=true;else if(ch==='"')inString=false;continue;}
+   if(ch==='"')inString=true;
+   else if(ch==='{')depth++;
+   else if(ch==='}'&&--depth===0){
+    const parsed=JSON.parse(source.slice(start,i+1));
+    if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))return parsed;
+    break;
+   }
+  }
+ }
+ throw new Error('AI response did not contain a valid JSON object.');
+}
 function key(){const x=process.env.APP_ENCRYPTION_KEY||'';if(/^[a-f0-9]{64}$/i.test(x))return Buffer.from(x,'hex');if(x.length>=32)return crypto.createHash('sha256').update(x).digest();if(!prod&&process.env.JWT_SECRET)return crypto.createHash('sha256').update(process.env.JWT_SECRET).digest();throw Error('APP_ENCRYPTION_KEY must be 64 hex characters.');}
 function enc(v){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key(),iv),d=Buffer.concat([c.update(JSON.stringify(v)),c.final()]);return [iv.toString('base64'),c.getAuthTag().toString('base64'),d.toString('base64')].join('.');}
 function dec(v){const [i,t,d]=v.split('.'),c=crypto.createDecipheriv('aes-256-gcm',key(),Buffer.from(i,'base64'));c.setAuthTag(Buffer.from(t,'base64'));return JSON.parse(Buffer.concat([c.update(Buffer.from(d,'base64')),c.final()]).toString());}
