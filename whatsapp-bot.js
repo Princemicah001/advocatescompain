@@ -12,7 +12,7 @@ module.exports=function registerWhatsAppBot({
  const pollMs=Math.max(1500,Math.min(30000,Number(process.env.WHATSAPP_WORKER_POLL_MS)||3500));
  const publicUrl=String(process.env.PUBLIC_APP_URL||'https://advocatescomplain.lexshub.xyz').replace(/\/+$/,'');
  const configured=()=>!!(accessToken&&phoneNumberId&&verifyToken&&appSecret&&/^v\d+\.\d+$/.test(apiVersion));
- const supportedStates=new Set(['menu','consent','name','email','county','town','relationship','advocate','firm','work','narrative','remedy','representative','representative_name','representative_authority','confirm','track_reference','handoff_message']);
+ const supportedStates=new Set(['menu','consent','name','email','county','town','relationship','advocate','advocate_p105','advocate_firm','advocate_status','advocate_court','advocate_confirm','firm','work','narrative','remedy','representative','representative_name','representative_authority','confirm','track_reference','handoff_message','chat','ai_consent']);
  const PUBLIC_EVENTS=['Complaint received','Case assigned','Status changed','Public update','Advocate response','Commission response','Next steps','Public request submitted','Public response'];
  const CATEGORIES=['Professional misconduct','Negligence / incompetence','Misappropriation of client funds','Conflict of interest','Failure to communicate','Delay / failure to act','Overcharging / fee dispute','Breach of undertaking','Other'];
  let workerRunning=false,workerTimer=null;
