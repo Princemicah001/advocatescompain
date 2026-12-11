@@ -691,7 +691,7 @@ module.exports=function registerWhatsAppBot({
    const status=clean(req.query.status||'',20),values=[],where=[];
    if(['Open','In progress','Resolved','Closed'].includes(status)){values.push(status);where.push('h.status=$'+values.length);}
    const result=await pool.query(
-    'SELECT h.id,h.phone_hash,h.phone_enc,h.request_enc,h.case_id,h.status,h.created_at,h.updated_at,c.reference FROM whatsapp_handoffs h LEFT JOIN cases c ON c.id=h.case_id '+(where.length?'WHERE '+where.join(' AND '):'')+' ORDER BY CASE h.status WHEN \\'Open\\' THEN 0 WHEN \\'In progress\\' THEN 1 ELSE 2 END,h.created_at DESC LIMIT 100',values);
+    "SELECT h.id,h.phone_hash,h.phone_enc,h.request_enc,h.case_id,h.status,h.created_at,h.updated_at,c.reference FROM whatsapp_handoffs h LEFT JOIN cases c ON c.id=h.case_id "+(where.length?"WHERE "+where.join(" AND "):"")+" ORDER BY CASE h.status WHEN 'Open' THEN 0 WHEN 'In progress' THEN 1 ELSE 2 END,h.created_at DESC LIMIT 100",values);
    const handoffs=result.rows.map(row=>{
     let contact={},request={};try{contact=dec(row.phone_enc)||{};}catch{}try{request=dec(row.request_enc)||{};}catch{}
     return{id:row.id,phone:contact.phone||'Unavailable',message:request.message||'Message unavailable',profile_name:request.profileName||'',case_reference:row.reference||null,status:row.status,created_at:row.created_at,updated_at:row.updated_at};
