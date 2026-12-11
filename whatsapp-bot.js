@@ -717,7 +717,7 @@ module.exports=function registerWhatsAppBot({
     }
     sent=true;
    }
-   const saved=await pool.query('UPDATE whatsapp_handoffs SET status=$2,response_enc=CASE WHEN $3<>\\'\\' THEN $4 ELSE response_enc END,updated_by=$5,updated_at=NOW(),resolved_at=CASE WHEN $2 IN (\\'Resolved\\',\\'Closed\\') THEN NOW() ELSE NULL END WHERE id=$1 RETURNING id,status,updated_at,resolved_at',
+   const saved=await pool.query("UPDATE whatsapp_handoffs SET status=$2,response_enc=CASE WHEN $3<>'' THEN $4 ELSE response_enc END,updated_by=$5,updated_at=NOW(),resolved_at=CASE WHEN $2 IN ('Resolved','Closed') THEN NOW() ELSE NULL END WHERE id=$1 RETURNING id,status,updated_at,resolved_at",
     [req.params.id,status,reply,reply?enc({reply}):null,req.user.id]);
    await audit(req,'whatsapp.handoff.update','whatsapp_handoff',req.params.id,{status,reply_sent:sent});
    res.json({handoff:saved.rows[0],reply_sent:sent,message:sent?'Reply sent and request updated.':'Request status updated.'});
