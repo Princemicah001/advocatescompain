@@ -1004,3 +1004,51 @@ CREATE TRIGGER case_task_events_append_only
 ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_by UUID REFERENCES staff_users(id) ON DELETE SET NULL;
 ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
 ALTER TABLE case_milestones ADD COLUMN IF NOT EXISTS verification_note_enc TEXT;
+
+-- WhatsApp Cloud API: only message events and conversational state needed for service delivery
+-- are retained; message payloads, phone numbers, drafts and handoff content are AES-GCM encrypted.
+CREATE TABLE IF NOT EXISTS whatsapp_conversations (
+  phone_hash TEXT PRIMARY KEY,
+  phone_enc TEXT NOT NULL,
+  state_enc TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed')),
+  last_inbound_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_message_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS whatsapp_inbox (
+  message_id TEXT PRIMARY KEY,
+  phone_hash TEXT NOT NULL,
+  payload_enc TEXT,
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','processing','processed','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 10),
+  last_error TEXT,
+  processed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS whatsapp_inbox_queue_idx
+  ON whatsapp_inbox(status,created_at)
+  WHERE status IN ('queued','processing');
+
+CREATE TABLE IF NOT EXISTS whatsapp_handoffs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  phone_hash TEXT NOT NULL,
+  phone_enc TEXT NOT NULL,
+  request_enc TEXT NOT NULL,
+  case_id UUID REFERENCES cases(id) ON DELETE SET NULL,
+  source_message_id TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','In progress','Resolved','Closed')),
+  response_enc TEXT,
+  updated_by UUID REFERENCES staff_users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS whatsapp_handoffs_queue_idx
+  ON whatsapp_handoffs(status,created_at DESC);
+CREATE INDEX IF NOT EXISTS whatsapp_handoffs_phone_idx
+  ON whatsapp_handoffs(phone_hash,created_at DESC);
+
