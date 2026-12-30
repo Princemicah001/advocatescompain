@@ -7,6 +7,13 @@ const pkg = JSON.parse(read('package.json'));
 const server = read('server.js');
 const { buildDatabasePoolConfig } = require('../database-config');
 
+assert.match(server, /createSqlitePool/,
+  'The live Express service must initialise the embedded SQLite database.');
+assert.doesNotMatch(server, /require\(['"]pg['"]\)|buildDatabasePoolConfig/,
+  'The live Express service must not open a PostgreSQL connection.');
+assert.match(pkg.scripts.check, /check-sqlite-migration\.js/,
+  'SQLite schema and adapter integration checks must run in npm run check.');
+
 assert.equal(pkg.dependencies.multer, '^2.5.0',
   'Multer must remain on the patched 2.5.x release line.');
 assert.equal(pkg.dependencies['body-parser'], '^1.20.9',

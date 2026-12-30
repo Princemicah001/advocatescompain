@@ -50,7 +50,8 @@ assert.ok(seeder.indexOf('INSERT INTO cases(reference')<seeder.indexOf('INSERT I
 
 assert.match(schema,/CREATE TABLE IF NOT EXISTS case_workflow_transitions/,'The schema must support case workflow history.');
 assert.match(server,/INSERT INTO case_workflow_transitions/,'Staff workflow actions must persist case status transitions.');
-assert.match(seeder,/DATABASE_URL is required for database seeding/,'The database must be checked before AI classification starts.');
+assert.match(seeder,/createSqlitePool/,'Demo seeding must use the application SQLite database.');
+assert.ok(seeder.indexOf("await probePool.query('SELECT is_demo_data,demo_batch_id FROM cases LIMIT 0')")<seeder.indexOf('const analyses=await buildAnalyses(reports,useAi);'),'The SQLite database and schema must be validated before Groq requests.');
 assert.match(seeder,/x-ratelimit-reset-tokens/,'The Groq client must respect token-window reset headers.');
 assert.match(seeder,/error\.status===429/,'The Groq client must retry rate-limited batches.');
 assert.match(seeder,/error\.status===413/,'Oversized AI batches must be split before falling back.');
@@ -61,7 +62,7 @@ assert.match(seeder,/reasoning_effort:'low'/,'GPT-OSS triage requests should use
 assert.match(seeder,/max_completion_tokens:maxTokens/,'Groq requests should use the current completion token limit parameter.');
 assert.doesNotMatch(seeder,/max_tokens:maxTokens/,'Do not use the deprecated Groq max_tokens parameter.');
 assert.ok(!seeder.includes("response_format:{type:'json_object'}"),'The deprecated JSON-object response mode must not be used for demo AI classification.');
-assert.ok(seeder.indexOf("await probePool.query('SELECT is_demo_data,demo_batch_id FROM cases LIMIT 0')")<seeder.indexOf('const analyses=await buildAnalyses(reports,useAi);'),'Database connectivity and schema must be validated before Groq requests.');
+
 assert.match(schema,/ADD COLUMN IF NOT EXISTS is_demo_data BOOLEAN NOT NULL DEFAULT FALSE/);
 assert.match(schema,/ADD COLUMN IF NOT EXISTS demo_batch_id TEXT/);
 assert.match(schema,/ADD COLUMN IF NOT EXISTS demo_sequence INTEGER/);
