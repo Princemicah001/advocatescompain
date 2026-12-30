@@ -23,8 +23,8 @@ for(const method of ['use','get','post','put','patch','delete']){
  const original=app[method].bind(app);
  app[method]=(...args)=>original(...args.map(wrapAsyncHandler));
 }
-const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5,fields:20,fieldSize:2*1024*1024,parts:30},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
-const idUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:2,fields:4,fieldSize:2048,parts:6},fileFilter:(req,file,cb)=>['image/jpeg','image/png','image/webp'].includes(file.mimetype)?cb(null,true):cb(new Error('ID scans must be JPEG, PNG or WebP images.'))});
+const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:5,fields:20,fieldSize:256*1024,fieldNameSize:100,fieldNestingDepth:5,fieldArrayIndexLimit:20,parts:30},fileFilter:(req,file,cb)=>['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimetype)?cb(null,true):cb(new Error('Only PDF, JPG, PNG and DOCX evidence files are accepted.'))});
+const idUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:2,fields:4,fieldSize:2048,fieldNameSize:100,fieldNestingDepth:5,fieldArrayIndexLimit:20,parts:6},fileFilter:(req,file,cb)=>['image/jpeg','image/png','image/webp'].includes(file.mimetype)?cb(null,true):cb(new Error('ID scans must be JPEG, PNG or WebP images.'))});
 function validateUploads(req,res,next){
  const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
  const signatures={
@@ -1236,7 +1236,7 @@ app.get('/password-reset',(req,res)=>{res.setHeader('Cache-Control','no-store, p
  const files=Array.isArray(req.files)?req.files:Object.values(req.files||{}).flat();
  for(const file of files){try{file.buffer?.fill(0);}catch{}}
  const invalidFile=err.message?.startsWith('Only PDF')||err.message?.startsWith('ID scans must be');
- const multipartLimit=['LIMIT_FILE_COUNT','LIMIT_PART_COUNT','LIMIT_FIELD_COUNT','LIMIT_FIELD_VALUE','LIMIT_FIELD_KEY','LIMIT_UNEXPECTED_FILE'].includes(err.code);
+ const multipartLimit=['LIMIT_FILE_COUNT','LIMIT_PART_COUNT','LIMIT_FIELD_COUNT','LIMIT_FIELD_VALUE','LIMIT_FIELD_KEY','LIMIT_FIELD_NESTING','LIMIT_FIELD_ARRAY_INDEX','LIMIT_UNEXPECTED_FILE'].includes(err.code);
  let status=500,message='Unexpected server error.';
  if(err.code==='LIMIT_FILE_SIZE'||err.type==='entity.too.large'||err.status===413){status=413;message='The request body or uploaded file exceeds the size limit.';}
  else if(multipartLimit||invalidFile||err.type==='entity.parse.failed'){status=400;message=err.type==='entity.parse.failed'?'The request body contains invalid JSON.':invalidFile?err.message:'The uploaded form contains too many files, fields or parts.';}

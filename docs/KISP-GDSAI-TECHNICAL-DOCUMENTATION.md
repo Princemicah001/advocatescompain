@@ -164,12 +164,12 @@ The current bot does not directly query or certify the LSK register. It asks the
 
 ### 5.1 Stack
 
-- **Runtime:** Node.js 20 or later.
+- **Runtime:** Node.js 22.23.4 or later.
 - **HTTP server:** Express 4.
 - **Database:** PostgreSQL through `pg`.
 - **Authentication:** JWT bearer tokens, bcrypt password hashes.
 - **Encryption:** Node.js crypto, AES-256-GCM.
-- **Uploads:** Multer memory storage with file-signature checks.
+- **Uploads:** Multer 2.5.0 memory storage with file-signature checks and bounded multipart field nesting and array indices.
 - **PDF extraction:** PDF.js.
 - **Image OCR:** Tesseract.js.
 - **DOCX extraction:** Mammoth.

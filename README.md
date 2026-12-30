@@ -57,7 +57,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 - If GROQ_API_KEY is absent or production external AI processing is not approved, complaint intake uses a rules-based fallback and remote case AI endpoints are disabled. Local document OCR remains available.
 
 ## Technology
-- Node.js 20+
+- Node.js 22.23.4+
 - Express
 - PostgreSQL
 - Groq API (OpenAI-compatible Chat Completions endpoint)
@@ -66,7 +66,7 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 
 ## Run locally
 
-1. Install Node.js 20 or newer and PostgreSQL.
+1. Install Node.js 22.23.4 or newer and PostgreSQL.
 2. Clone the repository.
 3. Install dependencies with: npm install
 4. Build the production CSS with: npm run build:css (the start script runs this automatically).

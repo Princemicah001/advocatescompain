@@ -7,14 +7,14 @@
   "scripts": {
     "start": "npm run check && npm run build:css && node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check whatsapp-bot.js && node --check staff-security.js && node --check case-workflow.js && node --check digital-office.js && node --check operations.js && node --check agent-portal.js && node --check advocate-portal.js && node --check test-generator.js && node --check scripts/seed-demo-cases.js && node --check scripts/check-acc-workflow.js && node scripts/check-acc-workflow.js && node scripts/check-access-control.js && node scripts/check-security-hardening.js && node scripts/check-email-provider.js && node scripts/check-demo-fixtures.js && node scripts/check-test-generator.js && node scripts/check-staff-password-reset.js && node scripts/check-staff-inline.js",
+    "check": "node --check server.js && node --check whatsapp-bot.js && node --check staff-security.js && node --check case-workflow.js && node --check digital-office.js && node --check operations.js && node --check agent-portal.js && node --check advocate-portal.js && node --check test-generator.js && node --check scripts/seed-demo-cases.js && node --check scripts/check-acc-workflow.js && node scripts/check-acc-workflow.js && node scripts/check-access-control.js && node scripts/check-security-hardening.js && node scripts/check-email-provider.js && node scripts/check-demo-fixtures.js && node scripts/check-test-generator.js && node scripts/check-staff-password-reset.js && node scripts/check-staff-inline.js && node scripts/check-dependency-security.js",
     "build:css": "tailwindcss -c tailwind.config.js -i ./src/tailwind.css -o ./public/tailwind.css --minify",
     "seed:demo": "node scripts/seed-demo-cases.js --confirm-demo-seed --count 300",
     "seed:demo:ai": "node scripts/seed-demo-cases.js --confirm-demo-seed --count 300 --ai",
     "reset:demo": "node scripts/seed-demo-cases.js --confirm-demo-seed --reset"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.23.4"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -24,12 +24,13 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.5.0",
     "dotenv": "^16.4.7",
     "tailwindcss": "^3.4.17",
     "@napi-rs/canvas": "^0.1.95",
     "pdfjs-dist": "^5.4.394",
     "tesseract.js": "^7.0.0",
-    "mammoth": "^1.9.0"
+    "mammoth": "^1.9.0",
+    "body-parser": "^1.20.9"
   }
 }
