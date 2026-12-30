@@ -178,6 +178,10 @@ The current bot does not directly query or certify the LSK register. It asks the
 - **Styling:** Tailwind CSS build.
 - **Messaging:** Meta WhatsApp Cloud API.
 
+### 5.3 PostgreSQL TLS configuration
+
+Production PostgreSQL connections verify the server certificate by default. For Aiven PostgreSQL, download the CA certificate from the service Overview page and mount it as a Render Secret File, for example `/etc/secrets/aiven-ca.pem`; set `PGSSL_CA_CERT_PATH` to that path. An inline PEM can alternatively be supplied through `PGSSL_CA_CERT`. The database connection builder removes `sslmode`, `sslcert`, `sslkey` and `sslrootcert` from `DATABASE_URL` before passing it to `pg`, because node-postgres otherwise replaces the explicit TLS configuration. Keep `PGSSL_REJECT_UNAUTHORIZED=true`; do not disable certificate verification as a permanent workaround.
+
 ### 5.2 Runtime structure
 
 `server.js` is the application composition root. It configures Express, security middleware, rate limits, upload handling, encryption, authentication, AI calls, database initialization and background workers. It registers the feature modules:
