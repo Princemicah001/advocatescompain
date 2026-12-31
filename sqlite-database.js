@@ -211,9 +211,17 @@ function applyAddedColumnsToCreate(statement, table, additions) {
   if (open < 0 || close < 0) return statement;
   const definitions = splitTopLevel(statement.slice(open + 1, close));
   const existing = new Set(definitions.map(item => item.match(/^\s*["\x60]?([A-Za-z_][\w]*)["\x60]?\s+/)?.[1]?.toLowerCase()).filter(Boolean));
+  // SQLite requires all column definitions to precede table-level constraints.
+  // PostgreSQL permits later ADD COLUMN statements after UNIQUE/FOREIGN KEY
+  // declarations, so insert migrated columns before the first table constraint.
+  let insertionIndex = definitions.findIndex(item =>
+    /^\s*(?:CONSTRAINT\b|PRIMARY\s+KEY\b|UNIQUE\s*\(|FOREIGN\s+KEY\b|CHECK\s*\()/i.test(item)
+  );
+  if (insertionIndex < 0) insertionIndex = definitions.length;
   for (const column of columns) {
     if (existing.has(column.name.toLowerCase())) continue;
-    definitions.push('"' + column.name + '" ' + column.definition);
+    definitions.splice(insertionIndex, 0, '"' + column.name + '" ' + column.definition);
+    insertionIndex += 1;
     existing.add(column.name.toLowerCase());
   }
   return statement.slice(0, open + 1) + '\n  ' + definitions.join(',\n  ') + '\n' + statement.slice(close);

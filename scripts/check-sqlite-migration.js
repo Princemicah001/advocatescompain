@@ -48,6 +48,11 @@ async function main() {
     const aliasUpdate = await pool.query("WITH candidates AS (SELECT id FROM adapter_alias_source) UPDATE adapter_alias_target n SET value='after' FROM candidates c WHERE n.id=c.id RETURNING n.*");
     assert.equal(aliasUpdate.rows[0].value, 'after', 'PostgreSQL UPDATE aliases and RETURNING aliases must be translated.');
 
+    const milestoneColumns = sqlite.prepare('PRAGMA table_info(case_milestones)').all().map(column => column.name);
+    assert.ok(milestoneColumns.includes('submitted_by') && milestoneColumns.includes('submitted_at') &&
+      milestoneColumns.includes('verification_note_enc'),
+      'Later case_milestones columns must be present in fresh SQLite schemas, after all column definitions and before table constraints.');
+
     const tables = sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").get();
     assert.ok(Number(tables.count) >= 44, 'All ACC application tables must be created.');
 
