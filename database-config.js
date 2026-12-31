@@ -20,10 +20,10 @@ function readCaCertificate(env, readFile = fs.readFileSync) {
 }
 
 function buildDatabasePoolConfig(env = process.env, options = {}) {
-  const production = options.production ?? env.NODE_ENV === 'production';
   const readFile = options.readFile || fs.readFileSync;
   const rawConnectionString = String(env.DATABASE_URL || '').trim();
   let connectionString;
+  let sslMode = '';
 
   if (rawConnectionString) {
     let parsed;
@@ -36,19 +36,38 @@ function buildDatabasePoolConfig(env = process.env, options = {}) {
       throw new Error('DATABASE_URL must use the postgres:// or postgresql:// scheme.');
     }
 
+    sslMode = String(parsed.searchParams.get('sslmode') || '').trim().toLowerCase();
+
     // node-postgres replaces its explicit ssl object when SSL options appear in
-    // the connection URI. Remove them so the configured CA is always applied.
+    // the connection URI. Keep the URL's SSL mode, then remove SSL parameters
+    // and apply the equivalent TLS configuration below.
     for (const name of SSL_CONNECTION_PARAMS) parsed.searchParams.delete(name);
     connectionString = parsed.toString();
   }
 
   const ca = readCaCertificate(env, readFile);
-  const ssl = production || ca
-    ? {
-        rejectUnauthorized: String(env.PGSSL_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false',
+  const rejectSetting = String(env.PGSSL_REJECT_UNAUTHORIZED || '').trim().toLowerCase();
+  const hasExplicitRejectSetting = rejectSetting !== '';
+  const rejectUnauthorized = hasExplicitRejectSetting
+    ? rejectSetting !== 'false'
+    : Boolean(ca) || sslMode === 'verify-ca' || sslMode === 'verify-full';
+
+  // Render's internal PostgreSQL URL is private-network traffic and does not
+  // require TLS by default. Render supports optional TLS with self-signed
+  // certificates; sslmode=require encrypts the connection without attempting
+  // CA/hostname validation, matching PostgreSQL's require-mode semantics.
+  // CA-backed providers such as Aiven can still use verified TLS.
+  const tlsRequested = sslMode === 'require'
+    || sslMode === 'verify-ca'
+    || sslMode === 'verify-full'
+    || Boolean(ca)
+    || String(env.PGSSL_FORCE_SSL || '').trim().toLowerCase() === 'true';
+  const ssl = sslMode === 'disable' || !tlsRequested
+    ? undefined
+    : {
+        rejectUnauthorized,
         ...(ca ? { ca } : {})
-      }
-    : undefined;
+      };
 
   return { connectionString, ssl, max: 10 };
 }

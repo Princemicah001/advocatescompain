@@ -16,7 +16,7 @@ The Legal Integrity System is a web-based complaint intake and case-management p
 
 The repository is materially more developed than a simple chatbot or complaint form. Its strongest design choices are:
 
-- A single SQLite case record with encrypted complaint particulars and evidence files.
+- A single PostgreSQL case record with encrypted complaint particulars and evidence files.
 - Distinct public, staff, officer/investigator and advocate experiences.
 - Server-side role, assignment and division checks rather than relying only on hidden browser controls.
 - Explicit workflow transitions, required milestones, handovers and human verification.
@@ -41,7 +41,7 @@ The project is framed around the KISP × GDSAI 2026 challenge to build an AI-pow
 | Public access and inclusion | Mobile-first filing, private tracking, English/Swahili WhatsApp flow, email notices | Good; channel and accessibility testing required |
 | Security and privacy | AES-256-GCM encrypted records/files, hashed OTPs and reset tokens, separate advocate tokens, role/assignment checks | Promising; not independently security-tested |
 | Operational usefulness | Workload recommendations, operational scores, task reminders, county/category/month reporting | Useful; scores are administrative indicators only |
-| Deployment and maintainability | Node/Express, SQLite persistence, CI workflow and deployment instructions | Basic delivery path exists; reproducibility and CI evidence need improvement |
+| Deployment and maintainability | Node/Express, PostgreSQL, CI workflow and deployment instructions | Basic delivery path exists; reproducibility and CI evidence need improvement |
 | Demonstrability | Public portal, role-based workspaces, 300 synthetic reports and test scripts | Strong demo foundation; use a clean test database |
 
 ### Recommended competition narrative
@@ -160,21 +160,13 @@ The WhatsApp module integrates with Meta's WhatsApp Cloud API when credentials a
 
 The current bot does not directly query or certify the LSK register. It asks the complainant to use the official LSK search and records the result as a self-report pending Registry verification. It is not a document-upload channel; identity scans and evidence should be submitted through the secure web portal.
 
-## Database architecture update — SQLite runtime
-
-The application runtime now uses the Node.js built-in `node:sqlite` module. No separate database server is required by the running application. The shared adapter in `sqlite-database.js` preserves the existing `pool.query()`, `pool.connect()`, transaction and result contracts while translating the SQL used by the application to SQLite-compatible statements. The authoritative schema remains in `schema.sql`; PostgreSQL-specific DDL is adapted during SQLite initialization, including the append-only event and audit protections.
-
-The runtime database file is configured with `SQLITE_DB_PATH`. Local development defaults to `./data/acc.sqlite`. Render must attach a persistent disk at `/var/data` and use `SQLITE_DB_PATH=/var/data/acc.sqlite`; a container's ordinary filesystem is not durable. Run one service instance only. The adapter serializes access and transactions for the single application process.
-
-PostgreSQL remains a one-time import source only. `npm run migrate:sqlite` copies rows into an empty SQLite file, verifies table row counts, checks foreign keys and runs SQLite integrity validation. It does not delete or modify the source PostgreSQL database. The importer preserves AES-GCM ciphertext and requires the exact existing `APP_ENCRYPTION_KEY`. Keep PostgreSQL backups until application-level verification is complete.
-
 ## 5. Architecture and technology
 
 ### 5.1 Stack
 
 - **Runtime:** Node.js 22.23.4 or later.
 - **HTTP server:** Express 4.
-- **Database:** SQLite through Node.js `node:sqlite`; PostgreSQL `pg` is retained only for the optional one-time import utility.
+- **Database:** PostgreSQL through `pg`.
 - **Authentication:** JWT bearer tokens, bcrypt password hashes.
 - **Encryption:** Node.js crypto, AES-256-GCM.
 - **Uploads:** Multer 2.5.0 memory storage with file-signature checks and bounded multipart field nesting and array indices.
@@ -186,9 +178,11 @@ PostgreSQL remains a one-time import source only. `npm run migrate:sqlite` copie
 - **Styling:** Tailwind CSS build.
 - **Messaging:** Meta WhatsApp Cloud API.
 
-### 5.3 One-time PostgreSQL import
+### 5.3 PostgreSQL connection and TLS configuration
 
-The running application does not connect to PostgreSQL. For an optional one-time import from the previous Aiven/PostgreSQL database, set `DATABASE_URL` and configure certificate-verified TLS with `PGSSL_CA_CERT_PATH` or `PGSSL_CA_CERT`, then run `npm run migrate:sqlite`. These PostgreSQL connection settings are only for that import utility and should be removed from the live application service afterwards.
+For Render deployments, use the database's **Internal Database URL** when the application and database are in the same Render account and region. Internal traffic uses Render's private network; TLS is optional for this connection. The runtime does not force public-certificate verification on an internal URL. When an internal connection explicitly uses `sslmode=require`, the application enables TLS while accepting the self-signed certificate, consistent with PostgreSQL's encryption-required mode.
+
+External Render database URLs require TLS and should include `sslmode=require`. Prefer the internal URL for the deployed application. For providers such as Aiven that require a trusted CA, supply the CA using `PGSSL_CA_CERT_PATH` or `PGSSL_CA_CERT`; the application keeps certificate verification enabled when a CA is supplied. The connection builder translates SSL URL parameters into the explicit `pg` TLS options because node-postgres otherwise replaces an explicitly supplied TLS configuration when SSL query parameters are present. Never disable certificate verification when a trusted CA is available.
 
 ### 5.2 Runtime structure
 
@@ -205,12 +199,12 @@ The running application does not connect to PostgreSQL. For an optional one-time
 
 The HTML files contain the browser interfaces and client-side application logic. This is a largely server-rendered/static HTML plus vanilla JavaScript architecture rather than a React/Vue component application.
 
-### 5.4 Main repository file map
+### 5.3 Main repository file map
 
 | File | Responsibility |
 |---|---|
-| `server.js` | Express bootstrap, SQLite initialization, public routes, authentication, encryption, AI gateway, upload/OCR queues, email worker and module registration |
-| `schema.sql` | Canonical table/index/constraint definitions adapted at startup for SQLite, including append-only event protections |
+| `server.js` | Express bootstrap, public routes, authentication, encryption, AI gateway, upload/OCR queues, email worker and module registration |
+| `schema.sql` | PostgreSQL tables, indexes, constraints, migration-compatible DDL and selected append-only event triggers |
 | `staff-security.js` | Staff account lifecycle, live session/role checks, division-aware access and administrator safeguards |
 | `case-workflow.js` | Allowed stage transitions, human approvals, task lifecycle, assignments, handovers and workflow history |
 | `digital-office.js` | Registry intake, office records, milestones, physical files, evidence register and custody transfers |
@@ -219,8 +213,6 @@ The HTML files contain the browser interfaces and client-side application logic.
 | `advocate-portal.js` | Separate advocate authentication, invitation, disclosure, submissions and supporting documents |
 | `whatsapp-bot.js` | Meta webhook, encrypted conversation state, public assistant, WhatsApp complaint intake and human handoff |
 | `test-generator.js` | Test-only API support |
-| `sqlite-database.js` | SQLite schema adaptation, PostgreSQL SQL compatibility, serialized transactions and integrity triggers |
-| `scripts/migrate-postgres-to-sqlite.js` | Guarded one-time import from the retained PostgreSQL source |
 | `scripts/seed-demo-cases.js` | Controlled synthetic dataset seeding/reset |
 | `scripts/demo-case-fixtures.js` | Fabricated test case and evidence fixtures |
 | `scripts/check-*.js` | Static regression assertions for workflow, access, security, email, demo data and UI behaviour |
@@ -327,7 +319,7 @@ The source includes the following controls:
 - Separate advocate portal tokens and active case-access records.
 - Server-side role, case assignment and division checks.
 - Last-active-administrator protection.
-- Parameterised SQL queries through the SQLite compatibility adapter in the reviewed core routes.
+- Parameterised PostgreSQL queries in the reviewed core routes.
 - Public/auth/advocate responses marked no-store where configured.
 - Rate limits for authentication, public endpoints, complaint submission and ID extraction.
 - AES-256-GCM encryption for complaint payloads, uploaded files, AI interactions and selected communications.
@@ -342,11 +334,11 @@ The source includes the following controls:
 
 These are review findings, not proof of an exploitable vulnerability:
 
-1. **Durable database storage:** SQLite must reside on a persistent disk in production. Confirm the disk is mounted at `/var/data`, keep one service instance and test backup/restore procedures.
+1. **TLS certificate verification:** the production PostgreSQL pool is configured with `rejectUnauthorized:false`. Prefer certificate-verified TLS using the provider's CA configuration.
 2. **Content Security Policy:** Helmet is enabled, but CSP is explicitly disabled. Add a restrictive CSP compatible with the actual UI and remove unsafe inline script patterns where feasible.
 3. **Upload resource controls:** Multer uses memory storage. Five 8 MB files per request can create substantial concurrent memory pressure. Add request/concurrency limits, streaming or temporary encrypted storage, and resource monitoring.
 4. **File safety:** signature checks are useful but are not malware scanning or full parser hardening. Add quarantine, malware scanning, decompression-bomb limits and safe document processing.
-5. **Audit immutability:** the SQLite adapter installs update/delete rejection triggers for selected event tables and protects `audit_logs`, but this is not a tamper-proof audit architecture. Anyone with direct filesystem/database access can alter the SQLite file; retain protected external backups and access controls.
+5. **Audit immutability:** selected workflow event tables have update-rejection triggers, but this is not a tamper-proof audit architecture. The main `audit_logs` table does not receive an equivalent append-only trigger in the reviewed schema; database-level privileged actors can still alter records.
 6. **Retention and deletion:** define approved retention periods, lawful basis, data-subject request handling, secure deletion and backup expiry for complaint records, evidence, OTPs, AI histories, email outbox and WhatsApp conversations.
 7. **Backups and recovery:** document encrypted backups, key escrow, restore tests, recovery objectives and key-rotation/re-encryption procedures.
 8. **Operational monitoring:** add structured logs, alerting, queue-depth monitoring, error tracking, uptime checks and incident response.
@@ -369,7 +361,7 @@ The following issues should be addressed before describing the repository as pro
 | Medium | Duplicate assignment-recommendation route | Both `case-workflow.js` and `operations.js` register `GET /api/staff/assignment/recommendations` | Keep one authoritative implementation and remove stale duplicate code |
 | Medium | Duplicate workflow constants in operations module | `operations.js` retains legacy transition/task constants while `case-workflow.js` is authoritative | Remove dead definitions to reduce ambiguity |
 | Medium | CSP disabled | Helmet's CSP is disabled in `server.js` | Introduce a tested Content Security Policy |
-| Medium | SQLite durability depends on host storage | Render container filesystem is ephemeral without a persistent disk | Attach a persistent disk, use one instance and test backups/restores |
+| Medium | PostgreSQL TLS verification disabled in production config | `rejectUnauthorized:false` | Configure trusted CA validation |
 | Medium | Static checks are not integration tests | Current scripts assert source patterns and syntax; they do not prove database transactions, external provider behaviour or browser journeys | Add database-backed integration and browser E2E tests |
 | Medium | WhatsApp scope is text-centric | The webhook parser handles text and interactive/button replies; it is not a general media/document intake channel | State the limitation in user-facing instructions and test unsupported message types |
 | Medium | No formal LSK API / court / email provider integration assurance | Integrations depend on external accounts and credentials | Obtain official access, test credentials, processor terms and service approval |
@@ -379,28 +371,27 @@ The following issues should be addressed before describing the repository as pro
 Line numbers below refer to the reviewed application-code snapshot at commit `5b28d348cc9e30818f57680550bca904387e2aa4`; the documentation and README commits do not alter those application files.
 
 - `package.json:10` — `npm run check` omits `node --check whatsapp-bot.js`.
-- `server.js` and `sqlite-database.js` — the application runtime opens the local SQLite database; Render must provide the persistent disk.
+- `server.js:3` — production PostgreSQL TLS sets `rejectUnauthorized:false`.
 - `server.js:7` — Helmet is configured with `contentSecurityPolicy:false`.
 - `server.js:174` and `server.js:357` — the public ID-extraction path uses `extractIdentityLocally` and the `/api/public/id-extract` route.
 - `.env.example:10` — `GROQ_VISION_MODEL` is documented in configuration although the reviewed server runtime does not reference it.
 - `case-workflow.js:251` and `operations.js:102` — both modules register `GET /api/staff/assignment/recommendations`.
 - `operations.js:3` — legacy workflow transition constants remain in the operations module.
 - `schema.sql:350` — the seeded Advocates Act Part X record identifies the 2022-12-31 publication and is Pending.
-- `schema.sql` creates `audit_logs`; `sqlite-database.js` installs an equivalent runtime SQLite protection trigger.
+- `schema.sql:101` — the `audit_logs` table is created; the schema does not attach an append-only trigger to that table.
 - `schema.sql:804` — selected milestone-history records receive update-rejection triggers; this should not be described as tamper-proof audit storage.
 - `server.js:333` — the Groq request helper applies the production external-processing approval gate.
 - `whatsapp-bot.js:671` — the Meta webhook route is implemented separately from the web complaint API.
 
 ### Important distinction about the test suite
 
-`npm run check` runs Node syntax checks, source-level regression assertions and a database-backed SQLite adapter/schema test. These checks do not replace testing a real PostgreSQL import, permissions with multiple accounts, uploads, email delivery, WhatsApp webhooks or browser workflows.
+`npm run check` runs Node syntax checks for several JavaScript files and a collection of Node assertion scripts. Those scripts inspect source-code patterns and UI strings. They are useful regression guards, but they are not a substitute for running the application, migrating a real PostgreSQL database, testing permissions with multiple accounts, uploading real files, verifying emails, exercising WhatsApp webhooks or testing the browser flows.
 
 ## 10. Configuration and deployment
 
 The main configuration variables are documented in `.env.example`:
 
-- `SQLITE_DB_PATH` (persistent path; `/var/data/acc.sqlite` on Render)
-- `DATABASE_URL` and PostgreSQL CA settings only for optional one-time import
+- `DATABASE_URL`
 - `JWT_SECRET` (minimum 32 characters)
 - `APP_ENCRYPTION_KEY` (documented as 64 hexadecimal characters)
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`
@@ -414,16 +405,16 @@ Never commit secrets or place them in browser code. Losing `APP_ENCRYPTION_KEY` 
 
 The repository's documented Render path is:
 
-1. Create a Node web service and attach a persistent disk mounted at `/var/data`.
-2. Set `SQLITE_DB_PATH=/var/data/acc.sqlite` and keep one service instance.
+1. Provision PostgreSQL.
+2. Create a Node web service from the repository.
 3. Install dependencies and run `npm start`.
-4. Configure the application's environment variables in the hosting provider.
+4. Configure environment variables in the hosting provider.
 5. Keep production external AI processing disabled until governance approvals exist.
-6. Confirm `/api/health` reports the database connected and verify the persistent disk is mounted.
+6. Confirm `/api/health` reports the database connected.
 7. Test administrator, reviewer, officer, investigator and advocate accounts separately.
 8. Confirm email, WhatsApp and AI integrations independently; a healthy web server does not prove those providers are configured.
 
-Before production, add a reproducible lockfile-based build, encrypted backups and tested restores, monitoring, data-protection documentation, retention schedules and independent security testing.
+Before production, add a reproducible lockfile-based build, verified TLS, backups, monitoring, data-protection documentation, retention schedules and independent security testing.
 
 ## 11. Synthetic demonstration dataset
 
@@ -520,7 +511,7 @@ This addendum records the follow-up inspection and repository changes made after
 
 ### Updated release gate
 
-The repository is better documented and now uses a local SQLite runtime with a schema/adapter regression check and protected audit/event triggers. It is **not yet cleared for production personal data**. The outstanding blockers include a committed dependency lockfile and successful deployment smoke test, verified persistent-disk backups/restores, a tested CSP, upload quarantine/scanning and resource controls, independent audit-log protection, current verified legal sources, privacy/DPIA and processor approvals, and end-to-end role/workflow tests.
+The repository is better documented and the identified route, syntax-check, stale configuration, default database TLS-verification and routine audit-log mutation issues have been addressed in source. It is **not yet cleared for production personal data**. The outstanding blockers include a committed dependency lockfile and successful CI run, verified database TLS, a tested CSP, upload quarantine/scanning and resource controls, stronger audit integrity, current verified legal sources, privacy/DPIA and processor approvals, and end-to-end role/workflow tests.
 
 ---
 
@@ -532,7 +523,7 @@ The review is source-based. It does not claim that:
 
 - The application was executed locally or in a clean staging environment during this review.
 - The current production deployment was authenticated or penetration-tested.
-- The configured Groq, Resend or Meta accounts are operational; PostgreSQL is only an optional one-time import source.
+- The configured PostgreSQL, Groq, Resend or Meta accounts are operational.
 - Every browser journey has passed an end-to-end test.
 - The ACC has approved the software, branding, workflows, legal notices or data processing.
 - The repository implements a direct LSK API or an automated court/Tribunal integration.

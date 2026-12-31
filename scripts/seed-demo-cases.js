@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {createCanvas}=require('@napi-rs/canvas');
-const {createSqlitePool} = require('../sqlite-database');
+const {Pool} = require('pg');
 const {generateDemoCases} = require('./demo-case-fixtures');
 
 const DEMO_BATCH_ID = process.env.DEMO_BATCH_ID || 'ACC-DEMO-300-V1';
@@ -575,7 +575,7 @@ async function insertCase(client,report,analysis,officers,index,batchId=DEMO_BAT
 function usage(){
   console.log('Usage: node scripts/seed-demo-cases.js --confirm-demo-seed [--count 300] [--ai] [--export-only] [--reset]');
   console.log('--ai          Classify synthetic reports one at a time using GROQ_API_KEY; invalid JSON falls back safely.');
-  console.log('--export-only Write a JSON fixture without connecting to the database.');
+  console.log('--export-only Write a JSON fixture without connecting to PostgreSQL.');
   console.log('--reset       Delete only this script batch (requires --confirm-demo-seed).');
   console.log('The seeder creates synthetic cases, assigned review tasks, case events, workflow transitions, scores and encrypted sample evidence. It sends no email.');
 }
@@ -585,14 +585,14 @@ async function main(){
   const count=Number(arg('--count')||300);
   const exportOnly=has('--export-only');
   const useAi=has('--ai');
-  if(!exportOnly&&process.env.SQLITE_DB_PATH===':memory:'){
-    throw new Error('A persistent SQLITE_DB_PATH is required for database seeding. No Groq requests were sent and no records were inserted.');
+  if(!exportOnly&&!process.env.DATABASE_URL){
+    throw new Error('DATABASE_URL is required for database seeding. No Groq requests were sent and no records were inserted. Set DATABASE_URL in your local .env to your target PostgreSQL database, or use --export-only.');
   }
   if(!exportOnly&&!has('--reset'))key();
   if(useAi&&!process.env.GROQ_API_KEY)throw new Error('--ai requires GROQ_API_KEY.');
   if(has('--reset')){
     if(exportOnly)throw new Error('--reset cannot be combined with --export-only.');
-    const resetPool=createSqlitePool(process.env,{production:process.env.NODE_ENV==='production',schemaPath:path.join(__dirname,'..','schema.sql')});
+    const resetPool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:1});
     const resetClient=await resetPool.connect();
     try{
       await resetClient.query('BEGIN');
@@ -609,11 +609,11 @@ async function main(){
     return;
   }
   if(!exportOnly){
-    const probePool=createSqlitePool(process.env,{production:process.env.NODE_ENV==='production',schemaPath:path.join(__dirname,'..','schema.sql')});
+    const probePool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:1});
     try{
       await probePool.query('SELECT is_demo_data,demo_batch_id FROM cases LIMIT 0');
     }catch(error){
-      throw new Error('SQLite connection/schema check failed before any AI calls: '+error.message);
+      throw new Error('PostgreSQL connection/schema check failed before any AI calls: '+error.message);
     }finally{
       await probePool.end();
     }
@@ -627,9 +627,9 @@ async function main(){
     console.log(JSON.stringify({exported:json.length,file:output,groq_classified:analyses.groqCount,rule_fallback:analyses.fallbackCount,ai_batch_failures:analyses.failedBatches},null,2));
     return;
   }
-  if(process.env.SQLITE_DB_PATH===':memory:')throw new Error('A persistent SQLITE_DB_PATH is required unless --export-only is used.');
+  if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required unless --export-only is used.');
   key();
-  const pool=createSqlitePool(process.env,{production:process.env.NODE_ENV==='production',schemaPath:path.join(__dirname,'..','schema.sql')});
+  const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.NODE_ENV==='production'?{rejectUnauthorized:false}:undefined,max:4});
   const client=await pool.connect();
   try{
     const existing=await client.query('SELECT COUNT(*)::int count FROM cases WHERE is_demo_data=TRUE AND demo_batch_id=$1',[DEMO_BATCH_ID]);

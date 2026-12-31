@@ -7,12 +7,14 @@ const pkg = JSON.parse(read('package.json'));
 const server = read('server.js');
 const { buildDatabasePoolConfig } = require('../database-config');
 
-assert.match(server, /createSqlitePool/,
-  'The live Express service must initialise the embedded SQLite database.');
-assert.doesNotMatch(server, /require\(['"]pg['"]\)|buildDatabasePoolConfig/,
-  'The live Express service must not open a PostgreSQL connection.');
-assert.match(pkg.scripts.check, /check-sqlite-migration\.js/,
-  'SQLite schema and adapter integration checks must run in npm run check.');
+assert.match(server, /require\(['"]pg['"]\)/,
+  'The live Express service must use the PostgreSQL driver.');
+assert.match(server, /new Pool\(buildDatabasePoolConfig/,
+  'The live Express service must create its PostgreSQL pool from DATABASE_URL.');
+assert.doesNotMatch(server, /createSqlitePool|sqlite-database/,
+  'The live Express service must not initialise SQLite.');
+assert.doesNotMatch(pkg.scripts.check, /sqlite-database|check-sqlite-migration/,
+  'The startup checks must not depend on the retired SQLite adapter.');
 
 assert.equal(pkg.dependencies.multer, '^2.5.0',
   'Multer must remain on the patched 2.5.x release line.');
@@ -37,17 +39,36 @@ assert.ok(pkg.scripts.check.includes('node scripts/check-dependency-security.js'
   'The dependency and upload hardening checks must run in npm run check.');
 
 
+const internalConfig = buildDatabasePoolConfig({
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgresql://user:pass@dpg-internal:5432/acc'
+}, { production: true });
+assert.equal(internalConfig.ssl, undefined,
+  'Render internal PostgreSQL URLs must work without unnecessary public-CA TLS verification.');
+
+const requiredTlsConfig = buildDatabasePoolConfig({
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgresql://user:pass@dpg-internal:5432/acc?sslmode=require&application_name=acc'
+}, { production: true });
+assert.equal(requiredTlsConfig.ssl.rejectUnauthorized, false,
+  'sslmode=require must encrypt connections to Render self-signed endpoints without CA validation.');
+const parsedRequiredTlsUrl = new URL(requiredTlsConfig.connectionString);
+assert.equal(parsedRequiredTlsUrl.searchParams.has('sslmode'), false,
+  'The explicit SSL mode must be translated before node-postgres receives the connection string.');
+assert.equal(parsedRequiredTlsUrl.searchParams.get('application_name'), 'acc',
+  'Non-TLS database connection parameters must be preserved.');
+
 const caPem = '-----BEGIN CERTIFICATE-----\ntrusted-ca\n-----END CERTIFICATE-----';
 const caConfig = buildDatabasePoolConfig({
   NODE_ENV: 'production',
-  DATABASE_URL: 'postgresql://user:pass@db.example:25060/defaultdb?sslmode=require&application_name=acc&sslrootcert=%2Ftmp%2Fignored.pem',
+  DATABASE_URL: 'postgresql://user:pass@db.example:25060/defaultdb?sslmode=require&sslrootcert=%2Ftmp%2Fignored.pem&application_name=acc',
   PGSSL_CA_CERT_PATH: '/etc/secrets/aiven-ca.pem'
 }, { production: true, readFile: path => {
   assert.equal(path, '/etc/secrets/aiven-ca.pem');
   return caPem;
 } });
 assert.equal(caConfig.ssl.rejectUnauthorized, true,
-  'Production PostgreSQL TLS must verify the server certificate by default.');
+  'A supplied trusted CA must preserve certificate verification.');
 assert.equal(caConfig.ssl.ca, caPem,
   'The configured CA file must be passed to node-postgres.');
 const parsedConnection = new URL(caConfig.connectionString);
@@ -66,6 +87,14 @@ const inlineConfig = buildDatabasePoolConfig({
 assert.equal(inlineConfig.ssl.ca, caPem,
   'Multiline CA environment variables must normalize escaped newline sequences.');
 assert.equal(inlineConfig.ssl.rejectUnauthorized, true);
+
+const verifiedConfig = buildDatabasePoolConfig({
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgres://user:pass@db.example:5432/app?sslmode=verify-full',
+  PGSSL_CA_CERT: caPem
+}, { production: true });
+assert.equal(verifiedConfig.ssl.rejectUnauthorized, true,
+  'verify-full must retain certificate verification.');
 
 assert.throws(() => buildDatabasePoolConfig({
   NODE_ENV: 'production', DATABASE_URL: 'postgres://db.example/app',

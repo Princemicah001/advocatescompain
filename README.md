@@ -1,6 +1,6 @@
 # Legal Integrity System — KISP × GDSAI 2026
 
-An AI-assisted case-management prototype for the Advocates Complaints Commission challenge. This repository builds on the existing ACC-01 public complaint experience and adds a Node.js/Express API, SQLite case records, Groq-powered intake classification, public tracking/statistics, and a protected staff workspace.
+An AI-assisted case-management prototype for the Advocates Complaints Commission challenge. This repository builds on the existing ACC-01 public complaint experience and adds a Node.js/Express API, PostgreSQL case records, Groq-powered intake classification, public tracking/statistics, and a protected staff workspace.
 
 > **Prototype notice:** This is a hackathon prototype, not an official Commission deployment. Confirm institutional authority, approved branding, legal workflow, retention periods and operational procedures before production use.
 >
@@ -59,27 +59,28 @@ An AI-assisted case-management prototype for the Advocates Complaints Commission
 ## Technology
 - Node.js 22.23.4+
 - Express
-- SQLite (`node:sqlite`, built into the supported Node.js runtime)
+- PostgreSQL
 - Groq API (OpenAI-compatible Chat Completions endpoint)
 - JWT + bcryptjs
 - AES-256-GCM encryption for the full complaint payload at rest
 
 ## Run locally
 
-1. Install Node.js 22.23.4 or newer.
+1. Install Node.js 22.23.4 or newer and PostgreSQL.
 2. Clone the repository.
 3. Install dependencies with: npm install
 4. Build the production CSS with: npm run build:css (the start script runs this automatically).
-5. Copy .env.example to .env and set:
-   - SQLITE_DB_PATH (defaults to `./data/acc.sqlite`; the directory is created automatically)
+5. Create a PostgreSQL database.
+6. Copy .env.example to .env and set:
+   - DATABASE_URL
    - JWT_SECRET (at least 32 characters; use a cryptographically random value)
    - APP_ENCRYPTION_KEY (64 hexadecimal characters; generate with: openssl rand -hex 32)
    - ADMIN_EMAIL and a strong ADMIN_PASSWORD
    - GROQ_API_KEY and optionally GROQ_MODEL (optional for local/demo use)
    - Keep AI_EXTERNAL_PROCESSING_APPROVED=false unless the production DPIA, processor due diligence/contract, international-transfer safeguards and institutional authorisation have been approved
-6. Start with: npm start
+7. Start with: npm start
 
-The server runs on port 3000 by default. The SQLite database and schema are created automatically at startup. The default local database is `./data/acc.sqlite`. The initial admin user is created once if the configured email does not already exist.
+The server runs on port 3000 by default. The database schema is applied automatically at startup. The initial admin user is created once if the configured email does not already exist.
 
 - Public portal: http://localhost:3000
 - Staff workspace: http://localhost:3000/staff
@@ -87,47 +88,37 @@ The server runs on port 3000 by default. The SQLite database and schema are crea
 
 ## Deploy on Render
 
-1. Create a Render Web Service from this repository.
-2. Runtime: Node. Build command: `npm install`. Start command: `npm start`.
-3. Attach a **persistent disk** to the web service and mount it at `/var/data`. Set `SQLITE_DB_PATH=/var/data/acc.sqlite`. Without a persistent disk, SQLite data in the container filesystem is ephemeral and will be lost on redeploy/restart.
-4. Keep the service to **one instance**. The application serializes database transactions in-process; do not scale it horizontally or run multiple app workers against this file.
-5. Set `NODE_ENV=production`, `JWT_SECRET`, `APP_ENCRYPTION_KEY`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Keep AI_EXTERNAL_PROCESSING_APPROVED=false until ACC/OAG has approved the DPIA, processor agreement, data-transfer safeguards and use of the selected AI provider. When approved, set it explicitly to true and configure GROQ_API_KEY. Optional OCR settings: `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
-6. Add RESEND_API_KEY, RESEND_FROM_EMAIL, RESEND_FROM_NAME, PUBLIC_APP_URL and optionally COMMISSION_NOTIFICATION_EMAIL in Render. Set RESEND_FROM_EMAIL to a sender on the verified Resend domain, for example notifications@advocatescomplain.lexshub.xyz. Set COMMISSION_NOTIFICATION_EMAIL to the mailbox that should receive public escalations and withdrawal requests; when blank, ADMIN_EMAIL is used. The application calls Resend over HTTPS and does not use SMTP. Do not add a second SPF record; use the exact DNS records shown for the sending domain in Resend.
-7. Deploy and confirm `/api/health` returns `database: connected`. Check the Render disk is mounted at `/var/data` before accepting real complaints. AI may correctly report disabled while the production approval gate is false.
+1. Create a managed PostgreSQL database in Render.
+2. Create a Web Service from this repository.
+3. Runtime: Node.
+4. Build command: npm install
+5. Start command: npm start
+6. Add `DATABASE_URL` using the database's **Internal Database URL** from Render. The web service and database must belong to the same Render account and region. The internal URL uses Render's private network and does not require a persistent disk or Aiven CA file. The application uses the internal URL by default without adding unnecessary TLS verification. Render internal URLs optionally support TLS with self-signed certificates; `sslmode=require` is supported when TLS is required.
+7. Set `NODE_ENV=production`, `JWT_SECRET`, `APP_ENCRYPTION_KEY`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. On the first startup against the empty database, the application applies `schema.sql` and creates the initial administrator from these credentials. Keep `AI_EXTERNAL_PROCESSING_APPROVED=false` until ACC/OAG has approved the DPIA, processor agreement, data-transfer safeguards and use of the selected AI provider. When approved, set it explicitly to true and configure `GROQ_API_KEY`. For Aiven or another CA-verified PostgreSQL provider, configure `PGSSL_CA_CERT_PATH` or `PGSSL_CA_CERT`; do not disable certificate verification when a trusted CA is available. Optional OCR settings: `OCR_LANGUAGE`, `OCR_MAX_PAGES` and `DOCUMENT_QUEUE_POLL_MS`. Optional email queue settings: `EMAIL_MAX_ATTEMPTS` (default 8) and `EMAIL_QUEUE_POLL_MS` (default 30000). Use `npm start` as the Render start command so the compiled Tailwind CSS is generated on deploy/start.
+8. Add RESEND_API_KEY, RESEND_FROM_EMAIL, RESEND_FROM_NAME, PUBLIC_APP_URL and optionally COMMISSION_NOTIFICATION_EMAIL in Render. Set RESEND_FROM_EMAIL to a sender on the verified Resend domain, for example notifications@advocatescomplain.lexshub.xyz. Set COMMISSION_NOTIFICATION_EMAIL to the mailbox that should receive public escalations and withdrawal requests; when blank, ADMIN_EMAIL is used. The application calls Resend over HTTPS and does not use SMTP. Do not add a second SPF record; use the exact DNS records shown for the sending domain in Resend.
+9. Deploy and confirm /api/health returns database connected. AI may correctly report disabled while the production approval gate is false.
 
 Never commit .env, database credentials, Groq keys, JWT secrets or encryption keys. Keep a secure backup of APP_ENCRYPTION_KEY: losing it makes encrypted complaint records unreadable. Do not rotate it without a planned re-encryption migration.
 
-
-## PostgreSQL-to-SQLite data import
-
-The application runtime uses SQLite. Existing Aiven/PostgreSQL data is not deleted or changed by this migration. To import an existing database into a **new, empty** SQLite file, run the migration command once from an environment that can reach PostgreSQL and can write to the destination disk:
-
-~~~bash
-SQLITE_DB_PATH=/var/data/acc.sqlite npm run migrate:sqlite
-~~~
-
-Configure `DATABASE_URL` and, for Aiven, the trusted CA settings only for this one-time import. The importer stops if the destination already contains application records, if the source schema has columns that the SQLite schema does not recognise, or if row-count, foreign-key or integrity checks fail. It preserves encrypted complaint/evidence bytes as stored; keep the exact existing `APP_ENCRYPTION_KEY`. Retain the original PostgreSQL database and a secure backup until the imported data has been verified in the application. Remove `DATABASE_URL` and the temporary PostgreSQL CA settings from the live web service after import.
-
-Render persistent disks are required for durable SQLite storage. Keep one application instance attached to the disk.
 
 ## Synthetic casework test dataset
 
 The repository includes a **300-report synthetic dataset generator** covering 30 complaint patterns across all nine intake categories, all 47 counties, 35 courts and forums, and seven fictional advocate seniority profiles. Records include fabricated court references, sample evidence PDFs, workflow histories, tasks, and public concern/withdrawal requests. No real person, complaint, or court proceeding is represented.
 
-After the application has deployed and its SQLite schema has been created, use the Render Shell or the same local SQLite file used by the application. Seed only a test deployment.
+After the application has deployed and its PostgreSQL schema has initialized successfully, use the Render Shell or a local environment connected to the intended **test database**.
 
 **Local Windows setup**
 
-Pull the latest repository changes, then create a `.env` file in the repository root. Point `SQLITE_DB_PATH` to the same test database file you intend to seed. Keep the `.env` file out of Git.
+Pull the latest repository changes, then create a .env file in the repository root. Use the **External Database URL** from your Render PostgreSQL database's Connect page because your Windows computer is outside Render's private network. Keep the .env file out of Git.
 
 ~~~env
-SQLITE_DB_PATH=./data/acc.sqlite
+DATABASE_URL=<Render External Database URL, including sslmode=require>
 APP_ENCRYPTION_KEY=<the exact APP_ENCRYPTION_KEY configured on the application>
 GROQ_API_KEY=<your Groq API key>
 GROQ_MODEL=openai/gpt-oss-120b
 ~~~
 
-The encryption key must be the same key used by the application; otherwise it may be unable to decrypt the synthetic complaint details. Never paste API keys into source files, commits, or chat. On Render, run the command in the service Shell with `SQLITE_DB_PATH=/var/data/acc.sqlite` and the persistent disk attached.
+The encryption key must be the same key used by the deployed application; otherwise the application may be unable to decrypt the synthetic complaint details. Never paste database credentials or API keys into source files, commits, or chat. If running the script inside the Render Shell instead, use the service's existing environment and internal database URL.
 
 **Commands**
 
@@ -241,4 +232,4 @@ The invitation token is stored as a hash and expires after seven days. Existing 
 - Advocate submissions and their attachments are stored in dedicated encrypted tables, with separate audit events.
 - On deployment, the schema.sql migration creates the advocate identity, matter-access, invitation, disclosure, submission and supporting-document tables. Confirm the Render service starts successfully and the migration completes before testing the new routes.
 - Test with separate administrator, reviewer, officer, investigator and advocate accounts. Confirm that an officer cannot open another officer's case, and that one advocate cannot open another advocate's matter or an undisclosed document.
-- This is still a hackathon prototype. Run SQLite migration/integration tests, validate ACC-approved notice templates and service protocols, review disclosure/redaction rules, and complete privacy, security, retention and accessibility reviews before handling real Commission files.
+- This is still a hackathon prototype. Run PostgreSQL integration tests, validate ACC-approved notice templates and service protocols, review disclosure/redaction rules, and complete privacy, security, retention and accessibility reviews before handling real Commission files.
